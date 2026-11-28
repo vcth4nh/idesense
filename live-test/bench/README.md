@@ -222,9 +222,12 @@ run number. The tracked plans:
 | `smoke` | The first batch on a new build or a new image: it proves the chain at a low cost |
 | `dev` | A batch during development |
 | `release` | Each tracked question of the first set; the arms and the models are in the plan file |
+| `wide-control-smoke` | The first batch of the wide set: arm `C` on one question of each language and of each kind |
+| `wide-control` | Arm `C` on each question of the wide set, three runs |
 
 The `rule` of each plan says how it chose its questions. `./live-test/run.py bench planfile check
-smoke dev release` prints the run count of each plan, or its problems.
+smoke dev release wide-control-smoke wide-control` prints the run count of each plan, or its
+problems.
 
 ## Runs
 
