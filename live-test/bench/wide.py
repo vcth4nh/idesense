@@ -1,4 +1,4 @@
-"""The wide question set of the agent benchmark: its kinds, its languages, its conventions, the rule "no source text".
+"""The wide question set of the agent benchmark: its names and conventions, and the checks of its questions and keys.
 
 The wide set asks questions of the kinds FAMILIES about the code of products in the languages LANGS. A maker
 chose the subject of each question by hand: `pick.sample` of its key is SAMPLE. A key of the wide set is a key
@@ -21,6 +21,33 @@ of the paragraph or of a sentence is thus a change of each question of the wide 
 `conventions` gives the version, the paragraph and the sentences of the file, and it raises ValueError when the
 file has another form.
 
+A question of the wide set has five paragraphs, with one blank line between two paragraphs:
+
+1. the first sentence: `sets.HEAD` of the product, with the placeholder `{root}`;
+2. the task: 1 to MAX_TASK_WORDS words;
+3. the conventions paragraph of the conventions file;
+4. one answer sentence of the conventions file;
+5. the answer format: `sets.TAIL` (`qfiles` checks it).
+
+`question_problems` checks the first four paragraphs. It also checks that each item of `inputs` of the key is a
+code span of the task, and that the task passes the rule "no source text".
+
+A key of the wide set has the fields `qfiles.KEY_FIELDS`, then the fields EXTRA_FIELDS:
+
+    "conventions": <the version of the conventions file that the key follows>,
+    "chains": {"<path>:<line>": "<why the line has its class>", ...},
+    "hidden": "<the mechanism that the task does not name>",
+    "naive": "<what a text search and a plain usage search give>",
+    "inputs": ["<an input value that the task gives>", ...]
+
+`key_problems` checks these facts of a key. Its `tree` is its product, and its `lang` is one of LANGS. `pick` is
+`{"sample": SAMPLE, "rule": "<what makes the question hard>"}`. `key_file` is null, and `question` is
+`<product>-<family>-<name>`. `conventions` is the version of the conventions file. `symbol` (the target in the
+words of the task), `name`, `source` (the two methods of the maker), `hidden` and `naive` are texts that are not
+blank. `inputs` is a list of texts. Each line of the three answer lists has a chain, and each chain is the chain of
+such a line and a text that is not blank. Each chain and the texts `symbol`, `pick.rule`, `source`, `hidden` and
+`naive` pass the rule "no source text", with the input values of the key.
+
 The rule "no source text": a text of the wide set holds names, paths and positions of a product, and no source
 text of it (see "No source text in a snapshot" in CONVENTIONS.md). `source_text_problems` checks a text, and it
 gives [] when the text passes. A CODE SPAN is the text between two backticks.
@@ -39,6 +66,8 @@ span.
 """
 import os
 import re
+
+from bench import sets
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FAMILIES = ("trace", "overrides", "writers", "origins", "wrapper", "dispatch", "taint", "config")
@@ -113,4 +142,84 @@ def source_text_problems(text: str, inputs: tuple[str, ...] | list[str] = ()) ->
     out += [f"the operator {op.strip()!r} is outside a code span" for op in OPERATORS if op in prose]
     if re.search(r"(?<!/)\{", prose):
         out.append("a `{` that does not follow `/` is outside a code span")
+    return out
+
+
+def _is_text(value) -> bool:
+    return isinstance(value, str) and value.strip() != ""
+
+
+def _inputs(key: dict) -> list:
+    return key["inputs"] if isinstance(key["inputs"], list) else []
+
+
+def _path_and_line(entry: str) -> tuple[str, int]:
+    path, _, line = entry.rpartition(":")
+    return path, int(line)
+
+
+def question_problems(label: str, text: str, key: dict, conv: tuple[int, str, tuple[str, ...]]) -> list[str]:
+    """The problems of a question text of the wide set against its key and the conventions (module text)."""
+    paragraphs = text.split("\n\n")
+    if len(paragraphs) != 5:
+        return [f"{label}: the question is not the five paragraphs of the wide set: first sentence, task, "
+                "conventions, answer sentence, answer format"]
+    head, task, paragraph, sentence, _ = paragraphs
+    out = []
+    if head != sets.HEAD.format(root="{root}", product=key["product"]):
+        out.append(f"{label}: the first paragraph is not sets.HEAD for the product {key['product']}")
+    words = len(task.split())
+    if not 1 <= words <= MAX_TASK_WORDS:
+        out.append(f"{label}: the task has {words} words, not 1 to {MAX_TASK_WORDS}")
+    if paragraph != conv[1]:
+        out.append(f"{label}: the third paragraph is not the conventions paragraph of wide-conventions.txt")
+    if sentence not in conv[2]:
+        out.append(f"{label}: the fourth paragraph is not one of the answer sentences of wide-conventions.txt")
+    inputs, spans = _inputs(key), _SPAN.findall(task)
+    out += [f"{label}: the input {item!r} is no code span of the task" for item in inputs if item not in spans]
+    out += [f"{label}: the task: {problem}" for problem in source_text_problems(task, inputs)]
+    return out
+
+
+def key_problems(label: str, key: dict, version: int) -> list[str]:
+    """The problems of a key of the wide set (module text); `version` is the version of the conventions file."""
+    out = []
+    if key["tree"] != key["product"]:
+        out.append(f"{label}: the tree {key['tree']} is not the product {key['product']}")
+    if key["lang"] not in LANGS:
+        out.append(f"{label}: the lang {key['lang']!r} is not one of {', '.join(LANGS)}")
+    pick = key["pick"]
+    if not (isinstance(pick, dict) and set(pick) == {"sample", "rule"} and pick["sample"] == SAMPLE
+            and _is_text(pick["rule"])):
+        out.append(f"{label}: the pick is no object with the sample {SAMPLE} and a rule")
+    if key["key_file"] is not None:
+        out.append(f"{label}: the key_file of a key of the wide set is null, not {key['key_file']!r}")
+    name = f"{key['product']}-{key['family']}-{key['name']}"
+    if key["question"] != name:
+        out.append(f"{label}: the question is not <product>-<family>-<name> ({name})")
+    if key["conventions"] != version:
+        out.append(f"{label}: the conventions {key['conventions']!r} are not the version {version} of "
+                   "wide-conventions.txt")
+    out += [f"{label}: the field {field} is no text" for field in ("symbol", "name", "source", "hidden", "naive")
+            if not _is_text(key[field])]
+    if not (isinstance(key["inputs"], list) and all(isinstance(item, str) for item in key["inputs"])):
+        out.append(f"{label}: the field inputs is no list of texts")
+    chains = key["chains"]
+    if not isinstance(chains, dict):
+        out.append(f"{label}: the chains are no object")
+        chains = {}
+    else:
+        lines = {entry for entries in key["answer"].values() for entry in entries}
+        out += [f"{label}: no chain for {line}" for line in sorted(lines - set(chains), key=_path_and_line)]
+        out += [f"{label}: a chain for {line}, which is in no answer list" for line in sorted(set(chains) - lines)]
+        out += [f"{label}: the chain of {line} is no text" for line, chain in chains.items() if not _is_text(chain)]
+    inputs = _inputs(key)
+    for line, chain in chains.items():
+        if isinstance(chain, str):
+            out += [f"{label}: the chain of {line}: {problem}" for problem in source_text_problems(chain, inputs)]
+    rule = pick.get("rule") if isinstance(pick, dict) else None
+    for field, value in (("symbol", key["symbol"]), ("pick.rule", rule), ("source", key["source"]),
+                         ("hidden", key["hidden"]), ("naive", key["naive"])):
+        if isinstance(value, str):
+            out += [f"{label}: {field}: {problem}" for problem in source_text_problems(value, inputs)]
     return out
