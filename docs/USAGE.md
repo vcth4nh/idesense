@@ -1430,7 +1430,7 @@ Analyzes method call relationships to find callers or callees.
 
 ### ide_find_implementations
 
-Finds implementation, inheritor, and override locations for a class/interface/trait/protocol or method (anchored at a declaration or a resolvable reference). Only results whose file is in the `scope` are returned. A large result is paged: while `hasMore` is `true`, a cursor call continues the search. A Go method that a type gets through an embedded pointer is listed one time, at its declaration. An implementation that a Rust macro writes is listed at the macro call. An implementation with no name, for example a Java anonymous class or a Kotlin object expression, is a row: its `name` is the text of the Go to Implementation list of the IDE (for example `Anonymous in make() in JHolder`), and its `qualifiedName` is `null`.
+Finds implementation, inheritor, and override locations for a class/interface/trait/protocol or method (anchored at a declaration or a resolvable reference). Only results whose file is in the `scope` are returned. A large result is paged: while `hasMore` is `true`, a cursor call continues the search. A Go method that a type gets through an embedded pointer is listed one time, at its declaration. An implementation that a Rust macro writes is listed at the macro call. An implementation whose element has no name, for example a Java anonymous class or a Kotlin object expression, is a row: its `name` is the text of the Go to Implementation list of the IDE (for example `Anonymous in make() in JHolder`), and it has no qualified name (`qualifiedName` is `null`). A PHP anonymous class is a row with an empty `name`, because the list of PhpStorm shows no name for it.
 
 **Languages:** Java, Kotlin, Python, JS/TS, Go, PHP, Rust.
 

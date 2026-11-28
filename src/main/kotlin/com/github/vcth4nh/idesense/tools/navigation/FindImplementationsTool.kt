@@ -408,7 +408,7 @@ internal object ImplementationLocations {
             val namedElement = element as? PsiNamedElement ?: return null
             val bareName = namedElement.name
             kind = LanguageServices.getKind(element)
-            if (bareName.isNullOrBlank()) {
+            if (bareName == null) {
                 name = listNameOfHitWithNoName(element)
                 // No qualified name: the walk of QualifiedNameUtil to the parents gives the name of
                 // the declaration that holds the hit.
@@ -430,8 +430,10 @@ internal object ImplementationLocations {
     }
 
     /**
-     * The name of a hit that has no name of its own, for example a Java anonymous class or a Kotlin
-     * object expression: the text of the Go to Implementation list of the IDE for the hit (#277).
+     * The name of a hit whose name is null, for example a Java anonymous class or a Kotlin object
+     * expression: the text of the Go to Implementation list of the IDE for the hit (#277). A hit
+     * with a blank name keeps that name: for a PHP anonymous class, the list text of PhpStorm holds
+     * only the namespace, which is the location part of the list item.
      */
     private fun listNameOfHitWithNoName(element: PsiElement): String =
         GotoTargetHandler.computePresentation(element, false).presentableText
