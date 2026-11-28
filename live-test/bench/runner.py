@@ -58,9 +58,11 @@ proxy log lines of the route of the run; empty for arm C) and `run.json` (RUN_FI
 login kind (`login`, `settings.login()`; a record of an older runner has no `login`).
 `run.json` comes last: a folder with `run.json` holds a finished run, and `run` refuses it.
 
-The docker command of a run has no `--rm`. After the container run, also after a kill or an exception of the
-runner, the runner reads `State.OOMKilled` of the container (`container_oom_killed`) into `oom_killed`. It is null
-when docker gives no value. Then the runner removes the container (`remove_container`).
+The docker command of a run has no `--rm`. After the container run, also after the runner kills the container
+(timeout, `-stop-after-tools`) or meets an exception, the runner reads `State.OOMKilled` of the container
+(`container_oom_killed`) into `oom_killed`. It is null when docker gives no value. Then the runner removes the
+container (`remove_container`). A kill of the runner process (SIGTERM, SIGKILL) skips this step: the container of
+each run in progress stays ("Before and after a batch" in `bench/README.md` tells how to find and remove it).
 
 A single `run` (not `-dry-run`), `batch` and `handshake` hold the lock of the benchmark IDEs (`common.lock.ide_lock`)
 while they run; `batch` takes it one time for all its runs. When another holder has the lock, they print its message

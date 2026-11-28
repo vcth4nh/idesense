@@ -389,7 +389,8 @@ instrument stops for a difference.
 
 **Recorded.** Each batch folder and each audit result gets a `manifest.json` with the real values:
 the fields of the tracked file, the IDEs of the machine, the commit of the repository (and whether
-a tracked file differed from it), and the plugin version. A batch also records the models of its
+a tracked file differed from it), and the plugin version (for a batch, null when no run to do of
+the start uses an IDE). A batch also records the models of its
 plan, the image ids, the slots root, the login kind, and the SHA-256 of the question file and the
 key file of each question of its plan. The summary of a batch in `bench/ledger/` shows the
 versions of this record: the plugin, the agent, the models, the image ids, the commit, the login

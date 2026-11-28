@@ -49,8 +49,9 @@ one commit. The tree of a product has the name of the product. A planted tree ha
 
 Make the tree of each product of `bench/products.json` from its checkout (see "Get a checkout" in
 [README.md](../README.md#get-a-checkout)). `make` refuses a checkout that is not at its pin. The
-command copies the tracked files of the checkout. For caddy and beets, it also prepares the tree
-for its IDE: the `.idea` files and the dependencies.
+command copies the tracked files of the checkout, with no gitlink and no path of the `left_out` of
+the product. For caddy and beets, it also prepares the tree for its IDE: the `.idea` files and the
+dependencies.
 
 ```bash
 for p in $(python3 -c 'import json; print(*json.load(open("live-test/bench/products.json"))["products"])'); do

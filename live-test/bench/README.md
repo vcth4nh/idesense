@@ -172,7 +172,8 @@ to `$B/plugin/idesense-<version>.zip`. When that file exists, the command runs n
 `-start`, it takes the lock, and stops and starts GoLand with the caddy slots and PyCharm with the
 beets slots. After a failure, its last line is `build: <reason>`.
 
-The benchmark IDEs are GoLand on port 29374 and PyCharm on port 29372, with their folders in
+The kinds of the benchmark IDEs and their ports are in `bench/products.json` (`ides`). At this
+time, the benchmark IDEs are GoLand on port 29374 and PyCharm on port 29372, with their folders in
 `$B/ide/<ide>/`. They never use a fleet port (29170 to 29178). When systemd can give one,
 `bench-ide.sh start` runs a benchmark IDE in a systemd scope of its own (the header of
 `ide/bench-ide.sh`). The scope is below the user manager: on a machine where the user has no
@@ -373,6 +374,15 @@ flock -n "$B/state/lock" true && live-test/bench/ide/bench-ide.sh stop pycharm
 The lock file keeps the record `{"pid", "what", "since"}` of its last holder after the release, so
 its content does not tell if a command holds the lock now. While a command holds the lock, the
 record names that command and its start time. A batch holds the lock until its last run ends.
+
+A kill of the runner process (SIGTERM, SIGKILL) leaves the container of each run in progress (the
+module text of `runner.py`). `docker ps -a --filter name=^run-` lists such containers. When no
+command holds the lock, `docker rm -f <name>` removes them:
+
+```bash
+docker ps -a --filter name=^run-
+flock -n "$B/state/lock" true && docker rm -f <name>
+```
 
 ### A development batch
 
