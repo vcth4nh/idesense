@@ -25,13 +25,22 @@ of a run is the tracked key of its question (`qfiles.load_key`), and its line cl
   the measures (`measures`), the flags (`flags`) and `plugin_wrong_control_right` (`batch_flags`). A set of sites is
   a sorted list of `path:line`.
 - `summary.md`, with one Markdown table in each section: "Batch" (the run count of each outcome, set aside,
-  unfinished, the total cost of the runs), "By question, model and arm" (`summary_rows`), "Paired differences"
-  (`paired`: each plugin arm - C, and each arm of PF_BASED (PFN, PFR, PFL, PFG, PFI and PFS) - PF; after the lines
-  of the questions of a model, an arm and a base, the line `all` has the means over the questions and, for each
-  difference, its mean and its 95 % interval from `bootstrap`), "Adoption" (`adoption_rows`) and "Flags" (for each
-  flag the count of the runs where it is true or above 0, and at most FLAG_IDS run ids). The tables give the arms in
-  the order of `runner.ARMS` (C, P, PS, PF, PFN, PFR, PFL, PFG, PFI, PFS). Numbers: 3 decimals for scores and
-  shares, 4 for USD, 1 for seconds and the means of counts, 0 for tokens; `-` for None.
+  unfinished, the total cost of the runs), "By question, model and arm" (`summary_rows`), "By language, model and
+  arm" and "By kind, model and arm" (`group_rows`), "Paired differences" (`paired`: each plugin arm - C, and each arm
+  of PF_BASED (PFN, PFR, PFL, PFG, PFI and PFS) - PF; after the lines of the questions of a model, an arm and a base,
+  the line `all` has the means over the questions and, for each difference, its mean and its 95 % interval from
+  `bootstrap`), "Paired differences by language" and "Paired differences by kind" (`paired_group_rows`), "Adoption"
+  (`adoption_rows`) and "Flags" (for each flag the count of the runs where it is true or above 0, and at most
+  FLAG_IDS run ids). The tables give the arms in the order of `runner.ARMS` (C, P, PS, PF, PFN, PFR, PFL, PFG, PFI,
+  PFS). Numbers: 3 decimals for scores and shares, 4 for USD, 1 for seconds and the means of counts, 0 for tokens;
+  `-` for None.
+  A row of the four tables by language and by kind holds the questions of one set and one value of the field `lang`
+  or `family` of their keys (GROUPS). The column `set` (`set_of`) keeps the two question sets apart: `first` for a
+  key of the five families of the first set (`sets.FAMILIES`), `wide` for a key of a kind of `wide.FAMILIES`. The
+  unit is the question: a value of a group is the mean over its questions of the value of each question (a row of
+  `summary_rows` or of `paired`), not the mean over the runs. The rows come in the order of SETS, then of the
+  languages `wide.LANGS` or of the kinds `sets.FAMILIES` and `wide.FAMILIES` (another value comes after them, by its
+  text), then of the model and of the arm (and of the base).
 
 The flags of a run (`flags`) and of a batch (`batch_flags`). A COUNT is a number, a MARK is true or false, and a
 LIST holds sites (`path:line`) or texts. The table "Flags" counts the runs whose flag is true, above 0 or not empty.
@@ -112,7 +121,7 @@ import re
 import subprocess
 import sys
 
-from bench import claude_code, qfiles, runner, score
+from bench import claude_code, qfiles, runner, score, sets, wide
 from common import benchproducts, settings, trees
 
 RUNS = runner.RUNS
@@ -147,6 +156,9 @@ PAIRED = ("f1", "exact", "cost_usd", "seconds", "tool_calls")
 DIGITS = {"f1": 3, "precision": 3, "recall": 3, "exact": 3, "adoption": 3, "share": 3, "cost_usd": 4,
           "seconds": 1, "turns": 1, "tool_calls": 1, "ide_calls": 1, "tokens": 0}
 NAMES = {"cost_usd": "USD", "tool_calls": "tool calls", "ide_calls": "IDE calls"}
+SETS = ("first", "wide")  # the question sets (`set_of`), in the order of the tables
+# The groups of the tables by language and by kind: the field of the key -> (the column, the order of the values).
+GROUPS = {"lang": ("language", wide.LANGS), "family": ("kind", sets.FAMILIES + wide.FAMILIES)}
 
 
 # ---------------------------------------------------------------- runs
@@ -492,6 +504,64 @@ def paired(records) -> list[dict]:
                                       r["question"]))
 
 
+def set_of(key: dict) -> str:
+    """The question set of a key: `wide` when `wide.is_wide(key)`, else `first`."""
+    return "wide" if wide.is_wide(key) else "first"
+
+
+def _group_order(field: str, row_set: str, group: str, model: str, label: str) -> tuple:
+    """The sort key of a group row: the set in the order of SETS, the value in the order of GROUPS[field] (a value
+    outside the order comes after, by its text), the model, then the arm label (`_arm_order`)."""
+    order = GROUPS[field][1]
+    return (SETS.index(row_set), order.index(group) if group in order else len(order), group, model,
+            _arm_order(label))
+
+
+def group_rows(records: list[dict], keys: dict[str, dict], field: str) -> list[dict]:
+    """One row for each (set, value of `keys[question][field]`, model, arm label) over the rows of `summary_rows`:
+    `set` (`set_of`), `group`, `model`, `arm_label`, `questions` (the question rows with `runs` above 0), `runs`
+    (their sum), `excluded` (the sum of `excluded` of each question row of the group, also of a row with `runs` 0),
+    and f1, precision, recall, exact and MEANS[3:]: the means over the question rows with `runs` above 0. Order:
+    `_group_order`."""
+    groups: dict[tuple, list] = {}
+    for row in summary_rows(records):
+        key = keys[row["question"]]
+        groups.setdefault((set_of(key), key[field], row["model"], row["arm_label"]), []).append(row)
+    out = []
+    for (row_set, group, model, label), members in sorted(groups.items(), key=lambda g: _group_order(field, *g[0])):
+        counted = [row for row in members if row["runs"]]
+        item = {"set": row_set, "group": group, "model": model, "arm_label": label, "questions": len(counted),
+                "runs": sum(row["runs"] for row in counted), "excluded": sum(row["excluded"] for row in members)}
+        item.update({k: _mean(row[k] for row in counted) for k in ("f1", "precision", "recall", "exact") + MEANS[3:]})
+        out.append(item)
+    return out
+
+
+def paired_group_rows(records: list[dict], keys: dict[str, dict], field: str) -> list[dict]:
+    """One row for each (set, value of `keys[question][field]`, model, arm label, base label) over the rows of
+    `paired`: `set`, `group`, `model`, `arm_label`, `base_label`, `questions` (the count of the rows), and for each
+    PAIRED measure: `<m>_arm` and `<m>_base` (the means over the rows), and `<m>_diff`, `<m>_low` and `<m>_high`
+    (`bootstrap` of the values of `<m>_diff` that are not None, in the order of the rows). Order: `_group_order`,
+    then the base label (`_arm_order`)."""
+    groups: dict[tuple, list] = {}
+    for row in paired(records):
+        key = keys[row["question"]]
+        groups.setdefault((set_of(key), key[field], row["model"], row["arm_label"], row["base_label"]),
+                          []).append(row)
+    out = []
+    for (row_set, group, model, label, base), members in sorted(
+            groups.items(), key=lambda g: _group_order(field, *g[0][:4]) + (_arm_order(g[0][4]),)):
+        item = {"set": row_set, "group": group, "model": model, "arm_label": label, "base_label": base,
+                "questions": len(members)}
+        for k in PAIRED:
+            mean, low, high = bootstrap([row[f"{k}_diff"] for row in members if row[f"{k}_diff"] is not None])
+            item.update({f"{k}_arm": _mean(row[f"{k}_arm"] for row in members),
+                         f"{k}_base": _mean(row[f"{k}_base"] for row in members),
+                         f"{k}_diff": mean, f"{k}_low": low, f"{k}_high": high})
+        out.append(item)
+    return out
+
+
 def bootstrap(values: list[float], seed: int = 1, n: int = 10000) -> tuple[float, float, float]:
     """The mean of `values` (one difference for each question) and the 2.5 % and 97.5 % percentiles (nearest rank)
     of the means of `n` resamples with replacement (`random.Random(seed)`). Fewer than 2 values: no interval."""
@@ -590,6 +660,30 @@ def _paired_section(records) -> str:
     return _md(header, rows)
 
 
+def _group_section(records, keys: dict[str, dict], field: str) -> str:
+    header = (["set", GROUPS[field][0], "model", "arm", "questions", "runs", "f1", "precision", "recall", "exact"]
+              + [NAMES.get(k, k) for k in MEANS[3:]] + ["excluded"])
+    rows = [[r["set"], r["group"], r["model"], r["arm_label"], str(r["questions"]), str(r["runs"])]
+            + [_fmt(r[k], k) for k in ("f1", "precision", "recall", "exact") + MEANS[3:]] + [str(r["excluded"])]
+            for r in group_rows(records, keys, field)]
+    return _md(header, rows)
+
+
+def _paired_group_section(records, keys: dict[str, dict], field: str) -> str:
+    sides = ("arm", "base", "diff")
+    header = (["set", GROUPS[field][0], "model", "arm", "base", "questions"]
+              + [f"{NAMES.get(k, k)} {side}" for k in PAIRED for side in sides])
+    rows = []
+    for r in paired_group_rows(records, keys, field):
+        line = [r["set"], r["group"], r["model"], r["arm_label"], r["base_label"], str(r["questions"])]
+        for k in PAIRED:
+            low, high = r[f"{k}_low"], r[f"{k}_high"]
+            line += [_fmt(r[f"{k}_arm"], k), _fmt(r[f"{k}_base"], k),
+                     _fmt(r[f"{k}_diff"], k) + ("" if low is None else f" [{_fmt(low, k)}, {_fmt(high, k)}]")]
+        rows.append(line)
+    return _md(header, rows)
+
+
 def _adoption_section(records) -> str:
     return _md(["arm", "model", "runs", "IDE tool in first_tools", "share"],
                [[r["arm_label"], r["model"], str(r["runs"]), str(r["ide_first"]), _fmt(r["share"], "share")]
@@ -635,24 +729,38 @@ def _triage(batch_dir: str) -> tuple[dict, list[dict], dict]:
     return batch, rows, tracked
 
 
-def _tables(batch: dict, rows: list[dict]) -> list[str]:
-    """The sections of summary.md after its batch folder line."""
+def _tables(batch: dict, rows: list[dict], keys: dict[str, dict]) -> list[str]:
+    """The sections of summary.md after its batch folder line; `keys` holds the tracked key of each question."""
     records = batch["runs"]
+    by_group, paired_by_group = [], []
+    for field, (column, _) in GROUPS.items():
+        by_group += [
+            f"## By {column}, model and arm",
+            f"Each row holds the questions of one set and one {column} (the field {field} of the key), for a model "
+            "and an arm. Each value is the mean over the questions of the value of each question.",
+            _group_section(records, keys, field)]
+        paired_by_group += [
+            f"## Paired differences by {column}",
+            f'The rows of "Paired differences" for the questions of one set and one {column}: the means over the '
+            "questions, and each difference with its bootstrap mean and 95 % interval over these questions.",
+            _paired_group_section(records, keys, field)]
     return [
         "## Batch", _batch_section(batch),
         "## By question, model and arm", _summary_section(records),
+        *by_group,
         "## Paired differences",
         "Arm - base, for each question of a model, an arm and a base. The base is C for each plugin arm, and also PF "
         "for PFN, PFR, PFL, PFG, PFI and PFS. The line `all`: the means over the questions; each difference with its "
         "bootstrap mean and 95 % interval over the questions.",
         _paired_section(records),
+        *paired_by_group,
         "## Adoption", _adoption_section(records),
         "## Flags", _flags_section(rows)]
 
 
 def report(batch_dir: str, out_dir: str) -> str:
     """Write `<out_dir>/runs.jsonl` and `<out_dir>/summary.md` (module text); return the path of summary.md."""
-    batch, rows, _ = _triage(batch_dir)
+    batch, rows, keys = _triage(batch_dir)
     os.makedirs(out_dir, exist_ok=True)
     with open(os.path.join(out_dir, "runs.jsonl"), "w", encoding="utf-8") as f:
         for row in rows:
@@ -660,7 +768,7 @@ def report(batch_dir: str, out_dir: str) -> str:
     text = "\n\n".join([
         f"# Triage of the batch `{os.path.basename(os.path.normpath(batch_dir))}`",
         f"Batch folder `{batch_dir}`.",
-        *_tables(batch, rows)]) + "\n"
+        *_tables(batch, rows, keys)]) + "\n"
     path = os.path.join(out_dir, "summary.md")
     with open(path, "w", encoding="utf-8") as f:
         f.write(text)
@@ -782,7 +890,7 @@ def ledger(batch_dir: str, out_dir: str) -> str:
                      "rescore`). The tables show the stored scores.")
     parts += ["## Plan", _plan_section(batch_dir),
               "## Versions", _versions_section(batch_dir, batch["runs"], keys),
-              *_tables(batch, rows),
+              *_tables(batch, rows, keys),
               "## Total cost", _cost_section(batch_dir, batch)]
     os.makedirs(out_dir, exist_ok=True)
     path = os.path.join(out_dir, f"{date}-{name}.md")

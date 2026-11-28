@@ -644,6 +644,62 @@ class TablesTest(unittest.TestCase):
                          [(r["arm_label"], r["model"], r["runs"], r["ide_first"], r["share"]) for r in rows])
 
 
+# Three questions of the wide set (the kinds trace and writers) and one of the first set (the family refs).
+KEYS = {"vitess-trace-a": {"lang": "go", "family": "trace"}, "vitess-writers-b": {"lang": "go", "family": "writers"},
+        "ruff-trace-c": {"lang": "rust", "family": "trace"}, "caddy-refs-d": {"lang": "go", "family": "refs"}}
+A, B, C, D = KEYS
+
+
+class GroupTablesTest(unittest.TestCase):
+    def test_group_rows_take_the_mean_over_the_questions(self):
+        records = [run("C", question=A, sc=score(2, 0, 0)), run("C", question=B, sc=score(1, 0, 1)),
+                   run("C", question=B, n=2, sc=score(1, 0, 1)), run("C", "invalid", question=C),
+                   run("C", question=D, sc=score(2, 0, 0))]
+        rows = triage.group_rows(records, KEYS, "lang")
+        self.assertEqual([("first", "go", OPUS, "C"), ("wide", "go", OPUS, "C"), ("wide", "rust", OPUS, "C")],
+                         [(r["set"], r["group"], r["model"], r["arm_label"]) for r in rows])
+        first, go, rust = rows
+        # The exact share of the group is the mean of the questions (1.0 and 0.0), not 1/3 of the runs.
+        self.assertEqual((2, 3, 0, 0.5), (go["questions"], go["runs"], go["excluded"], go["exact"]))
+        self.assertAlmostEqual((1.0 + 2 * 1.0 * 0.5 / 1.5) / 2, go["f1"])
+        self.assertEqual((0, 0, 1, None, None),
+                         (rust["questions"], rust["runs"], rust["excluded"], rust["f1"], rust["exact"]))
+        self.assertEqual((1, 1.0), (first["questions"], first["exact"]))
+        kinds = triage.group_rows(records, KEYS, "family")
+        self.assertEqual([("first", "refs"), ("wide", "trace"), ("wide", "writers")],
+                         [(r["set"], r["group"]) for r in kinds])
+        self.assertEqual((1, 1, 1, 1.0), tuple(kinds[1][k] for k in ("questions", "runs", "excluded", "exact")))
+        self.assertEqual([], triage.paired_group_rows(records, KEYS, "lang"))      # arm C only: no pair
+
+    def test_group_rows_follow_the_order_of_the_sets_the_languages_and_the_kinds(self):
+        keys = {"x-config": {"lang": "rust", "family": "config"}, "x-trace": {"lang": "go", "family": "trace"},
+                "y-refs": {"lang": "python", "family": "refs"}, "y-impls": {"lang": "go", "family": "impls"},
+                "z-trace": {"lang": "cobol", "family": "trace"}}
+        records = [run("C", question=q, sc=score(1, 0, 0)) for q in keys] + [
+            run("PF", question="x-trace", sc=score(1, 0, 0)),
+            run("C", question="x-trace", model=HAIKU, sc=score(1, 0, 0))]
+        self.assertEqual([("first", "go", OPUS, "C"), ("first", "python", OPUS, "C"), ("wide", "go", HAIKU, "C"),
+                          ("wide", "go", OPUS, "C"), ("wide", "go", OPUS, "PF"), ("wide", "rust", OPUS, "C"),
+                          ("wide", "cobol", OPUS, "C")],
+                         [(r["set"], r["group"], r["model"], r["arm_label"])
+                          for r in triage.group_rows(records, keys, "lang")])
+        self.assertEqual([("first", "refs"), ("first", "impls"), ("wide", "trace"), ("wide", "trace"),
+                          ("wide", "trace"), ("wide", "config")],
+                         [(r["set"], r["group"]) for r in triage.group_rows(records, keys, "family")])
+
+    def test_paired_group_rows_have_the_bootstrap_over_the_questions_of_the_group(self):
+        records = [run("C", question=A, sc=score(2, 0, 0)), run("PF", question=A, sc=score(1, 0, 1)),
+                   run("C", question=B, sc=score(1, 0, 1)), run("PF", question=B, sc=score(2, 0, 0))]
+        rows = triage.paired_group_rows(records, KEYS, "lang")
+        self.assertEqual([("wide", "go", OPUS, "PF", "C", 2)],
+                         [(r["set"], r["group"], r["model"], r["arm_label"], r["base_label"], r["questions"])
+                          for r in rows])
+        row = rows[0]
+        self.assertEqual((0.5, 0.5), (row["exact_arm"], row["exact_base"]))
+        self.assertEqual(triage.bootstrap([r["exact_diff"] for r in triage.paired(records)]),
+                         (row["exact_diff"], row["exact_low"], row["exact_high"]))
+
+
 class ReportTest(unittest.TestCase):
     def setUp(self):
         d = self.tmp = tempfile.mkdtemp()
@@ -700,8 +756,9 @@ class ReportTest(unittest.TestCase):
         with open(path, encoding="utf-8") as f:
             text = f.read()
         headings = [line for line in text.splitlines() if line.startswith("## ")]
-        self.assertEqual(["## Batch", "## By question, model and arm", "## Paired differences", "## Adoption",
-                          "## Flags"], headings)
+        self.assertEqual(["## Batch", "## By question, model and arm", "## By language, model and arm",
+                          "## By kind, model and arm", "## Paired differences", "## Paired differences by language",
+                          "## Paired differences by kind", "## Adoption", "## Flags"], headings)
         for line in ("| ok | 2 |", "| stopped | 1 |", "| set aside | 1 |", "| unfinished | 1 |",
                      "| total cost (USD) | 0.6234 |", f"| `{QUESTION}` | {OPUS} | PF | 1 | ok 1 | 0.400 |",
                      f"| PS-rule-stop-5 | {OPUS} | 1 | 1 | 1.000 |",
@@ -762,6 +819,16 @@ class ReportTest(unittest.TestCase):
         with self.assertRaises(ValueError) as e:
             triage.report(self.batch, self.out)
         self.assertIn("'demo-refs-gone'", str(e.exception))
+
+    def test_report_has_the_tables_by_language_and_by_kind(self):
+        with open(triage.report(self.batch, self.out), encoding="utf-8") as f:
+            text = f.read()
+        self.assertIn(f"| first | go | {OPUS} | C | 1 | 1 | 1.000 | 1.000 | 1.000 | 1.000 | 0.1234 | 12.0 | 3.0 | 2.0 "
+                      "| 0.0 | - | 0 |", text)
+        self.assertIn(f"| first | refs | {OPUS} | PF | 1 | 1 | 0.400 |", text)
+        self.assertTrue(any(line.startswith(f"| first | go | {OPUS} | PF | C | 1 | 0.400 | 1.000 | -0.600 |")
+                            for line in text.splitlines()), text)
+        self.assertIn("Each value is the mean over the questions of the value of each question.", text)
 
     def test_report_names_the_arms_with_the_base_PF(self):
         with open(triage.report(self.batch, self.out), encoding="utf-8") as f:
