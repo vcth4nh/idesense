@@ -5,7 +5,7 @@
         [-stop-after-tools N] [-no-tools] [-env-scrub] [-n <run number>] [-plugin-version <text>] [-dry-run]
         (run from live-test)
     python3 -m bench.runner batch -plan <plan name or file> -batch <name> [-jobs 2] [-seed 1] [-plugin-version <text>]
-    python3 -m bench.runner handshake -product <caddy|beets>
+    python3 -m bench.runner handshake -product <a product with a benchmark IDE>
 
 The question is the tracked pair of `qfiles` (`-question` matches `qfiles.NAME`, else no run starts): the task text
 is `qfiles.load_question(<name>)` with `{root}` replaced by the root of the run, and the key is
@@ -37,8 +37,10 @@ needs bubblewrap for it.
 
 The root of a run is the slot path of the tree (`trees.load_slots()`): the root of the prompt,
 the project of the route and the slot that the entry script keeps (`BENCH_SLOT`). The image is the image id of
-`IMAGES/<product>.json` (`id`, `server_name`, `slots`); its slot of the tree must equal the slot of
-`slots.json`. The docker command: `docker run` with CONTAINER_FLAGS, `--name run-<hex>`, `-e BENCH_SLOT=<slot id>`,
+`IMAGES/<product>.json` (`id`; `server_name`, a text or null; `slots`); its slot of the tree must equal the slot of
+`slots.json`. A plugin arm needs a product of IDE_URLS (a product of `common.benchproducts` with a benchmark IDE) and
+an image record with a server name; else no run starts. Arm C needs neither. The docker command: `docker run` with
+CONTAINER_FLAGS, `--name run-<hex>`, `-e BENCH_SLOT=<slot id>`,
 `-e BENCH_AID=<aid or none>`, `-e <the variable of the secret>` (`claude_code.secret_env` by the login kind
 `settings.login()`: ANTHROPIC_API_KEY for `api-key`, CLAUDE_CODE_OAUTH_TOKEN for `subscription`; the name only: the
 value is in the environment of the docker process and never in a command line or a file), the image id, then the
@@ -56,6 +58,12 @@ proxy log lines of the route of the run; empty for arm C) and `run.json` (RUN_FI
 login kind (`login`, `settings.login()`; a record of an older runner has no `login`).
 `run.json` comes last: a folder with `run.json` holds a finished run, and `run` refuses it.
 
+The docker command of a run has no `--rm`. After the container run, also after the runner kills the container
+(timeout, `-stop-after-tools`) or meets an exception, the runner reads `State.OOMKilled` of the container
+(`container_oom_killed`) into `oom_killed`. It is null when docker gives no value. Then the runner removes the
+container (`remove_container`). A kill of the runner process (SIGTERM, SIGKILL) skips this step: the container of
+each run in progress stays ("Before and after a batch" in `bench/README.md` tells how to find and remove it).
+
 A single `run` (not `-dry-run`), `batch` and `handshake` hold the lock of the benchmark IDEs (`common.lock.ide_lock`)
 while they run; `batch` takes it one time for all its runs. When another holder has the lock, they print its message
 and exit 2, before any route or container exists.
@@ -64,16 +72,17 @@ Guards of each run, in this order:
 - a plugin arm needs an answer from the proxy at HEALTH_URL; with no answer `run` exits 2 and starts nothing;
 - the secret file `settings.secret_file()` (the variable BENCH_SECRET_FILE; `claude_code.secret_env`); no variable,
   a bad BENCH_LOGIN or a bad secret file exits 2;
-- the IDE of the product (direct, not through the proxy): `serverInfo.version` must be the expected version and
-  `ide_index_status` must say smart mode (`common.mcp.wait_ready`, up to READY_TIMEOUT s); else the outcome is
-  `invalid` and no container starts. The expected version is the option `-plugin-version`; with no option, it is
-  the version of the IDE at the start of the run;
+- a plugin arm: the IDE of the product (direct, not through the proxy): `serverInfo.version` must be the expected
+  version and `ide_index_status` must say smart mode (`common.mcp.wait_ready`, up to READY_TIMEOUT s); else the
+  outcome is `invalid` and no container starts. The expected version is the option `-plugin-version`; with no option,
+  it is the version of the IDE at the start of the run. Arm C calls no IDE, and its `plugin_version_start` and
+  `plugin_version_end` stay null;
 - the wall-clock limit WALL_LIMIT: the runner kills the container (`docker kill`), the outcome is `timeout`;
 - the MCP servers of the init event (`mcp_status`): a plugin arm needs its server with the status CONNECTED, and
   arm C needs an empty list; else the outcome is `invalid` (not for `stopped`, `timeout` and `api_error`). With no
   init event or no `mcp_servers` list, `mcp_status` is null and the outcome does not change;
-- after the run: the IDE version and the smart mode again, a proxy log line with status 502 (upstream failure,
-  for example an IDE restart) or another `server_version`; each one makes the outcome `invalid` (not for
+- a plugin arm, after the run: the IDE version and the smart mode again, a proxy log line with status 502 (upstream
+  failure, for example an IDE restart) or another `server_version`; each one makes the outcome `invalid` (not for
   `api_error`);
 - the key search (`search_key`: the value of the secret file, for each login kind) in `transcript.jsonl`,
   `stderr.txt`, `proxy.jsonl` and the text of `run.json`. A hit deletes the three files, sets the outcome
@@ -89,6 +98,8 @@ run is no measurement); `no_answer` (no result event, the subtype `error_max_str
 DOCKER_ERRORS with no result event, or an exception of the runner); else `ok`. The reason of `error` and
 `api_error`: the exception of the runner, else `<subtype> / <terminal_reason> / <api_error_status>: <the first
 RESULT_TEXT characters of the result text>` (`-` for a missing part), else (no result event) the docker exit code.
+When `oom_killed` is true, an outcome other than `ok` with no reason gets the reason `the container reached its
+memory limit (exit code <exit code>)`. The outcome does not change.
 The answer is read only from a result event with the subtype `success` and
 `is_error` false: `score.parse_sites(structured_output, root)`; `answer` is the sorted site list, `invalid` the
 entries that cannot be read, and `score` is `score.score` with the key and the files of the master manifest of the
@@ -103,18 +114,21 @@ when no run starts, 9 for a key leak, and
 `batch`: the plan is `planfile.load(<-plan>)`: a name with no `/` is `bench/plans/<name>.json`, else the value is the
 path of a plan file. A plan with a problem (`planfile.problems`) exits 2 before any run. Each run line of the plan
 (`planfile.expand`) holds the options of `run` without the dash, for example
-`{"question": "caddy-refs-ca", "arm": "PS", "model": "claude-opus-5-5", "n": 1, "aid": "skill"}` (`plan_args`). The
-batch folder gets `plan.json`, the plan as JSON with 2 spaces of indent (a later start of the batch writes it again),
+`{"question": "caddy-refs-ca", "arm": "PS", "model": "claude-opus-5-5", "n": 1, "aid": "skill"}` (`plan_args`). A
+plan with a run of a plugin arm (also a finished run) for a product with no benchmark IDE exits 2 before any run and
+any write. The batch folder gets `plan.json`, the plan as JSON with 2 spaces of indent (a later start of the batch
+writes it again),
 before the first run. When the batch folder holds a `plan.json` with another plan (another JSON value, or no JSON),
 `batch` exits 2 before any run and any write: a batch is one plan, so use a new batch name. At its start, `batch`
 prints the warnings of `live-test/manifest.json` (`common.manifest.warn`); a difference from this machine never
 stops a batch. Next to `plan.json`, the batch folder gets `manifest.json` (`common.manifest.write`): the pins, the
 IDEs of this machine, the commit of the repository, and `plugin` (the option `-plugin-version`, else {product: the
-version that the batch read}), `plan_models`, `image_ids` ({product: `id` of the image record}), `claude_versions`
+version that the batch read}; null when no run to do uses an IDE), `plan_models`, `image_ids` ({product: `id` of the
+image record}), `claude_versions`
 ({product: `claude_version` of the image record}), `slots_root`, `login` and `questions` ({question:
 {`question_sha256`, `key_sha256`}}). A later start with a run to do writes it again: it describes the last start that
 ran. A start with no run to do keeps it. Each run of the batch gets the option `-plugin-version` of the batch.
-`batch` reads the version of the IDE of each product with a run to do one time before its first run
+`batch` reads the version of the IDE of each product with a run of a plugin arm to do one time before its first run
 (`ide_version`), also with the option; with no option, each run of the product gets it as its expected version. An
 IDE that gives no version, or with the option a version that is not the option, exits 2 before the first run and
 before any write. When the batch folder has a `manifest.json` of an earlier start, a plugin version or an image id
@@ -154,7 +168,7 @@ import time
 import urllib.parse
 
 from bench import claude_code, planfile, proxy, qfiles, score, sets
-from common import manifest, mcp, settings, trees
+from common import benchproducts, manifest, mcp, settings, trees
 from common.lock import Busy, ide_lock
 
 RUNS = os.path.join(trees.BENCH, "runs")
@@ -164,9 +178,8 @@ PROXY_LOG_DIR = os.path.join(trees.BENCH, "proxy", "log")
 SLOTS_FILE = trees.SLOTS_FILE
 NOTES_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "notes.json")
 
-IDE_URLS = {"caddy": "http://127.0.0.1:29374/mcp/streamable-http",
-            "beets": "http://127.0.0.1:29372/mcp/streamable-http"}
-LANGS = {"caddy": "go", "beets": "python"}  # the language of a product: its key in NOTES_FILE
+IDE_URLS = {p: benchproducts.ide_url(p) for p in benchproducts.PRODUCTS if benchproducts.ide_url(p)}
+LANGS = {p: e["lang"] for p, e in benchproducts.PRODUCTS.items()}  # the language of a product: its key in NOTES_FILE
 HEALTH_URL = "http://172.17.0.1:29380/health"
 READY_TIMEOUT = mcp.READY_TIMEOUT
 WALL_LIMIT = 30 * 60
@@ -190,7 +203,7 @@ ADDITION_NOTES = {
 AIDS = ("skill", "rule")
 VARIANTS = ("instructions", "no-tool-search", "guide")
 # The container flags of each run. No mount, no volume, no host network, no Docker socket.
-CONTAINER_FLAGS = ["--rm", "--user", "1000:1000", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+CONTAINER_FLAGS = ["--user", "1000:1000", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
                    "--memory", "6g", "--cpus", "4", "--pids-limit", "1024", "--network", "bridge"]
 DOCKER_ERRORS = (125, 126, 127)  # docker run: the daemon failed, the command cannot run, the command is absent
 PF_SENTENCE = 'Use the IDE tools of the MCP server "{server}" for code navigation in this task.'
@@ -206,13 +219,14 @@ GUIDE_INSTRUCTIONS = "Use the tools of this server for code navigation in the op
 LEAK_WORDS = (os.path.basename(trees.BENCH), "-plant-", "BENCH_", settings.repo_root() + "/")
 RUN_FIELDS = ("id", "question", "question_sha256", "key_sha256", "arm", "aid", "variant", "no_tools",
               "stop_after_tools", "env_scrub", "login", "model", "n", "image_id", "started", "seconds",
-              "plugin_version_start", "plugin_version_end", "outcome", "reason", "exit_code", "cost_usd", "turns",
-              "usage", "model_usage", "tools", "first_tools", "mcp_calls", "mcp_status", "answer", "invalid", "score",
-              "leak_words")
+              "plugin_version_start", "plugin_version_end", "outcome", "reason", "exit_code", "oom_killed",
+              "cost_usd", "turns", "usage", "model_usage", "tools", "first_tools", "mcp_calls", "mcp_status", "answer",
+              "invalid", "score", "leak_words")
 # The fields of run.json after a key leak: metadata, cost and turns. Each other field is null.
 KEPT_AFTER_LEAK = ("id", "question", "question_sha256", "key_sha256", "arm", "aid", "variant", "no_tools",
                    "stop_after_tools", "env_scrub", "login", "model", "n", "image_id", "started", "seconds",
-                   "plugin_version_start", "plugin_version_end", "exit_code", "cost_usd", "turns", "leak_words")
+                   "plugin_version_start", "plugin_version_end", "exit_code", "oom_killed", "cost_usd", "turns",
+                   "leak_words")
 # The status of a connected MCP server in `mcp_servers` of the init event (agent-sdk/mcp.md, "Error handling").
 CONNECTED = "connected"
 # Outcomes that the MCP server check does not change (the IDE check at the end does not change `api_error`).
@@ -324,16 +338,26 @@ def _check_args(args) -> None:
 
 
 def load_image(product: str) -> dict:
+    """The image record of the product. `server_name` is a text or null (absent counts as null)."""
     path = os.path.join(IMAGES, product + ".json")
     try:
         with open(path, encoding="utf-8") as f:
             image = json.load(f)
     except (OSError, ValueError) as e:
         raise SetupError(f"{path}: no image record ({type(e).__name__}: {e})") from None
-    for field in ("id", "server_name"):
-        if not isinstance(image.get(field), str):
-            raise SetupError(f"{path}: the image record has no `{field}`")
+    if not isinstance(image.get("id"), str):
+        raise SetupError(f"{path}: the image record has no `id`")
+    if not isinstance(image.get("server_name"), (str, type(None))):
+        raise SetupError(f"{path}: the `server_name` of the image record is not a text or null")
     return image
+
+
+def image_server(product: str, image: dict) -> str:
+    """The server name of the image record of the product. SetupError for a record with no server name."""
+    if image.get("server_name") is None:
+        raise SetupError(f"{os.path.join(IMAGES, product + '.json')}: the image record has no server name; build the "
+                         "image again")
+    return image["server_name"]
 
 
 def image_problem(image: dict, tree: str, slot: dict) -> str | None:
@@ -423,13 +447,15 @@ def prepare(args) -> dict:
     digests = {"question_sha256": _sha256(qfiles.question_path(args.question, qfiles.QUESTIONS)),
                "key_sha256": _sha256(qfiles.key_path(args.question, qfiles.KEYS))}
     product, tree = key["product"], key["tree"]
-    if product not in IDE_URLS:
-        raise SetupError(f"no benchmark IDE for the product {product!r}")
+    plugin = args.arm in PLUGIN_ARMS
+    if plugin and product not in IDE_URLS:
+        raise SetupError(f"no benchmark IDE for the product {product!r}; only arm C can run")
     slot = trees.load_slots(SLOTS_FILE).get(tree)
     if not slot:
         raise SetupError(f"{SLOTS_FILE}: no slot for the tree {tree!r}")
     image = load_image(product)
-    server, root = image["server_name"], slot["path"]
+    server = image_server(product, image) if plugin else image.get("server_name")
+    root = slot["path"]
     text = question.replace("{root}", root)
     if args.arm in PF_ARMS:
         text = pf_prompt(text, server, {"PFG": PFG_SENTENCE, "PFS": PFS_SENTENCE}.get(args.arm))
@@ -437,7 +463,6 @@ def prepare(args) -> dict:
     if args.arm == "PFI":
         notes = {ADDITION_TOOL: PFG_SENTENCE}
     additions = route_additions(key, args.arm)
-    plugin = args.arm in PLUGIN_ARMS
     token = proxy.new_token() if plugin else None
     name = "run-" + secrets.token_hex(6)
     env = ["-e", f"BENCH_SLOT={slot['slot']}", "-e", f"BENCH_AID={args.aid or 'none'}", "-e", claude_code.secret_name()]
@@ -510,7 +535,7 @@ def _proxy_log_problem(lines: list[dict], expected: str) -> str | None:
 
 
 def _kill(name: str, proc) -> None:
-    """Stop the container `name` (with `--rm`, the daemon removes it) and the docker client."""
+    """Stop the container `name` and the docker client."""
     try:
         subprocess.run(["docker", "kill", name], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                        stderr=subprocess.DEVNULL, timeout=60)
@@ -519,6 +544,28 @@ def _kill(name: str, proc) -> None:
     try:
         proc.kill()
     except ProcessLookupError:
+        pass
+
+
+def container_oom_killed(name: str) -> bool | None:
+    """`State.OOMKilled` of the container `name` (`docker inspect`), or None when docker gives no such value."""
+    try:
+        proc = subprocess.run(["docker", "inspect", "-f", "{{json .State}}", name], stdin=subprocess.DEVNULL,
+                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=60)
+        state = json.loads(proc.stdout) if proc.returncode == 0 else None
+    except (OSError, subprocess.TimeoutExpired, ValueError):
+        return None
+    value = state.get("OOMKilled") if isinstance(state, dict) else None
+    return value if isinstance(value, bool) else None
+
+
+def remove_container(name: str) -> None:
+    """Remove the container `name` (`docker rm -f`). Each failure is ignored, also for a container that never
+    started."""
+    try:
+        subprocess.run(["docker", "rm", "-f", name], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                       stderr=subprocess.DEVNULL, timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
         pass
 
 
@@ -647,16 +694,17 @@ def run_one(args) -> tuple[int, dict | None]:
                key_sha256=run["key_sha256"], arm=args.arm, aid=args.aid, variant=args.variant,
                no_tools=args.no_tools, stop_after_tools=args.stop_after_tools, env_scrub=args.env_scrub,
                login=settings.login(), model=args.model, n=args.n, image_id=run["image"]["id"])
-    ide_url, root = IDE_URLS[run["product"]], run["root"]
-    version, reason = check_ide(ide_url, root, READY_TIMEOUT)
-    rec["plugin_version_start"] = version
-    expected = args.plugin_version or version
-    problem = _ide_problem(version, reason, "start", expected)
-    if problem:
-        rec.update(outcome="invalid", reason=problem)
-        _write_json(os.path.join(folder, "run.json"), rec)
-        print(f"{run_id}: invalid ({problem})", flush=True)
-        return 0, rec
+    ide_url, root = IDE_URLS.get(run["product"]), run["root"]
+    if run["plugin"]:  # arm C calls no IDE: its plugin versions stay null
+        version, reason = check_ide(ide_url, root, READY_TIMEOUT)
+        rec["plugin_version_start"] = version
+        expected = args.plugin_version or version
+        problem = _ide_problem(version, reason, "start", expected)
+        if problem:
+            rec.update(outcome="invalid", reason=problem)
+            _write_json(os.path.join(folder, "run.json"), rec)
+            print(f"{run_id}: invalid ({problem})", flush=True)
+            return 0, rec
 
     route_run = f"{run_id}.{run['token'][:8]}" if run["plugin"] else None
     ended, exit_code, error = "exit", None, None
@@ -674,6 +722,8 @@ def run_one(args) -> tuple[int, dict | None]:
     except Exception as e:  # each failure of the runner is the outcome `error`, with the route removed
         error = f"{type(e).__name__}: {e}"
     finally:
+        rec["oom_killed"] = container_oom_killed(run["name"])
+        remove_container(run["name"])
         if route_run:
             proxy.remove_route(ROUTES_FILE, run["token"])
             log = os.path.join(PROXY_LOG_DIR, route_run + ".jsonl")
@@ -699,16 +749,19 @@ def run_one(args) -> tuple[int, dict | None]:
     rec["outcome"] = "error" if error else outcome_of(ended, exit_code, parsed["result"], answer is not None)
     rec["reason"] = error or (result_reason(parsed["result"], exit_code)
                               if rec["outcome"] in ("error", "api_error") else None)
+    if rec["oom_killed"] and rec["outcome"] != "ok" and rec["reason"] is None:
+        rec["reason"] = f"the container reached its memory limit (exit code {exit_code})"
     rec["mcp_status"] = parsed["mcp_status"]
     problem = None if rec["outcome"] in KEEP_OUTCOME else mcp_problem(args.arm, run["server"], parsed["mcp_status"])
     if problem:
         rec.update(outcome="invalid", reason=problem)
 
-    version, reason = check_ide(ide_url, root, 0)
-    rec["plugin_version_end"] = version
-    problem = _ide_problem(version, reason, "end", expected) or _proxy_log_problem(proxy_lines, expected)
-    if problem and rec["outcome"] != "api_error":
-        rec.update(outcome="invalid", reason=problem)
+    if run["plugin"]:
+        version, reason = check_ide(ide_url, root, 0)
+        rec["plugin_version_end"] = version
+        problem = _ide_problem(version, reason, "end", expected) or _proxy_log_problem(proxy_lines, expected)
+        if problem and rec["outcome"] != "api_error":
+            rec.update(outcome="invalid", reason=problem)
     rec["leak_words"] = _leak_words(files["transcript.jsonl"])
 
     hits = search_key(files.values(), key)
@@ -826,10 +879,10 @@ def _batch_manifest(path: str, runs: list, plugin) -> None:
                    claude_versions=claude_versions, slots_root=trees.SLOTS_ROOT, login=login, questions=questions)
 
 
-def _start_problems(path: str, versions: dict) -> list[str]:
-    """The differences of this start from the recorded manifest `path` of an earlier start: a plugin version or an
-    image id of a product with a run to do (`versions`: {product: plugin version}). No record, or one that cannot be
-    read, gives []."""
+def _start_problems(path: str, versions: dict, products: list[str]) -> list[str]:
+    """The differences of this start from the recorded manifest `path` of an earlier start: a plugin version of a
+    product of `versions` ({product: plugin version}), or an image id of a product of `products` (each product with a
+    run to do). No record, or one that cannot be read, gives []."""
     try:
         with open(path, encoding="utf-8") as f:
             record = json.load(f)
@@ -843,6 +896,7 @@ def _start_problems(path: str, versions: dict) -> list[str]:
         before = plugin if isinstance(plugin, str) else plugin.get(product) if isinstance(plugin, dict) else None
         if before is not None and before != version:
             out.append(f"the plugin version {version} of {product} is not the version {before} of an earlier start")
+    for product in products:
         before = images.get(product) if isinstance(images, dict) else None
         try:
             image = load_image(product)["id"]
@@ -875,6 +929,12 @@ def run_batch(plan: str, batch: str, jobs: int = 2, seed: int = 1, plugin_versio
     if len(set(ids)) != len(ids):
         print(f"runner: {plan}: two plan lines have the same run id", file=sys.stderr)
         return 2
+    for a in runs:  # also a finished run
+        product = _product_of(a)
+        if a.arm in PLUGIN_ARMS and product is not None and product not in IDE_URLS:
+            print(f"runner: batch {batch}: the plan has a run of arm {a.arm} for {product}, which has no benchmark "
+                  "IDE; no run starts", file=sys.stderr)
+            return 2
     stored = os.path.join(RUNS, batch, "plan.json")
     if os.path.exists(stored):
         try:
@@ -888,10 +948,10 @@ def run_batch(plan: str, batch: str, jobs: int = 2, seed: int = 1, plugin_versio
     finished = {run_id_of(a): _finished(os.path.join(RUNS, batch, run_id_of(a))) for a in runs}
     todo = [a for a in batch_order(runs, seed) if not finished[run_id_of(a)]]
     print(f"batch {batch}: {len(runs)} runs, {len(runs) - len(todo)} finished before, {len(todo)} to run", flush=True)
-    versions = {}  # product -> the version of its IDE before the first run
-    for a in todo:
-        product = _product_of(a)
-        if product in IDE_URLS and product not in versions:
+    todo_products = [(a, _product_of(a)) for a in todo]
+    versions = {}  # product -> the version of its IDE before the first run (a product with a run of a plugin arm to do)
+    for a, product in todo_products:
+        if a.arm in PLUGIN_ARMS and product in IDE_URLS and product not in versions:
             try:
                 versions[product] = ide_version(IDE_URLS[product])
             except mcp.McpError as e:
@@ -903,9 +963,10 @@ def run_batch(plan: str, batch: str, jobs: int = 2, seed: int = 1, plugin_versio
                 print(f"runner: batch {batch}: the IDE of {product} has the plugin version {versions[product]}, "
                       f"not {plugin_version}; no run starts", file=sys.stderr)
                 return 2
+    for a, product in todo_products:
         a.plugin_version = plugin_version or versions.get(product)
     record = os.path.join(RUNS, batch, "manifest.json")
-    problems = _start_problems(record, versions)
+    problems = _start_problems(record, versions, sorted({product for _, product in todo_products if product}))
     for problem in problems:
         print(f"runner: batch {batch}: {problem} ({record}); use a new batch name", file=sys.stderr)
     if problems:
@@ -917,7 +978,7 @@ def run_batch(plan: str, batch: str, jobs: int = 2, seed: int = 1, plugin_versio
     with open(os.path.join(RUNS, batch, "plan.json"), "w", encoding="utf-8") as f:
         f.write(json.dumps(spec, indent=2, ensure_ascii=False) + "\n")
     if todo:  # a start with no run to do keeps the record of the start that ran
-        _batch_manifest(record, runs, plugin_version or versions)
+        _batch_manifest(record, runs, (plugin_version or versions) if versions else None)
     queue, lock, stop, codes, api_reasons = iter(todo), threading.Lock(), threading.Event(), [], []
 
     def worker():
@@ -974,6 +1035,7 @@ def handshake(product: str) -> int:
     """`claude mcp add` and `claude mcp list` in a container of the product image, with no key (module text)."""
     try:
         image = load_image(product)
+        server = image_server(product, image)
         slot = trees.load_slots(SLOTS_FILE).get(product)
         if not slot:
             raise SetupError(f"{SLOTS_FILE}: no slot for the tree {product!r}")
@@ -985,8 +1047,8 @@ def handshake(product: str) -> int:
         return 2
     token = proxy.new_token()
     route_run, name, url = f"handshake-{product}.{token[:8]}", "run-" + secrets.token_hex(6), proxy.route_url(token)
-    cmd = ["docker", "run", *CONTAINER_FLAGS, "--name", name, "--entrypoint", "/bin/bash", image["id"], "-c",
-           claude_code.handshake_script(), "handshake", image["server_name"], url]
+    cmd = ["docker", "run", "--rm", *CONTAINER_FLAGS, "--name", name, "--entrypoint", "/bin/bash", image["id"],
+           "-c", claude_code.handshake_script(), "handshake", server, url]
     env = {k: v for k, v in os.environ.items() if k not in claude_code.SECRET_VARS.values()}
     proxy.add_route(ROUTES_FILE, token, {"run": route_run, "upstream": IDE_URLS[product], "project": slot["path"],
                                          "instructions": None})

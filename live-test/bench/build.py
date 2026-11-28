@@ -39,12 +39,13 @@ import shutil
 import subprocess
 import sys
 
-from common import settings, trees
+from common import benchproducts, settings, trees
 from common.lock import Busy, ide_lock
 
 SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ide", "bench-ide.sh")
 SLOTS_FILE = trees.SLOTS_FILE
-IDES = (("goland", "caddy"), ("pycharm", "beets"))  # (benchmark IDE, product of its trees)
+# (benchmark IDE, product of its trees), in the order of the product table
+IDES = tuple((e["ide"], p) for p, e in benchproducts.PRODUCTS.items() if e["ide"])
 FREE_FOLDERS = ("live-test/", "docs/")  # a change below these folders does not change the plugin build
 EXIT_CODES = """exit codes:
   0  done

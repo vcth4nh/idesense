@@ -70,6 +70,8 @@ is null for `symbols`), and the options `n`, `seed`, `repeats` and `ids` (null w
 - `symbols`: `n`, `seed` and `repeats` of `audit.symbols run`;
 - `callers`: the key ids `ids` (in their order), or a seeded sample of `n` records;
 - `dyn`: the key ids `ids`, or with null each record with a caller that the run-time trace proves.
+The tree is a tree of a product of URL_OPTIONS (caddy, beets). `load_audits` refuses (ValueError) a tree of another
+product.
 
 `run` holds the lock of the benchmark IDEs (exit 2 when another holder has it, with no call to the IDE), and runs
 each audit of `audits.json` on the IDE of its product (GoLand for caddy, PyCharm for beets) at the slot path of
@@ -356,7 +358,10 @@ def load_audits(path: str) -> list[dict]:
         if e["name"] in names:
             raise ValueError(f"{e['name']}: the name is not unique")
         names.add(e["name"])
-        trees.product_of(e["tree"])
+        product = trees.product_of(e["tree"])
+        if product not in URL_OPTIONS:
+            raise ValueError(f"{e['name']}: the product {product} of the tree {e['tree']} has no -url option of run "
+                             f"(the products of the audit: {', '.join(URL_OPTIONS)})")
         if e["kind"] not in KINDS:
             raise ValueError(f"{e['name']}: kind {e['kind']!r} is not one of {', '.join(KINDS)}")
         _relative(e, "keys")

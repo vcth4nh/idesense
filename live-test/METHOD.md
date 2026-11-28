@@ -363,7 +363,9 @@ Apart from the content of its arm (section 5.2), the agent gets only the task an
 - **Smoke batch.** The plan `smoke` runs first. It proves the chain (image, proxy, IDE, agent,
   score) at a low cost. Read one of its transcripts before a larger batch.
 - **Plugin version.** The runner reads the version of the plugin at the start and at the end of
-  each run. A run whose version differs, or whose IDE left smart mode, is `invalid`.
+  each run of a plugin arm. A run whose version differs, or whose IDE left smart mode, is
+  `invalid`. A run of arm `C` calls no IDE, and its record holds no plugin version. A batch reads
+  the version of an IDE only for a product with a run of a plugin arm to do.
 - **MCP connection.** A plugin arm needs its server with the status connected, and arm `C` needs
   no server. Else the run is `invalid`.
 - **Secret scan.** The runner searches each output file of a run for the secret of the login. A
@@ -387,7 +389,8 @@ instrument stops for a difference.
 
 **Recorded.** Each batch folder and each audit result gets a `manifest.json` with the real values:
 the fields of the tracked file, the IDEs of the machine, the commit of the repository (and whether
-a tracked file differed from it), and the plugin version. A batch also records the models of its
+a tracked file differed from it), and the plugin version (for a batch, null when no run to do of
+the start uses an IDE). A batch also records the models of its
 plan, the image ids, the slots root, the login kind, and the SHA-256 of the question file and the
 key file of each question of its plan. The summary of a batch in `bench/ledger/` shows the
 versions of this record: the plugin, the agent, the models, the image ids, the commit, the login

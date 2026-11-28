@@ -113,12 +113,12 @@ import subprocess
 import sys
 
 from bench import claude_code, qfiles, runner, score
-from common import settings, trees
+from common import benchproducts, settings, trees
 
 RUNS = runner.RUNS
 SLOTS_FILE = trees.SLOTS_FILE
 LEDGER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ledger")
-BENCH_IDES = ("goland", "pycharm")  # the IDEs of the benchmark: their folders in `machine_ides`
+BENCH_IDES = tuple(benchproducts.IDES)  # the IDEs of the benchmark: their folders in `machine_ides`
 
 # The arms whose labels have the base PF too (`paired`), in the order of runner.ARMS.
 PF_BASED = ("PFN", "PFR", "PFL", "PFG", "PFI", "PFS")

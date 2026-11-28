@@ -20,6 +20,7 @@ B="${BENCH_ROOT:-$HOME/dev/idesense-bench}"
 
 | Path | Content |
 |---|---|
+| `products.json` | The products of the benchmark and the benchmark IDE kinds (format: the module text of `common/benchproducts.py`) |
 | `questions/<name>.md`, `keys/<name>.json` | The tracked questions and their keys (format: [questions/README.md](questions/README.md)) |
 | `score.py` | The score of one answer against one key; standard library only |
 | `qfiles.py` | Export, check and rescore of the questions and keys |
@@ -66,7 +67,7 @@ source.
   trees/<tree>/  <tree>.manifest  slots.json   the master trees, their manifests, the slots
   keys/<tree>/                    the full key files and the calls files
   plugin/                         the plugin zips under test (bench build)
-  ide/<goland|pycharm>/           the folders of the benchmark IDEs (bench-ide.sh)
+  ide/<ide>/                      the folders of the benchmark IDEs (bench-ide.sh)
   images/<product>.json           the records of the product images
   proxy/routes.json  proxy/log/   the routes of the proxy and its request logs
   proxy/serve.out  proxy/serve.pid  the output and the process id of a proxy in the background
@@ -100,8 +101,8 @@ Requirements:
   the config folder and the plugins of the installed IDE.
 - A data root with a short path: the path of each folder of a benchmark IDE (`$B/ide/<ide>/...`)
   has 60 characters or fewer, else `bench-ide.sh` refuses it.
-- The checkouts of caddy and beets in `live-test/real-products/` (see "Get a checkout" in
-  [README.md](../README.md#get-a-checkout)).
+- The checkout of each product of `bench/products.json` in `live-test/real-products/`
+  (see "Get a checkout" in [README.md](../README.md#get-a-checkout)).
 
 1. **Product trees.** Make the tree of each product: "Trees" in
    [keygen/README.md](../keygen/README.md#trees).
@@ -121,13 +122,14 @@ Requirements:
      ./live-test/run.py common trees slot "$t"
    done
    ```
-6. **Images.** Build the image of each product, and check it:
+6. **Images.** Build the image of each product of `bench/products.json` whose `image` is not
+   null, and check it:
 
    ```bash
-   ./live-test/run.py bench images build caddy
-   ./live-test/run.py bench images gate caddy
-   ./live-test/run.py bench images build beets
-   ./live-test/run.py bench images gate beets
+   for p in $(python3 -c 'import json; t = json.load(open("live-test/bench/products.json"))["products"]; print(*[p for p in t if t[p]["image"]])'); do
+     ./live-test/run.py bench images build "$p"
+     ./live-test/run.py bench images gate "$p"
+   done
    ```
 
    The build reads the pins of [`live-test/manifest.json`](../manifest.json) and stops when the
@@ -170,7 +172,8 @@ to `$B/plugin/idesense-<version>.zip`. When that file exists, the command runs n
 `-start`, it takes the lock, and stops and starts GoLand with the caddy slots and PyCharm with the
 beets slots. After a failure, its last line is `build: <reason>`.
 
-The benchmark IDEs are GoLand on port 29374 and PyCharm on port 29372, with their folders in
+The kinds of the benchmark IDEs and their ports are in `bench/products.json` (`ides`). At this
+time, the benchmark IDEs are GoLand on port 29374 and PyCharm on port 29372, with their folders in
 `$B/ide/<ide>/`. They never use a fleet port (29170 to 29178). When systemd can give one,
 `bench-ide.sh start` runs a benchmark IDE in a systemd scope of its own (the header of
 `ide/bench-ide.sh`). The scope is below the user manager: on a machine where the user has no
@@ -246,11 +249,13 @@ The arms and their meaning are in [METHOD.md](../METHOD.md), section 5.2. The op
 A plugin arm needs the proxy. A run that is not a dry run needs the secret file. A batch does
 `-jobs` runs at the same time (default 2). It reads its plan, refuses a batch folder that holds
 another plan, and skips a run that has a record: a batch that stopped continues at its next
-start. Use a new batch name for a new plan. Before its first run, a batch reads the plugin
-version of the IDE of each product with a run to do, also with `-plugin-version`. It stops with
-exit 2, before any write, when an IDE gives no version, when the version is not the option, or
-when the plugin version or the image of a product differs from the `manifest.json` of an earlier
-start of the batch: use a new batch name for a new build or a new image.
+start. Use a new batch name for a new plan. A plan with a run of a plugin arm for a product with
+no benchmark IDE stops with exit 2, before any write. Before its first run, a batch reads the
+plugin version of the IDE of each product with a run of a plugin arm to do, also with
+`-plugin-version`. It stops with exit 2, before any write, when an IDE gives no version, when
+the version is not the option, or when the plugin version or the image of a product differs from
+the `manifest.json` of an earlier start of the batch: use a new batch name for a new build or a
+new image.
 
 The limits of a run are in [METHOD.md](../METHOD.md), section 5.3. On the machine of the
 maintainers, one `smoke` batch (4 runs with `claude-haiku-5-5`, the default of `-jobs`) took
@@ -278,7 +283,7 @@ finished run.
 | `id`, `question`, `question_sha256`, `key_sha256` | The run, its question, and the SHA-256 of its question file and its key file |
 | `arm`, `aid`, `variant`, `no_tools`, `stop_after_tools`, `env_scrub`, `login`, `model`, `n` | The options of the run |
 | `image_id`, `started`, `seconds`, `plugin_version_start`, `plugin_version_end` | The image, the start time, the duration, the plugin version at the start and at the end |
-| `outcome`, `reason`, `exit_code` | The outcome (below) and its reason |
+| `outcome`, `reason`, `exit_code`, `oom_killed` | The outcome (below), its reason, the exit code of docker, and `oom_killed`: true when Docker reports an out-of-memory kill in the container (`State.OOMKilled`), null when the runner cannot read it |
 | `cost_usd`, `turns`, `usage`, `model_usage` | The cost and the tokens |
 | `tools`, `first_tools`, `mcp_calls`, `mcp_status` | The tool calls, the first five tool names, the IDE calls, the MCP servers of the agent |
 | `answer`, `invalid`, `score` | The answer lines, the entries that cannot be read, the score |
@@ -329,8 +334,9 @@ Before a batch on a data root that exists, do these checks in this order:
    `0 problems`.
 4. Only after an image build (a change of a tree needs one, because the image holds the trees):
    `./live-test/run.py bench images gate <product>` exits 0. It runs the tests of each tree of the
-   product in containers: the tree of the product and its three planted trees (`tree_names` in
-   `images.py`). One measurement on the machine of the maintainers took about 5 minutes for one
+   product in containers: the tree of the product and its planted trees (`tree_names` in
+   `common/benchproducts.py`). A product with no test baseline runs its check command in place
+   of the tests. One measurement on the machine of the maintainers took about 5 minutes for one
    product.
 5. The proxy runs, and `./live-test/run.py bench runner handshake -product caddy` and
    `-product beets` exit 0 (step 8 of "Setup from zero").
@@ -368,6 +374,15 @@ flock -n "$B/state/lock" true && live-test/bench/ide/bench-ide.sh stop pycharm
 The lock file keeps the record `{"pid", "what", "since"}` of its last holder after the release, so
 its content does not tell if a command holds the lock now. While a command holds the lock, the
 record names that command and its start time. A batch holds the lock until its last run ends.
+
+A kill of the runner process (SIGTERM, SIGKILL) leaves the container of each run in progress (the
+module text of `runner.py`). `docker ps -a --filter name=^run-` lists such containers. When no
+command holds the lock, `docker rm -f <name>` removes them:
+
+```bash
+docker ps -a --filter name=^run-
+flock -n "$B/state/lock" true && docker rm -f <name>
+```
 
 ### A development batch
 

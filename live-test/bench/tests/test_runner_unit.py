@@ -2,7 +2,8 @@
 
 The fake `docker` writes its arguments and the values of ANTHROPIC_API_KEY and CLAUDE_CODE_OAUTH_TOKEN in its
 environment to a log file, prints a stream-json fixture of tests/fixtures/stream/, and exits. For a route URL in its
-arguments it reads the route file and writes four lines to the proxy log of the route, as the proxy would. No test
+arguments it reads the route file and writes four lines to the proxy log of the route, as the proxy would. For
+`inspect` it prints FAKE_DOCKER_INSPECT; with no such variable it exits 1, as docker for an absent container. No test
 starts a container, calls an IDE or the proxy, or reads the real key file: the paths of the runner, the data root of
 the lock and the secret file point into a temporary folder, `check_ide`, `ide_version` and `proxy_healthy` are fakes,
 and the key and the token are fake values.
@@ -54,7 +55,7 @@ IMAGE = {"image": "idesense-bench-beets:p2", "id": "sha256:feed", "server_name":
 ROUTE_URL = r"http://172\.17\.0\.1:29380/r/[0-9a-f]{32}/mcp"
 INIT_SERVERS = '"mcp_servers":[{"name":"pycharm-idesense","status":"connected"}]'  # the init event of ok.jsonl
 # The container flags of each run, as text: the test does not trust the constant of the runner.
-FLAGS = ("--rm --user 1000:1000 --cap-drop ALL --security-opt no-new-privileges --memory 6g --cpus 4 "
+FLAGS = ("--user 1000:1000 --cap-drop ALL --security-opt no-new-privileges --memory 6g --cpus 4 "
          "--pids-limit 1024 --network bridge").split()
 
 FAKE_DOCKER = r'''#!{python}
@@ -64,6 +65,12 @@ log = os.environ["FAKE_DOCKER_LOG"]
 with open(log, "a") as f:
     f.write(json.dumps({"argv": args, "key": os.environ.get("ANTHROPIC_API_KEY"),
                         "token": os.environ.get("CLAUDE_CODE_OAUTH_TOKEN")}) + "\n")
+if args and args[0] == "inspect":
+    state = os.environ.get("FAKE_DOCKER_INSPECT")
+    if state is None:
+        sys.exit(1)
+    sys.stdout.write(state + "\n")
+    sys.exit(0)
 if not args or args[0] != "run":
     sys.exit(0)
 tokens = [m for a in args for m in re.findall(r"/r/([0-9a-f]{32})/mcp", a)]
@@ -295,6 +302,7 @@ class CommandTest(RunnerCase):
             self.assertEqual(["docker", "run"], cmd[:2])
             flags = cmd[:cmd.index(IMAGE["id"])]
             self.assertEqual(FLAGS, flags[2:2 + len(FLAGS)])
+            self.assertNotIn("--rm", flags)
             for bad in ("-v", "--volume", "--mount", "--privileged", "--network=host", "--net=host", "--net"):
                 self.assertNotIn(bad, flags, (arm, bad))
             self.assertNotIn("host", [flags[i + 1] for i, a in enumerate(flags) if a == "--network"])
@@ -979,6 +987,57 @@ class RunTest(RunnerCase):
         name = self.runs_of_docker()[0]["argv"][self.runs_of_docker()[0]["argv"].index("--name") + 1]
         self.assertIn(["kill", name], [c["argv"] for c in self.docker_calls()])
 
+    def test_a_run_that_reaches_the_memory_limit_says_so(self):
+        for state, oom, reason in (('{"OOMKilled":true,"ExitCode":137}', True,
+                                    "the container reached its memory limit (exit code 137)"),
+                                   ('{"OOMKilled":false,"ExitCode":137}', False, None),
+                                   (None, None, None), ("no json", None, None)):
+            with self.subTest(state=state):
+                shutil.rmtree(os.path.join(self.runs, "b1"), ignore_errors=True)
+                if state is None:
+                    os.environ.pop("FAKE_DOCKER_INSPECT", None)
+                else:
+                    os.environ["FAKE_DOCKER_INSPECT"] = state
+                code, rec, _, err = self.start("C", fixture="no_result.jsonl", exit=137)
+                self.assertEqual((0, "no_answer", 137, oom, reason),
+                                 (code, rec["outcome"], rec["exit_code"], rec["oom_killed"], rec["reason"]), err)
+        self.assertIn("oom_killed", runner.KEPT_AFTER_LEAK)
+        # An ok run with OOMKilled true keeps the reason null and has oom_killed true.
+        shutil.rmtree(os.path.join(self.runs, "b1"))
+        os.environ["FAKE_DOCKER_INSPECT"] = '{"OOMKilled":true,"ExitCode":0}'
+        code, rec, _, err = self.start("C", fixture=self.c_ok(), exit=0)
+        self.assertEqual((0, "ok", True, None), (code, rec["outcome"], rec["oom_killed"], rec["reason"]), err)
+
+    def test_each_run_removes_its_container(self):
+        def calls():
+            """The arguments of each docker call since the last call of `calls`."""
+            argvs = [c["argv"] for c in self.docker_calls() if "argv" in c]
+            os.unlink(self.docker_log)
+            shutil.rmtree(os.path.join(self.runs, "b1"))
+            return argvs
+        inspect = lambda name: ["inspect", "-f", "{{json .State}}", name]
+        code, rec, _, err = self.start("C", fixture=self.c_ok())
+        self.assertEqual((0, "ok"), (code, rec["outcome"]), err)
+        argvs = calls()
+        name = argvs[0][argvs[0].index("--name") + 1]
+        self.assertEqual("run", argvs[0][0])
+        self.assertEqual([inspect(name), ["rm", "-f", name]], argvs[1:])
+        # After a timeout, the kill comes before the removal.
+        with mock.patch.object(runner, "WALL_LIMIT", 1):
+            code, rec, _, err = self.start("C", fixture="no_result.jsonl", sleep=30)
+        self.assertEqual((0, "timeout"), (code, rec["outcome"]), err)
+        argvs = calls()
+        name = argvs[0][argvs[0].index("--name") + 1]
+        self.assertEqual([["kill", name], inspect(name), ["rm", "-f", name]], argvs[1:])
+        # After an exception of the runner, the runner also removes the container of the run.
+        with mock.patch.object(runner, "run_container", side_effect=OSError("no docker client")):
+            code, rec, _, err = self.start("C", fixture=self.c_ok())
+        self.assertEqual((1, "error", "OSError: no docker client"), (code, rec["outcome"], rec["reason"]), err)
+        argvs = calls()
+        name = argvs[-1][-1]
+        self.assertRegex(name, "^run-[0-9a-f]{12}$")
+        self.assertEqual([inspect(name), ["rm", "-f", name]], argvs)
+
     def test_stop_after_tools(self):
         code, rec, _, err = self.start("C", "-stop-after-tools", "2", fixture="tools3.jsonl", delay=1, sleep=30)
         self.assertEqual((0, "stopped"), (code, rec["outcome"]), err)
@@ -1097,6 +1156,38 @@ class RunTest(RunnerCase):
             {"type": "user", "x": "/srv/idesense-bench/trees/caddy-plant-2 BENCH_SLOT"}))
         self.assertEqual("ok", rec["outcome"])
         self.assertEqual({"idesense-bench": 1, "-plant-": 1, "BENCH_": 1, "/srv/repo/": 0}, rec["leak_words"])
+
+    def test_arm_c_calls_no_ide(self):
+        self.ide = [(VERSION, "isDumbMode is True")]  # a not-ready IDE changes no run of arm C
+        with mock.patch.object(runner, "check_ide", side_effect=AssertionError("arm C calls the IDE")), \
+                mock.patch.object(runner, "_proxy_log_problem", side_effect=AssertionError("arm C reads a proxy log")):
+            code, rec, _, err = self.start("C", fixture=self.c_ok())
+        self.assertEqual((0, "ok", None, None),
+                         (code, rec["outcome"], rec["plugin_version_start"], rec["plugin_version_end"]), err)
+
+    def test_arm_c_runs_for_a_product_with_no_benchmark_ide(self):
+        image_file = os.path.join(runner.IMAGES, "beets.json")
+        write(image_file, json.dumps(dict(IMAGE, server_name=None)))
+        with mock.patch.dict(runner.IDE_URLS, {"caddy": runner.IDE_URLS["caddy"]}, clear=True):
+            code, rec, _, err = self.start("C", fixture=self.c_ok())
+            self.assertEqual((0, "ok"), (code, rec["outcome"]), err)
+            shutil.rmtree(os.path.join(self.runs, "b1"))
+            code, rec, _, err = self.start("P")
+            self.assertEqual((2, None), (code, rec))
+            self.assertIn("no benchmark IDE for the product 'beets'; only arm C can run", err)
+            self.assertEqual([], self.runs_of_docker()[1:], "no container for arm P")
+        # With the IDE URL back and a record with no server name (null or absent): arm P and the handshake stop.
+        for what, image in (("null", dict(IMAGE, server_name=None)),
+                            ("absent", {k: v for k, v in IMAGE.items() if k != "server_name"})):
+            with self.subTest(what):
+                write(image_file, json.dumps(image))
+                code, rec, _, err = self.start("P")
+                self.assertEqual((2, None), (code, rec))
+                self.assertIn(f"{image_file}: the image record has no server name; build the image again", err)
+                code, out, err = self.main("handshake", "-product", "beets")
+                self.assertEqual(2, code, out)
+                self.assertIn(f"{image_file}: the image record has no server name; build the image again", err)
+                self.assertEqual([], self.runs_of_docker()[1:], "no container for arm P and the handshake")
 
 
 class McpStatusTest(RunnerCase):
@@ -1587,7 +1678,7 @@ class BatchTest(CaddyCase):
 
     def test_with_the_option_an_ide_with_no_version_or_another_version_starts_no_run(self):
         self.caddy_args("C")  # the tracked question of caddy
-        plan = self.plan({"arm": "C"}, questions=(KEY["question"], self.GO_KEY["question"]))
+        plan = self.plan({"arm": "PF"}, questions=(KEY["question"], self.GO_KEY["question"]))
         caddy = runner.IDE_URLS["caddy"]
 
         def no_version(url):
@@ -1648,6 +1739,49 @@ class BatchTest(CaddyCase):
         self.assertEqual((0, [f"{CHALLENGE['id']}__PF__{MODEL}__1"]), (code, calls), err)
         self.assertIn(os.path.basename(self.folder("PF")) + ".api-error-1", self.listing())
 
+    def test_a_new_start_of_arm_c_only_refuses_another_image(self):
+        plan = self.plan({"arm": "C"}, runs=2)
+        calls, fake = self.fake_run([])
+        with mock.patch.object(runner, "run_one", fake):
+            code, _, err = self.main("batch", "-plan", plan, "-batch", "b1", "-jobs", "1")
+            self.assertEqual((0, 2), (code, len(calls)), err)
+            shutil.rmtree(os.path.join(self.runs, "b1", f"{CHALLENGE['id']}__C__{MODEL}__2"))
+            write(os.path.join(self.tmp, "images", "beets.json"), json.dumps(dict(IMAGE, id="sha256:other")))
+            calls.clear()
+            code, _, err = self.main("batch", "-plan", plan, "-batch", "b1", "-jobs", "1")
+        self.assertEqual((2, []), (code, calls), err)
+        self.assertIn("the image sha256:other of beets", err)
+        self.assertIn("use a new batch name", err)
+
+    def test_a_plan_of_arm_c_only_reads_no_ide(self):
+        calls, fake = self.fake_run([])
+        with mock.patch.object(runner, "run_one", fake), \
+                mock.patch.object(runner, "ide_version", side_effect=AssertionError("the batch reads an IDE")):
+            code, out, err = self.main("batch", "-plan", self.plan({"arm": "C"}), "-batch", "b1", "-jobs", "1")
+        self.assertEqual((0, 1), (code, len(calls)), err)
+        with open(os.path.join(self.runs, "b1", "manifest.json"), encoding="utf-8") as f:
+            rec = json.load(f)
+        self.assertEqual((None, {"beets": IMAGE["id"]}), (rec["plugin"], rec["image_ids"]))
+        self.assertNotIn("plugin version", out)
+
+    def test_a_plugin_arm_for_a_product_with_no_benchmark_ide_starts_no_batch(self):
+        calls, fake = self.fake_run([])
+        plan = self.plan({"arm": "C"}, {"arm": "PF"})
+        text = "runner: batch b1: the plan has a run of arm PF for beets, which has no benchmark IDE; no run starts"
+        with mock.patch.dict(runner.IDE_URLS, {"caddy": runner.IDE_URLS["caddy"]}, clear=True), \
+                mock.patch.object(runner, "run_one", fake):
+            code, out, err = self.main("batch", "-plan", plan, "-batch", "b1", "-jobs", "1")
+            self.assertEqual((2, []), (code, calls))
+            self.assertIn(text, err)
+            self.assertFalse(os.path.exists(os.path.join(self.runs, "b1")), "no write")
+            # A finished run of the plugin arm counts too.
+            os.makedirs(self.folder("PF"))
+            write(os.path.join(self.folder("PF"), "run.json"), json.dumps({"outcome": "ok", "reason": None}))
+            code, out, err = self.main("batch", "-plan", plan, "-batch", "b1", "-jobs", "1")
+        self.assertEqual((2, []), (code, calls))
+        self.assertIn(text, err)
+        self.assertEqual([os.path.basename(self.folder("PF"))], os.listdir(os.path.join(self.runs, "b1")), "no write")
+
     def test_the_manifest_of_a_batch_has_the_agent_version_of_each_image(self):
         os.environ["FAKE_DOCKER_FIXTURE"] = self.c_ok()
         write(os.path.join(self.tmp, "images", "beets.json"), json.dumps(dict(IMAGE, claude_version="2.1.400")))
@@ -1690,7 +1824,7 @@ class BatchTest(CaddyCase):
         self.assertEqual({"goland": GOLAND, "pycharm": PYCHARM}, rec["machine_ides"])
         self.assertEqual(manifest.load()["agent"], rec["agent"])
         self.assertEqual({"commit", "dirty"}, set(rec["repository"]))
-        self.assertEqual(({"beets": VERSION}, [MODEL], {"beets": IMAGE["id"]}, trees.SLOTS_ROOT, "api-key"),
+        self.assertEqual((None, [MODEL], {"beets": IMAGE["id"]}, trees.SLOTS_ROOT, "api-key"),
                          (rec["plugin"], rec["plan_models"], rec["image_ids"], rec["slots_root"], rec["login"]))
         self.assertEqual({KEY["question"]: {"question_sha256": manifest.file_sha256(question),
                                             "key_sha256": manifest.file_sha256(key)}}, rec["questions"])
@@ -1707,12 +1841,14 @@ class BatchTest(CaddyCase):
         code, out, err = self.main("batch", "-plan", plan, "-batch", "b1", "-jobs", "1")
         self.assertEqual(0, code, err)
         first = read()
-        self.assertEqual({"beets": VERSION}, json.loads(first)["plugin"])
+        self.assertIsNone(json.loads(first)["plugin"])
         shutil.rmtree(os.path.join(self.runs, "b1", f"{CHALLENGE['id']}__C__{MODEL}__2"))
+        write(os.path.join(self.tmp, "images", "beets.json"), json.dumps(dict(IMAGE, claude_version="2.1.400")))
         code, out, err = self.main("batch", "-plan", plan, "-batch", "b1", "-jobs", "1", "-plugin-version", VERSION)
         self.assertEqual(0, code, err)
         self.assertIn("1 finished before, 1 to run", out)
-        self.assertEqual(VERSION, json.loads(read())["plugin"], "a start with a run to do writes the record again")
+        self.assertEqual({"beets": "2.1.400"}, json.loads(read())["claude_versions"],
+                         "a start with a run to do writes the record again")
         second = read()
         manifest_file(self.machine, {"goland": OTHER, "pycharm": PYCHARM})
         code, out, err = self.main("batch", "-plan", plan, "-batch", "b1", "-jobs", "1", "-plugin-version", "1.2.3")
@@ -1733,7 +1869,7 @@ class HandshakeTest(RunnerCase):
         self.assertIsNone(call["key"])
         self.assertNotIn("ANTHROPIC_API_KEY", call["argv"])
         self.assertEqual("/bin/bash", call["argv"][call["argv"].index("--entrypoint") + 1])
-        self.assertEqual(FLAGS, call["argv"][1:1 + len(FLAGS)])
+        self.assertEqual(["--rm", *FLAGS], call["argv"][1:2 + len(FLAGS)])
         self.assertRegex(call["argv"][-1], "^" + ROUTE_URL + "$")
         self.assertEqual(SERVER, call["argv"][-2])
         route = [c["route"] for c in self.docker_calls() if "route" in c][0]

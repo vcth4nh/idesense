@@ -3,6 +3,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -13,7 +14,9 @@ from unittest import mock
 from common import settings, trees
 
 TREE_NAMES = ["caddy", "caddy-plant-1", "caddy-plant-2", "caddy-plant-3",
-              "beets", "beets-plant-1", "beets-plant-2", "beets-plant-3"]
+              "beets", "beets-plant-1", "beets-plant-2", "beets-plant-3",
+              "vitess", "django", "spring-framework", "jitsi-videobridge", "backstage", "webpack", "lychee", "ruff"]
+GITLINK = "160000," + "1" * 40 + ",third/sub"
 
 
 def write(root, rel, text, mode=0o644):
@@ -95,6 +98,60 @@ class MakeTest(TreeTestCase):
         self.assertEqual(["marker"], os.listdir(os.path.join(trees_dir, "caddy")))
         self.assertFalse(os.path.lexists(os.path.join(trees_dir, "caddy.manifest")))
 
+    def checkout(self, files, forced=()):
+        """A git repository with no commit: the files in its index (`forced` with `git add -f`) and the gitlink
+        third/sub."""
+        repo = os.path.join(self.tmp, "checkout")
+        for rel, text in files.items():
+            write(repo, rel, text)
+        git_out(repo, "init", "-q")
+        git_out(repo, "add", "-A")
+        if forced:
+            git_out(repo, "add", "-f", *forced)
+        git_out(repo, "update-index", "--add", "--cacheinfo", GITLINK)
+        return repo
+
+    def test_checkout_files_skip_gitlinks_and_the_left_out_paths(self):
+        repo = self.checkout({"go/a.go": "package a\n", "docs/x.md": "x\n", ".agents/skills/s.md": "s\n",
+                              ".agentsx/b.txt": "b\n"})
+        # vitess leaves out the folder .agents/; the folder .agentsx/ stays. django leaves out nothing.
+        self.assertEqual([".agentsx/b.txt", "docs/x.md", "go/a.go"], sorted(trees.checkout_files("vitess", repo)))
+        self.assertEqual([".agents/skills/s.md", ".agentsx/b.txt", "docs/x.md", "go/a.go"],
+                         sorted(trees.checkout_files("django", repo)))
+
+    def test_make_commits_a_tracked_file_that_gitignore_names(self):
+        repo = self.checkout({".gitignore": "*.log\n", "a.py": "a = 1\n", "keep.log": "keep\n"}, forced=["keep.log"])
+        trees_dir = os.path.join(self.tmp, "trees")
+
+        tree = trees.make("django", repo, trees_dir)  # django: no preparation
+
+        expected = [".gitignore", "a.py", "keep.log"]
+        self.assertEqual(expected, sorted(git_out(tree, "ls-files").split()))
+        with open(tree + ".manifest", encoding="utf-8") as f:
+            self.assertEqual(expected, sorted(line.rstrip("\n").split("  ", 1)[1] for line in f))
+        self.assertEqual("", git_out(tree, "status", "--porcelain"))
+
+    def test_the_cli_make_needs_the_checkout_at_its_pin(self):
+        wt = os.path.join(self.tmp, "wt")
+        real, trees_dir = os.path.join(wt, "live-test", "real-products"), os.path.join(self.tmp, "trees")
+        os.makedirs(real)  # as in a worktree: no checkout of vitess
+        err = io.StringIO()
+        with mock.patch.object(trees, "WT", wt), mock.patch.object(trees, "REAL_PRODUCTS", real), \
+                mock.patch.object(trees, "TREES", trees_dir), contextlib.redirect_stderr(err):
+            code = trees.main(["make", "vitess"])
+        self.assertEqual(1, code)
+        self.assertIn("live-test/real-products/vitess: missing", err.getvalue())
+        self.assertFalse(os.path.exists(os.path.join(trees_dir, "vitess")))
+
+    def test_the_cli_make_refuses_an_unknown_name_before_the_pin_check(self):
+        err = io.StringIO()
+        with mock.patch.object(trees, "pinned_checkout", side_effect=AssertionError("the pin check ran")), \
+                mock.patch.object(trees, "TREES", os.path.join(self.tmp, "trees")), contextlib.redirect_stderr(err):
+            code = trees.main(["make", "vitesse"])
+        self.assertEqual(1, code)
+        self.assertIn(f"trees: unknown product 'vitesse'; known: {', '.join(sorted(trees.PRODUCTS))}",
+                      err.getvalue())
+
 
 def git_out(repo, *args):
     return subprocess.run(["git", "-C", repo, *args], check=True, capture_output=True, text=True).stdout
@@ -117,13 +174,14 @@ class SlotIdTest(unittest.TestCase):
         self.assertEqual(len(TREE_NAMES), len(set(ids.values())), ids)
         # A pinned value: the id of a tree must not change with the code.
         self.assertEqual("3e9c", trees.slot_id("caddy-plant-2"))
+        self.assertEqual("370f", trees.slot_id("spring-framework"))
 
     def test_slot_path_has_product_leaf_and_no_tree_name(self):
         self.assertEqual(settings.slots_root(), trees.SLOTS_ROOT)
         self.assertEqual(os.path.join(settings.data_root(), "trees", "slots.json"), trees.SLOTS_FILE)
         self.assertEqual(os.path.join(trees.SLOTS_ROOT, "3e9c", "caddy"), trees.slot_path("caddy-plant-2"))
         for tree in TREE_NAMES:
-            product = tree.split("-", 1)[0]
+            product = re.sub(r"-plant-[0-9]+\Z", "", tree)
             self.assertEqual(product, trees.product_of(tree), tree)
             path = trees.slot_path(tree, root="/srv/ws")
             self.assertEqual(os.path.join("/srv/ws", trees.slot_id(tree), product), path)
@@ -131,6 +189,15 @@ class SlotIdTest(unittest.TestCase):
                 self.assertNotIn(word, path, tree)
         self.assertEqual("/r/3e9c/caddy", trees.slot_path("caddy-plant-2", root="/r"))
         for bad in ("", "other", "caddy-plant", "caddy-2", "caddy-plant-x", "caddy/plant-1", "../caddy"):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                trees.product_of(bad)
+
+    def test_product_of_takes_the_names_of_the_table(self):
+        for tree, product in (("spring-framework", "spring-framework"), ("jitsi-videobridge", "jitsi-videobridge"),
+                              ("caddy-plant-3", "caddy"), ("ruff", "ruff")):
+            self.assertEqual(product, trees.product_of(tree))
+        self.assertEqual("/r/370f/spring-framework", trees.slot_path("spring-framework", root="/r"))
+        for bad in ("vitess-plant-1", "caddy-plant-4", "caddy-plant-0", "spring", "framework", "Spring-framework"):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 trees.product_of(bad)
 

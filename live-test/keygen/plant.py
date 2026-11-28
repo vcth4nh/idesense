@@ -53,11 +53,14 @@ import sys
 import time
 import tokenize
 
+from common import benchproducts
 from common import keyrecord as keys
 from common import trees
 from keygen import pykeys
 
 GOKEYS = os.path.join(trees.BENCH, "scratch", "gokeys-bin")
+# The products with planted trees: the choices of -product.
+PLANT_PRODUCTS = sorted(p for p, e in benchproducts.PRODUCTS.items() if e["plants"])
 GO_KEYWORDS = frozenset(
     "break case chan const continue default defer else fallthrough for func go goto if import interface map "
     "package range return select struct switch type var".split())
@@ -310,7 +313,7 @@ def make(lang: str, src: str, dst: str, names: list[str], shared: str, out: str,
     if _inside(dst, src) or _inside(out, src) or _inside(out, dst):
         raise PlantError("the target folder and the key file must be outside the source tree, the key file "
                          "also outside the target folder")
-    if product is not None and product not in trees.PRODUCTS:
+    if product is not None and product not in PLANT_PRODUCTS:
         raise PlantError(f"unknown product {product}")
     files = _manifest_files(src)
     _check_names(lang, names, shared)
@@ -407,7 +410,7 @@ def main(argv: list[str]) -> int:
     mk.add_argument("-names", required=True, help="comma-separated unique method names")
     mk.add_argument("-shared", required=True, help="the shared new name")
     mk.add_argument("-out", required=True, help="JSONL key file of the planted tree")
-    mk.add_argument("-product", choices=sorted(trees.PRODUCTS), help="run the preparation of this product")
+    mk.add_argument("-product", choices=PLANT_PRODUCTS, help="run the preparation of this product")
     cand.add_argument("-tree", required=True)
     cand.add_argument("-min-sites", type=int, default=0, help="the least count of required lines")
     args = parser.parse_args(argv)

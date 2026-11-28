@@ -267,6 +267,16 @@ class MainTest(unittest.TestCase):
         code, out = self.main("check", "-name", "caddy-symbols", "-symbols", self.dir)
         self.assertEqual((2, True), (code, "-keys" in out))
 
+    def test_an_entry_of_a_product_with_no_url_option_is_refused(self):
+        # vitess is a product of the table, but the audit has no -url option for its IDE.
+        entry = {**ENTRIES[1], "name": "vitess-callers", "tree": "vitess"}
+        with open(self.audits, "w", encoding="utf-8") as f:
+            json.dump([*ENTRIES, entry], f)
+        code, out = self.main("check", "-name", "vitess-callers", "-callers", self.callers, "-accepted", self.accepted)
+        self.assertEqual(2, code, out)
+        self.assertIn("vitess-callers: the product vitess of the tree vitess has no -url option of run "
+                      "(the products of the audit: caddy, beets)", out)
+
     def test_check_refuses_a_row_whose_list_does_not_fit_its_count(self):
         bad = json.loads(json.dumps(CALLER_ROWS))
         bad[3]["mapped"]["fp"] += 1
