@@ -11,7 +11,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from bench import planfile, qfiles
+from bench import planfile, qfiles, wide
 from common import trees
 
 HAIKU, OPUS = "claude-haiku-5-5", "claude-opus-5-5"
@@ -169,12 +169,21 @@ class TrackedPlansTest(unittest.TestCase):
         self.assertEqual(([{"arm": "C"}, {"arm": "PF"}], [HAIKU, OPUS], 1), (dev["arms"], dev["models"], dev["runs"]))
         self.assertLessEqual(len(planfile.expand(dev)), 48)
 
-    def test_release_has_each_question_three_arms_both_models_and_three_runs(self):
+    def first_set(self):
+        return [n for n in qfiles.names() if not wide.is_wide(qfiles.load_key(n))]
+
+    def test_release_has_each_question_of_the_first_set_three_arms_both_models_and_three_runs(self):
         release = self.plan("release")
-        self.assertEqual(qfiles.names(), release["questions"])
+        self.assertEqual("Each tracked question of the first set: the families refs, rename, impls, callers and "
+                         "dyncallers.", release["rule"])
+        self.assertEqual(self.first_set(), release["questions"])
         self.assertEqual(([{"arm": "C"}, {"arm": "P"}, {"arm": "PF"}], [HAIKU, OPUS], 3),
                          (release["arms"], release["models"], release["runs"]))
-        self.assertEqual(len(qfiles.names()) * 3 * 2 * 3, len(planfile.expand(release)))
+        self.assertEqual(len(self.first_set()) * 3 * 2 * 3, len(planfile.expand(release)))
+
+    def test_the_plans_of_the_first_set_name_no_question_of_the_wide_set(self):
+        for name in ("smoke", "dev", "release"):
+            self.assertEqual([], [q for q in self.plan(name)["questions"] if wide.is_wide(qfiles.load_key(q))], name)
 
 
 if __name__ == "__main__":

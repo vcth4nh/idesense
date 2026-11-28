@@ -1,7 +1,8 @@
 """Unit tests of bench/qfiles.py: the export of the tracked questions and keys, the check and the rescore.
 
 A temporary data root holds the key file caddy/symbols.jsonl with fake key records, the master tree caddy and its
-manifest, and two set files. The question and key folders are temporary too. No test reads BENCH.
+manifest, and two set files. The question and key folders are temporary too, except in TrackedFilesTest, which
+checks the tracked folders. No test reads BENCH.
 """
 import contextlib
 import io
@@ -12,8 +13,9 @@ import tempfile
 import unittest
 from unittest import mock
 
-from bench import qfiles, score
+from bench import qfiles, score, wide
 from bench import sets as challenges
+from bench.tests.test_wide_unit import KEY as WIDE_KEY, text as wide_text
 from common import trees
 
 GO_A = "package caddytls\n" + "".join(f"// line {n}\n" for n in range(2, 13))   # 12 lines
@@ -249,6 +251,11 @@ class CheckTest(DataRoot):
                           f"{label}: a.go/x.go:1 is no file of the tree caddy"],
                          qfiles.check(True, self.questions, self.keys))
 
+    def test_check_data_skips_a_key_with_a_pick_sample_problem(self):
+        self.edit_key("caddy-refs-ca", pick=None)
+        self.assertEqual(["keys/caddy-refs-ca.json: the pick sample None is not one of hard, random, control"],
+                         qfiles.check(True, self.questions, self.keys))
+
     def test_check_reports_what_the_runner_needs_of_a_question_and_a_key(self):
         with open(os.path.join(self.questions, "caddy-refs-ca.md"), encoding="utf-8") as f:
             text = f.read()
@@ -287,6 +294,140 @@ class CheckTest(DataRoot):
         with contextlib.redirect_stdout(out):
             self.assertEqual(1, qfiles.main(["check", "-data"]))
         self.assertEqual(["questions/caddy-refs-ca.md: no key", "1 problem"], out.getvalue().splitlines())
+
+
+class WideTest(DataRoot):
+    """The questions and keys of the export, and one question and one key of the wide set (`text()` and KEY of
+    test_wide_unit). The data root has no tree of vitess."""
+    NAME = "vitess-trace-a.run"
+
+    def setUp(self):
+        super().setUp()
+        self.export()
+        self.question = os.path.join(self.questions, self.NAME + ".md")
+        write(self.question, wide_text() + "\n")
+        write(self.key_path(self.NAME), json.dumps(dict(WIDE_KEY, pin=qfiles.pins()["vitess"]), indent=2) + "\n")
+        self.label = f"keys/{self.NAME}.json"
+
+    def test_a_question_and_a_key_of_the_wide_set_have_no_problem(self):
+        self.assertEqual([], qfiles.check(False, self.questions, self.keys))
+        self.assertEqual([], qfiles.check(True, self.questions, self.keys))
+
+    def test_check_reports_a_wide_key_with_the_fields_of_the_first_set(self):
+        key = read_json(self.key_path(self.NAME))
+        first = {field: value for field, value in key.items() if field not in wide.EXTRA_FIELDS}
+        write(self.key_path(self.NAME), json.dumps(first, indent=2) + "\n")
+        self.assertEqual([f"{self.label}: the fields are not " + ", ".join(qfiles.WIDE_KEY_FIELDS)],
+                         qfiles.check(False, self.questions, self.keys))
+
+    def test_check_reports_an_unknown_family_and_a_sample_of_another_set(self):
+        self.edit_key("caddy-refs-ca", family="calls")
+        self.assertEqual(["keys/caddy-refs-ca.json: the family 'calls' is no family of the first set or of the wide "
+                          "set"], qfiles.check(False, self.questions, self.keys))
+        self.export()
+        self.edit_key("caddy-refs-ca", pick={"sample": "hand", "rule": "r"})
+        self.assertEqual(["keys/caddy-refs-ca.json: the pick sample 'hand' is not one of hard, random, control"],
+                         qfiles.check(False, self.questions, self.keys))
+
+    def test_check_runs_the_checks_of_the_wide_set(self):
+        self.edit_key(self.NAME, lang="cobol")
+        write(self.question, wide_text(product="caddy") + "\n")
+        self.assertEqual([f"{self.label}: the lang 'cobol' is not one of go, python, java, kotlin, typescript, "
+                          "javascript, php, rust",
+                          f"questions/{self.NAME}.md: the first paragraph is not sets.HEAD for the product vitess"],
+                         qfiles.check(False, self.questions, self.keys))
+
+    def test_a_change_of_the_conventions_file_shows_in_each_question_and_key(self):
+        with open(wide.CONVENTIONS_FILE, encoding="utf-8") as f:
+            good = f.read()
+        path = os.path.join(self.d, "wide-conventions.txt")
+        write(path, good.replace("version 6", "version 7", 1).replace("Give each line one time.",
+                                                                      "Give each site one time."))
+        version, paragraph, _ = wide.conventions(path)
+        self.assertEqual((7, True), (version, paragraph.endswith("\n- Give each site one time.")))
+        with mock.patch.object(wide, "CONVENTIONS_FILE", path):
+            problems = qfiles.check(False, self.questions, self.keys)
+        self.assertEqual([f"{self.label}: the conventions 6 are not the version 7 of wide-conventions.txt",
+                          f"questions/{self.NAME}.md: the third paragraph is not the conventions paragraph of "
+                          "wide-conventions.txt"], problems)
+
+    def test_a_wide_key_with_no_question_and_a_wide_question_with_a_broken_key(self):
+        os.unlink(self.question)
+        self.assertEqual([f"{self.label}: no question"], qfiles.check(False, self.questions, self.keys))
+        write(self.question, wide_text() + "\n")
+        write(self.key_path(self.NAME), "{not json")
+        problems = qfiles.check(False, self.questions, self.keys)
+        self.assertEqual(1, len(problems), problems)
+        self.assertTrue(problems[0].startswith(f"{self.label}: no JSON key ("), problems)
+        self.assertEqual([], qfiles.no_key_file(self.keys), "a key that cannot be read does not count")
+
+    def test_check_data_prints_the_count_of_the_keys_with_no_key_file(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(0, qfiles.main(["check", "-data"]))
+        self.assertEqual(["1 key with no key file: not checked against the data root", "0 problems"],
+                         out.getvalue().splitlines())
+        self.assertEqual([self.NAME], qfiles.no_key_file(self.keys))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(0, qfiles.main(["check"]))
+        self.assertEqual(["0 problems"], out.getvalue().splitlines(), "no count of these keys with no data root")
+
+    def test_the_count_line_names_two_keys_of_the_wide_set(self):
+        other = "vitess-trace-b.run"
+        write(os.path.join(self.questions, other + ".md"), wide_text() + "\n")
+        key = dict(WIDE_KEY, question=other, name="b.run", pin=qfiles.pins()["vitess"])
+        write(self.key_path(other), json.dumps(key, indent=2) + "\n")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(0, qfiles.main(["check", "-data"]))
+        self.assertEqual(["2 keys with no key file: not checked against the data root", "0 problems"],
+                         out.getvalue().splitlines())
+
+    def test_a_malformed_answer_entry_of_a_wide_key_is_one_problem(self):
+        for entry in ({"site": "a.go:5", "why": "x"}, "a.go", "a.go:x", 5):
+            with self.subTest(entry):
+                self.edit_key(self.NAME, answer=dict(WIDE_KEY["answer"], forbidden=[entry]))
+                self.assertEqual([f"{self.label}: the answer entry {entry!r} of `forbidden` does not match "
+                                  f"{qfiles.ENTRY.pattern}"], qfiles.check(False, self.questions, self.keys))
+
+    def test_a_wide_key_with_a_typo_in_the_family_gets_the_family_message(self):
+        self.edit_key(self.NAME, family="override")
+        self.assertEqual([f"{self.label}: the family 'override' is no family of the first set or of the wide set"],
+                         qfiles.check(False, self.questions, self.keys))
+
+    def test_a_key_of_the_first_set_needs_a_key_file_and_data_skips_only_the_wide_set(self):
+        for value in (5, "", None):
+            with self.subTest(value):
+                self.edit_key("caddy-refs-ca", key_file=value)
+                for data in (False, True):
+                    self.assertEqual(["keys/caddy-refs-ca.json: the key_file is no text"],
+                                     qfiles.check(data, self.questions, self.keys))
+        self.assertEqual([self.NAME], qfiles.no_key_file(self.keys), "only the keys of the wide set count")
+        self.export()
+        self.edit_key(self.NAME, key_file="vitess/x.jsonl")
+        self.assertEqual([f"{self.label}: the key_file of a key of the wide set is null, not 'vitess/x.jsonl'"],
+                         qfiles.check(True, self.questions, self.keys))
+
+    def test_a_conventions_file_of_another_form_is_one_problem(self):
+        with open(wide.CONVENTIONS_FILE, encoding="utf-8") as f:
+            good = f.read()
+        path = os.path.join(self.d, "wide-conventions.txt")
+        write(path, good.replace("version 6", "version six", 1))
+        with self.assertRaises(ValueError) as caught:
+            wide.conventions(path)
+        self.edit_key("caddy-refs-app.run", pin="v0.0.1")
+        self.edit_key(self.NAME, lang="cobol")
+        with mock.patch.object(wide, "CONVENTIONS_FILE", path):
+            problems = qfiles.check(False, self.questions, self.keys)
+        self.assertEqual([str(caught.exception),
+                          f"keys/caddy-refs-app.run.json: the pin v0.0.1 is not the pin {PIN} of products.json"],
+                         problems)
+
+
+class TrackedFilesTest(unittest.TestCase):
+    def test_the_tracked_questions_and_keys_have_no_problem(self):
+        self.assertEqual([], qfiles.check(False))
 
 
 class RescoreTest(DataRoot):
