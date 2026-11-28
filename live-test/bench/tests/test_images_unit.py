@@ -419,7 +419,7 @@ class GateTest(TmpTestCase):
                        "aid": files, "status": []}
 
         vitess = dict(benchproducts.PRODUCTS["vitess"], left_out=list(left_out),
-                      image={"versions": {}, "check": "go vet ./..."})
+                      image={"versions": {}, "check": "go vet ./...", "setup": []})
         out = io.StringIO()
         with mock.patch.dict(benchproducts.PRODUCTS, {"vitess": vitess}), \
                 mock.patch.object(image, "image_slots", lambda product: {"vitess": {"slot": "6d51", "path": path}}), \

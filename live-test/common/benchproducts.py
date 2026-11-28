@@ -6,7 +6,8 @@
      "products": {"<product>": {"lang": "<language>", "ide": "<kind>" or null, "plants": <int>,
                                 "left_out": ["<path>", ...],
                                 "image": {"versions": {"<field>": "<command>", ...},
-                                          "check": "<command>" or null} or null},
+                                          "check": "<command>" or null,
+                                          "setup": ["<file name>", ...]} or null},
                   ...}}
 
 - `ides`: the kinds of the benchmark IDEs (`bench/ide/bench-ide.sh`). `port` is the MCP port of the IDE.
@@ -22,7 +23,9 @@
   checkout. A path with `/` at the end is a folder, another path is one file.
 - `image`: the recipe of the product image, or null for no image. `versions` gives the version fields of the image
   record (`BENCH/images/<product>.json`): for each field, a shell command in the image whose first output line is the
-  value. `check` is null, or a shell command that the gate of the image runs in each tree.
+  value. `check` is null, or a shell command that the gate of the image runs in each tree. `setup` gives the names of
+  the setup files of the recipe. The files are in the folder `live-test/real-products/_setup/<product>/`, and the
+  build of the image must copy them into its build context.
 
 `problems(table, folders)` gives one text for each failed rule. Each text starts with the place in the table, for
 example `products.vitess.left_out[0]: ...`. The rules:
@@ -36,9 +39,11 @@ example `products.vitess.left_out[0]: ...`. The rules:
 - `plants` is an int from 0 to 9.
 - `left_out` is a list of texts. A text is not empty and has no `\\`, `*`, `?` or `[`. It does not start with `/`, and
   no part between two `/` is `..` or empty. One `/` at the end is permitted (a folder).
-- `image` is null, or an object with exactly the keys `versions` and `check`. `versions` is an object: each key matches
-  `^[a-z][a-z0-9_]*$` and is not a field that the image record has already (RECORD_FIELDS); each value is a text with
-  one or more characters. `check` is null or a text with one or more characters.
+- `image` is null, or an object with exactly the keys `versions`, `check` and `setup`. `versions` is an object: each
+  key matches `^[a-z][a-z0-9_]*$` and is not a field that the image record has already (RECORD_FIELDS); each value is
+  a text with one or more characters. `check` is null or a text with one or more characters. `setup` is a list of
+  texts. Each text matches `^[A-Za-z0-9][A-Za-z0-9._-]*$` (a file name, no folder), and no text is in the list more
+  than one time.
 - An object (a kind, a product, an `image`) with another set of keys gives one problem, and `problems` does no other
   check of its fields.
 A bool is not an int for these rules.
@@ -65,6 +70,7 @@ RECORD_FIELDS = ("image", "id", "built", "claude_version", "server_name", "trees
 FLEET_PORTS = mcp.FLEET_PORTS
 KIND_NAME = re.compile(r"[a-z][a-z0-9-]*")
 VERSION_FIELD = re.compile(r"[a-z][a-z0-9_]*")
+SETUP_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 PRODUCT_KEYS = ("lang", "ide", "plants", "left_out", "image")
 
 
@@ -122,12 +128,26 @@ def _left_out_problems(place: str, paths) -> list[str]:
             for i, path in enumerate(paths) if not _path_ok(path)]
 
 
+def _setup_problems(place: str, names) -> list[str]:
+    if not isinstance(names, list):
+        return [f"{place}: not a list"]
+    found, seen = [], set()
+    for i, name in enumerate(names):
+        if not isinstance(name, str) or not SETUP_NAME.fullmatch(name):
+            found.append(f"{place}[{i}]: {name!r} is not a file name that matches ^{SETUP_NAME.pattern}$")
+        elif name in seen:
+            found.append(f"{place}[{i}]: {name!r} is in the list more than one time")
+        else:
+            seen.add(name)
+    return found
+
+
 def _image_problems(place: str, image) -> list[str]:
     if image is None:
         return []
     if not isinstance(image, dict):
         return [f"{place}: not null or an object"]
-    problem = _key_problem(place, image, ("versions", "check"))
+    problem = _key_problem(place, image, ("versions", "check", "setup"))
     if problem:
         return [problem]
     found = []
@@ -144,7 +164,7 @@ def _image_problems(place: str, image) -> list[str]:
                 found.append(f"{place}.versions.{field}: not a text with one or more characters")
     if image["check"] is not None and not _is_text(image["check"]):
         found.append(f"{place}.check: not null or a text with one or more characters")
-    return found
+    return found + _setup_problems(f"{place}.setup", image["setup"])
 
 
 def _product_problems(products: dict, ides: dict, folders: set[str]) -> list[str]:

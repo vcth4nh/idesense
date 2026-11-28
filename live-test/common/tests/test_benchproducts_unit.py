@@ -60,6 +60,12 @@ CASES = [
     (("products.caddy.image.versions", {"id": "x"}), "id"),
     (("products.caddy.image.check", ""), "check"),
     (("products.caddy.image.other", 1), "other"),
+    (("products.caddy.image.setup", "x"), "image.setup"),
+    (("products.caddy.image.setup", ["a/b"]), "image.setup"),
+    (("products.caddy.image.setup", [".hidden"]), "image.setup"),
+    (("products.caddy.image.setup", [""]), "image.setup"),
+    (("products.caddy.image.setup", ["x", "x"]), "image.setup"),
+    (("products.caddy.image.setup",), "setup"),
     (("products.django.extra", 1), "extra"),
     (("products.django.lang",), "lang"),
     (("extra", {}), "extra"),
@@ -99,6 +105,12 @@ class ProblemsTest(unittest.TestCase):
                 found = benchproducts.problems(changed(change), tracked_folders())
                 self.assertEqual(1, len(found), found)
                 self.assertIn(word, found[0])
+
+    def test_an_image_names_its_setup_files(self):
+        self.assertEqual({"caddy": [], "beets": []},
+                         {p: e["image"]["setup"] for p, e in benchproducts.PRODUCTS.items() if e["image"]})
+        table = changed(("products.caddy.image.setup", ["constraints.txt", "a-b_c.1"]))
+        self.assertEqual([], benchproducts.problems(table, tracked_folders()))
 
 
 class LoadTest(unittest.TestCase):

@@ -5,10 +5,10 @@
   },
   "products": {
     "caddy": {"lang": "go", "ide": "goland", "plants": 3, "left_out": [],
-              "image": {"versions": {"go_version": "go env GOVERSION | sed 's/^go//'"}, "check": null}},
+              "image": {"versions": {"go_version": "go env GOVERSION | sed 's/^go//'"}, "check": null, "setup": []}},
     "beets": {"lang": "python", "ide": "pycharm", "plants": 3, "left_out": [],
               "image": {"versions": {"python_version": "python3 --version | cut -d' ' -f2",
-                                     "uv_version": "uv --version | cut -d' ' -f2"}, "check": null}},
+                                     "uv_version": "uv --version | cut -d' ' -f2"}, "check": null, "setup": []}},
     "vitess": {"lang": "go", "ide": null, "plants": 0, "left_out": [".agents/"], "image": null},
     "django": {"lang": "python", "ide": null, "plants": 0, "left_out": [], "image": null},
     "spring-framework": {"lang": "java", "ide": null, "plants": 0, "left_out": [], "image": null},
