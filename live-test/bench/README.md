@@ -218,7 +218,7 @@ run number. The tracked plans:
 |---|---|
 | `smoke` | The first batch on a new build or a new image: it proves the chain at a low cost |
 | `dev` | A batch during development |
-| `release` | Each tracked question; the arms and the models are in the plan file |
+| `release` | Each tracked question of the first set; the arms and the models are in the plan file |
 
 The `rule` of each plan says how it chose its questions. `./live-test/run.py bench planfile check
 smoke dev release` prints the run count of each plan, or its problems.
