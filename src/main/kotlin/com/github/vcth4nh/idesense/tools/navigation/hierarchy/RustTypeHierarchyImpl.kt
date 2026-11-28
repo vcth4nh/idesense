@@ -20,7 +20,8 @@ import com.intellij.util.Processor
  * Relocated algorithm from the former RustTypeHierarchyHandler.
  *
  * Handles Rust-specific type relationships:
- * - **For Traits**: Shows supertraits and implementing types
+ * - **For Traits**: Shows supertraits (the bounds of the trait declaration, not a
+ *   `where Self: Trait` clause) and implementing types
  * - **For Structs/Enums**: Shows implemented traits (via impl blocks)
  * - **For Impl Blocks**: Shows the trait/type relationship
  *
@@ -124,17 +125,26 @@ internal class RustTypeHierarchyImpl {
         }
     }
 
-    private fun getSuperTraits(traitItem: PsiElement): List<PsiElement>? {
+    /**
+     * The trait refs of the bounds of the trait declaration, in source order: `SuperA` and `SuperB`
+     * for `trait Sub: SuperA + SuperB`. A bound with no trait ref (a lifetime such as `'static`)
+     * gives no entry. A bound of a `where Self: Trait` clause is not read.
+     *
+     * Chain: `RsTraitItem.getTypeParamBounds()` (null for a trait with no bounds),
+     * `RsTypeParamBounds.getPolyboundList()`, `RsPolybound.getBound()`, `RsBound.getTraitRef()`.
+     */
+    internal fun getSuperTraits(traitItem: PsiElement): List<PsiElement> {
         return try {
-            @Suppress("UNCHECKED_CAST")
-            traitItem.javaClass.getMethod("getSuperTraits").invoke(traitItem) as? List<PsiElement>
-        } catch (_: Exception) {
-            try {
-                @Suppress("UNCHECKED_CAST")
-                traitItem.javaClass.getMethod("getTypeParamBounds").invoke(traitItem) as? List<PsiElement>
-            } catch (_: Exception) {
-                null
+            val bounds = traitItem.javaClass.getMethod("getTypeParamBounds").invoke(traitItem)
+                ?: return emptyList()
+            val polybounds = bounds.javaClass.getMethod("getPolyboundList").invoke(bounds) as? List<*>
+                ?: return emptyList()
+            polybounds.mapNotNull { polybound ->
+                val bound = polybound?.javaClass?.getMethod("getBound")?.invoke(polybound) ?: return@mapNotNull null
+                bound.javaClass.getMethod("getTraitRef").invoke(bound) as? PsiElement
             }
+        } catch (_: Exception) {
+            emptyList()
         }
     }
 
@@ -274,7 +284,7 @@ internal class RustTypeHierarchyImpl {
         val supertypes = mutableListOf<TypeElementData>()
 
         try {
-            val superTraits = getSuperTraits(trait) ?: emptyList()
+            val superTraits = getSuperTraits(trait)
             for (superTraitRef in superTraits) {
                 val resolved = resolveReference(superTraitRef)
                 if (

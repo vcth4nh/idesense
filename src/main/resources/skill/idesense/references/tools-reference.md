@@ -83,7 +83,7 @@ Get a depth-limited type inheritance hierarchy (supertypes and subtypes), up to 
 
 `supertypes` is a tree. Each entry holds its own `supertypes`, down to `maxDepth` levels. `subtypes` is a flat list. Its entries have no `supertypes` and no link to their parent.
 
-Provide either `className` (name or qualified name; works on every language, an ambiguous name returns `{ candidates, message }`) or `file`+`line`+`column`. **Rust:** the tool returns one level only, whatever `maxDepth` is. For a trait, `supertypes` is empty, because the tool does not find the supertraits, and `subtypes` has the types that implement it. For a struct or an enum, `supertypes` has the traits of its `impl <Trait> for <Type>` blocks. Like `ide_file_structure`, file mode accepts project files only.
+Provide either `className` (name or qualified name; works on every language, an ambiguous name returns `{ candidates, message }`) or `file`+`line`+`column`. **Rust:** the tool returns one level only, whatever `maxDepth` is. For a trait, `supertypes` has the supertraits from the bounds of the trait declaration (`SuperA` and `SuperB` for `trait Sub: SuperA + SuperB`), and `subtypes` has the types that implement it. A supertrait from a `where Self: Trait` clause is not in `supertypes`. For a struct or an enum, `supertypes` has the traits of its `impl <Trait> for <Type>` blocks. Like `ide_file_structure`, file mode accepts project files only.
 **Languages**: Java, Kotlin, Python, JS/TS, Go, PHP, Rust.
 
 ### ide_call_hierarchy
