@@ -2,7 +2,7 @@
 # check=skip=InvalidDefaultArgInFrom
 # Product image of the agent benchmark (idesense-bench-<product>:p2).
 # `python3 -m bench.images build <product>` makes the build context (this file, entry.sh, aids/,
-# ws/<slot id>/<product>/) and builds with `--build-arg PRODUCT=<caddy|beets>`,
+# ws/<slot id>/<product>/) and builds with `--build-arg PRODUCT=<a product of bench/products.json>`,
 # `--build-arg SLOTS_ROOT=<the slots root of the host>` and a `--build-arg` for each pin of
 # live-test/manifest.json (BASE_IMAGE and the versions and SHA-256 values below). The trees come from their
 # master manifests, with no agent instruction file of the product, no .idea, no .venv and no .git. In the image
@@ -71,7 +71,8 @@ COPY --chown=ubuntu:ubuntu ws/ ${SLOTS_ROOT}/
 USER ubuntu
 WORKDIR ${SLOTS_ROOT}
 
-# Each tree: a new repository with one commit of all its files.
+# Each tree: a new repository with one commit of all its files. `add -f` also commits a file that a `.gitignore` of
+# the tree names.
 RUN <<'EOF'
 set -eu
 export GIT_AUTHOR_NAME=dev GIT_AUTHOR_EMAIL=dev@localhost GIT_AUTHOR_DATE=2026-01-01T00:00:00Z
@@ -79,7 +80,7 @@ export GIT_COMMITTER_NAME=dev GIT_COMMITTER_EMAIL=dev@localhost GIT_COMMITTER_DA
 for t in */*/; do
   t="${t%/}"
   git -C "$t" init -q
-  git -C "$t" add -A
+  git -C "$t" add -A -f
   git -C "$t" commit -q -m "Initial commit"
   printf '.venv/\n.claude/\nCLAUDE.md\n' >> "$t/.git/info/exclude"
   # No file of the tree is untracked or ignored: the commit has each file.

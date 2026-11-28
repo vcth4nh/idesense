@@ -121,13 +121,14 @@ Requirements:
      ./live-test/run.py common trees slot "$t"
    done
    ```
-6. **Images.** Build the image of each product, and check it:
+6. **Images.** Build the image of each product of `bench/products.json` whose `image` is not
+   null, and check it:
 
    ```bash
-   ./live-test/run.py bench images build caddy
-   ./live-test/run.py bench images gate caddy
-   ./live-test/run.py bench images build beets
-   ./live-test/run.py bench images gate beets
+   for p in $(python3 -c 'import json; t = json.load(open("live-test/bench/products.json"))["products"]; print(*[p for p in t if t[p]["image"]])'); do
+     ./live-test/run.py bench images build "$p"
+     ./live-test/run.py bench images gate "$p"
+   done
    ```
 
    The build reads the pins of [`live-test/manifest.json`](../manifest.json) and stops when the
@@ -329,8 +330,9 @@ Before a batch on a data root that exists, do these checks in this order:
    `0 problems`.
 4. Only after an image build (a change of a tree needs one, because the image holds the trees):
    `./live-test/run.py bench images gate <product>` exits 0. It runs the tests of each tree of the
-   product in containers: the tree of the product and its three planted trees (`tree_names` in
-   `images.py`). One measurement on the machine of the maintainers took about 5 minutes for one
+   product in containers: the tree of the product and its planted trees (`tree_names` in
+   `common/benchproducts.py`). A product with no test baseline runs its check command in place
+   of the tests. One measurement on the machine of the maintainers took about 5 minutes for one
    product.
 5. The proxy runs, and `./live-test/run.py bench runner handshake -product caddy` and
    `-product beets` exit 0 (step 8 of "Setup from zero").

@@ -6,12 +6,13 @@ import shutil
 import stat
 import subprocess
 import tempfile
+import types
 import unittest
 from unittest import mock
 
 from bench import images as image
 from bench import qfiles
-from common import manifest, trees
+from common import benchproducts, manifest, trees
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ENTRY = os.path.join(HERE, "..", "image", "entry.sh")
@@ -40,6 +41,22 @@ def files_below(root):
         for name in names:
             found.append(os.path.relpath(os.path.join(dirpath, name), root))
     return sorted(found)
+
+
+def git(repo, *args):
+    return subprocess.run(["git", "-C", repo, *args], check=True, capture_output=True, text=True).stdout
+
+
+def main_with_output(argv):
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        code = image.main(argv)
+    return code, out.getvalue(), err.getvalue()
+
+
+def main_with_stderr(argv):
+    code, _, err = main_with_output(argv)
+    return code, err
 
 
 class TmpTestCase(unittest.TestCase):
@@ -138,6 +155,48 @@ class ContextTest(TmpTestCase):
             self.assertEqual([], [rel for rel in paths if "bench/keys" in rel or "bench/questions" in rel
                                   or os.path.basename(rel) in key_files], product)
 
+    def test_a_product_with_no_server_gets_no_rule(self):
+        dst, dst2 = os.path.join(self.tmp, "aids"), os.path.join(self.tmp, "aids2")
+        image.write_aids(dst, None)
+        self.assertEqual(["skill"], sorted(os.listdir(dst)))
+        image.write_aids(dst2, "goland-idesense")
+        with open(os.path.join(dst2, "rule.txt"), encoding="utf-8") as f:
+            self.assertEqual(RULE_GOLAND, f.read())
+
+        masters = os.path.join(self.tmp, "masters")
+        write(masters, "vitess/main.go", "package main\n")
+        trees.write_manifest(os.path.join(masters, "vitess"), ["main.go"], os.path.join(masters, "vitess.manifest"))
+        slots = {"vitess": {"slot": "6d51", "path": f"{trees.SLOTS_ROOT}/6d51/vitess", "product": "vitess"}}
+        ctx = os.path.join(self.tmp, "ctx")
+
+        image.make_context("vitess", ctx, masters, slots)
+
+        self.assertEqual(["6d51"], os.listdir(os.path.join(ctx, "ws")))
+        self.assertEqual(["main.go"], files_below(os.path.join(ctx, "ws", "6d51", "vitess")))
+        self.assertEqual(["skill"], sorted(os.listdir(os.path.join(ctx, "aids"))))
+
+    def test_image_files_are_the_checkout_files_minus_the_left_out_files(self):
+        repo = os.path.join(self.tmp, "checkout")
+        for rel in ("main.go", "CLAUDE.md", ".claude/settings.json", ".agents/s.md", "docs/a.md", ".idea/x.xml"):
+            write(repo, rel, f"text of {rel}\n")
+        git(repo, "init", "-q")
+        git(repo, "add", "-A", "-f")
+        # django leaves out no path of its own; vitess leaves out the folder .agents/.
+        self.assertEqual([".agents/s.md", "docs/a.md", "main.go"], sorted(image.image_files("django", repo)))
+        self.assertEqual(["docs/a.md", "main.go"], sorted(image.image_files("vitess", repo)))
+        with mock.patch.object(trees, "pinned_checkout", lambda product: repo):
+            self.assertEqual((0, "docs/a.md\nmain.go\n", ""), main_with_output(["files", "vitess"]))
+
+        wt = os.path.join(self.tmp, "wt")
+        real = os.path.join(wt, "live-test", "real-products")
+        os.makedirs(real)  # as in a worktree: no checkout of vitess
+        with mock.patch.object(trees, "WT", wt), mock.patch.object(trees, "REAL_PRODUCTS", real):
+            with self.assertRaisesRegex(ValueError, "live-test/real-products/vitess: missing"):
+                image.image_files("vitess")
+            code, out, err = main_with_output(["files", "vitess"])
+        self.assertEqual((2, ""), (code, out))
+        self.assertTrue(err.startswith("images: live-test/real-products/vitess: missing;"), err)
+
 
 def dockerfile_code():
     with open(os.path.join(image.IMAGE_SRC, "Dockerfile"), encoding="utf-8") as f:
@@ -190,15 +249,16 @@ class BuildTest(unittest.TestCase):
     def test_the_image_record_takes_the_agent_version_of_the_manifest(self):
         tmp = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, tmp)
-        containers = []
+        containers, scripts = [], []
 
         def run(cmd, **kwargs):
             return subprocess.CompletedProcess(cmd, 0, "sha256:feed\n" if cmd[:3] == ["docker", "image", "inspect"]
                                                else "", "")
 
-        def run_container(name, args, env=None, entrypoint=None, **kwargs):
+        def run_container(name, args, env=None, entrypoint=None, *rest, **kwargs):
             containers.append(entrypoint)
-            return subprocess.CompletedProcess([], 0, "go version go1.26.3 linux/amd64\n", "")
+            scripts.append(args)
+            return subprocess.CompletedProcess([], 0, "1.26.3\n", "")
 
         with mock.patch.object(image, "image_slots", lambda product: {}), \
                 mock.patch.object(image, "make_context", lambda product, slots: "/ctx"), \
@@ -206,10 +266,47 @@ class BuildTest(unittest.TestCase):
                 mock.patch.object(image, "run_container", run_container), \
                 mock.patch.object(image, "IMAGES", tmp):
             record = image.build("caddy")
-        self.assertEqual((manifest.load()["agent"]["version"], "1.26.3", "sha256:feed"),
-                         (record["claude_version"], record["go_version"], record["id"]))
-        self.assertEqual(["go"], containers, "no container for the agent version")
+        self.assertEqual((manifest.load()["agent"]["version"], "1.26.3", "sha256:feed", "goland-idesense"),
+                         (record["claude_version"], record["go_version"], record["id"], record["server_name"]))
+        self.assertEqual(["/bin/bash"], containers, "one container for the Go version, none for the agent version")
+        self.assertEqual([["-c", benchproducts.PRODUCTS["caddy"]["image"]["versions"]["go_version"]]], scripts)
+        self.assertEqual(["image", "id", "built", "claude_version", "go_version", "server_name", "trees", "slots"],
+                         list(record))
         self.assertFalse(hasattr(image, "CLAUDE_CODE_VERSION"))
+
+    def test_build_of_a_product_with_no_image_recipe_stops_before_the_context(self):
+        def stop(*args, **kwargs):
+            raise AssertionError("a call before the check of the recipe")
+
+        text = "bench/products.json: the product vitess has no image recipe (image is null)"
+        with mock.patch.object(image.subprocess, "run", stop), mock.patch.object(image, "make_context", stop), \
+                mock.patch.object(image, "build_pins", stop), mock.patch.object(image, "image_slots", stop):
+            with self.assertRaisesRegex(image.RecipeError, "vitess has no image recipe"):
+                image.build("vitess")
+            self.assertEqual((2, text + "\n"), main_with_stderr(["build", "vitess"]))
+            self.assertEqual((2, text + "\n"), main_with_stderr(["gate", "vitess"]))
+
+    def test_each_image_recipe_has_a_tools_stage_and_a_warm_branch(self):
+        code = dockerfile_code()
+        for product, entry in benchproducts.PRODUCTS.items():
+            if entry["image"] is None:
+                continue
+            with self.subTest(product):
+                self.assertTrue(any(line.startswith("FROM ") and line.endswith(f" AS {product}-tools")
+                                    for line in code))
+                self.assertIn(f"    {product})", code)
+                self.assertTrue(product in image.TEST_COMMANDS or entry["image"]["check"], product)
+
+    def test_the_dockerfile_commits_each_file_of_a_tree(self):
+        code = dockerfile_code()
+        self.assertIn('  git -C "$t" add -A -f', code)
+        self.assertNotIn('  git -C "$t" add -A', code)
+
+    def test_the_usage_takes_the_products_of_the_table(self):
+        code, err = main_with_stderr(["gate", "other"])
+        self.assertEqual(2, code)
+        self.assertIn("build <product> | gate <product> | files <product>", err)
+        self.assertIn("spring-framework", err)
 
     def test_a_pin_that_is_absent_or_empty_stops_the_build_with_one_line_before_the_context(self):
         tmp = tempfile.mkdtemp()
@@ -273,6 +370,56 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(2, len(users))
         for stage in users:
             self.assertIn("\nARG SLOTS_ROOT\n", stage, stage.splitlines()[0])
+
+
+class GateTest(TmpTestCase):
+    def test_the_gate_check_runs_with_no_network_and_the_bound(self):
+        path = f"{trees.SLOTS_ROOT}/6d51/vitess"
+        logs = os.path.join(self.tmp, "image-gate")
+        bash_calls, after_entry_calls = [], []
+
+        def passed(*args, **kwargs):
+            return subprocess.CompletedProcess([], 0, "", "")
+
+        def bash(name, script, env=None, timeout=120, network="bridge"):
+            bash_calls.append(types.SimpleNamespace(script=script, timeout=timeout, network=network))
+            return passed()
+
+        def after_entry(name, slot, aid):
+            after_entry_calls.append((name, slot, aid))
+            return 0, {}
+
+        vitess = dict(benchproducts.PRODUCTS["vitess"], image={"versions": {}, "check": "go vet ./..."})
+        out = io.StringIO()
+        with mock.patch.dict(benchproducts.PRODUCTS, {"vitess": vitess}), \
+                mock.patch.object(image, "image_slots", lambda product: {"vitess": {"slot": "6d51", "path": path}}), \
+                mock.patch.object(image, "GATE_LOGS", logs), \
+                mock.patch.object(manifest, "load", lambda *args: {"agent": {"version": "2.1.326"}}), \
+                mock.patch.object(image, "run_container", passed), \
+                mock.patch.object(image, "bash", bash), \
+                mock.patch.object(image, "_after_entry", after_entry), \
+                contextlib.redirect_stdout(out):
+            image.gate("vitess")
+        out = out.getvalue()
+
+        first = bash_calls[0]
+        self.assertEqual((f"cd {path} && go vet ./...", 300, "none"), (first.script, first.timeout, first.network))
+        self.assertIn("PASS  check vitess  exit 0 (bound 300 s, no network)", out)
+        self.assertTrue(os.path.isfile(os.path.join(logs, "vitess", "vitess-check.log")))
+        self.assertTrue(any(f"{path}/.agents" in c.script for c in bash_calls), "the left-out path of the product")
+        self.assertEqual(["none", "skill"], sorted({aid for _, _, aid in after_entry_calls}))
+
+        # The network of a container: the flags of a run, with the given network in place of the bridge.
+        cmds = []
+        with mock.patch.object(image.subprocess, "run",
+                               lambda cmd, **kwargs: cmds.append(cmd) or subprocess.CompletedProcess(cmd, 0, "", "")):
+            image.bash("img", "true", network="none")
+            image.bash("img", "true")
+        flags = [cmd[4:4 + len(image.CONTAINER_FLAGS)] for cmd in cmds]
+        self.assertEqual(["--rm", "--user", "1000:1000", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+                          "--memory", "6g", "--cpus", "4", "--pids-limit", "1024", "--network", "none"], flags[0])
+        self.assertEqual(image.CONTAINER_FLAGS, flags[1])
+        self.assertEqual(["--network", "bridge"], image.CONTAINER_FLAGS[-2:])
 
 
 class EntryTest(TmpTestCase):

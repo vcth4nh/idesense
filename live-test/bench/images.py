@@ -1,17 +1,25 @@
 """Product images of the agent benchmark and their gate.
 
-    python3 -m bench.images build <caddy|beets>      (run from live-test)
-    python3 -m bench.images gate <caddy|beets>
+    python3 -m bench.images build <product>      (run from live-test)
+    python3 -m bench.images gate <product>
+    python3 -m bench.images files <product>
+
+`<product>` is a product of the product table `bench/products.json` (`common.benchproducts`). Its `image` entry is the
+image recipe. For a product with `image` null, `build` and `gate` print one line (`bench/products.json: the product
+<product> has no image recipe (image is null)`) and exit 2. They stop before any docker call, and `build` stops before
+the pin check and the build context.
 
 `build` makes the build context in BENCH/scratch/image-ctx/<product>/: image/Dockerfile, image/entry.sh,
-`aids/` (the skill folder of the plugin and `rule.txt`) and `ws/<slot id>/<product>/` for the product tree
-and its three plant trees, at their slot paths of `trees.load_slots()` (below `trees.SLOTS_ROOT`). A context
-tree has the files of the master manifest BENCH/trees/<tree>.manifest minus the agent instruction files of
-the product and minus `.idea`, `.venv` and `.git` (see `left_out`), and each copied file has the hash of the
-manifest. Then it builds the image idesense-bench-<product>:p2 (image/Dockerfile makes a new repository with
-one commit in each tree and warms the caches) and writes BENCH/images/<product>.json with the fields
-`image`, `id`, `built`, `claude_version`, `go_version` (caddy) or `python_version` and `uv_version` (beets),
-`server_name`, `trees` and `slots` (`{"<tree>": {"slot": "<id>", "path": "<slot path>"}}`). The build
+`aids/` (the skill folder of the plugin, and `rule.txt` for a product with a server name) and
+`ws/<slot id>/<product>/` for each tree of the product (`tree_names`), at its slot path of `trees.load_slots()`
+(below `trees.SLOTS_ROOT`). A context tree has the files of the master manifest BENCH/trees/<tree>.manifest minus the
+agent instruction files of the product and minus `.idea`, `.venv` and `.git` (see `left_out`), and each copied file
+has the hash of the manifest. Then it builds the image idesense-bench-<product>:p2 (image/Dockerfile makes a new
+repository with one commit in each tree and warms the caches) and writes BENCH/images/<product>.json with the fields
+`image`, `id`, `built`, `claude_version`, one field for each key of `versions` of the recipe (in the order of the
+table), `server_name` (null for a product with no benchmark IDE), `trees` and `slots`
+(`{"<tree>": {"slot": "<id>", "path": "<slot path>"}}`). The value of a `versions` field is the first output line of
+its command in a container of the image; a command with an exit code that is not 0 stops `build`. The build
 arguments are the product, the slots root and the pins of `live-test/manifest.json` (`common.manifest`): the
 base image, the versions and SHA-256 values of Node, Go and uv, and the version of Claude Code. The Dockerfile
 has no version default. A pin that is absent or empty stops `build` before the build context, with one line
@@ -21,8 +29,16 @@ agent version of `live-test/manifest.json`.
 
 `gate` starts containers with the container flags of a run (no API key) and prints one line with PASS or
 FAIL for each check. It exits 0 only when each check passes. The check `claude --version` compares with the
-agent version of `live-test/manifest.json`. The test output of each tree goes to
-BENCH/scratch/image-gate/<product>/<tree>-tests.log.
+agent version of `live-test/manifest.json`. A product of TEST_COMMANDS runs its test baseline in each tree, and the
+output goes to BENCH/scratch/image-gate/<product>/<tree>-tests.log. Another product runs the `check` command of its
+recipe in each tree, with no network and the bound CHECK_LIMIT, and the output goes to
+BENCH/scratch/image-gate/<product>/<tree>-check.log. This check passes with exit 0. The check of the instruction
+files also looks for each `left_out` path of the product. A product with no server name gets no check of the aid
+`rule`.
+
+`files` prints the paths of the files of the tree of the product as the image holds them (`image_files`), one path
+for each line, in sorted order. It reads the checkout live-test/real-products/<product>, and needs no tree, no slot
+and no image. When the checkout is not at its pin, it prints one line `images: <reason>` and exits 2.
 """
 import datetime
 import hashlib
@@ -34,7 +50,7 @@ import shutil
 import subprocess
 import sys
 
-from common import manifest, trees
+from common import benchproducts, manifest, trees
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 IMAGE_SRC = os.path.normpath(os.path.join(HERE, "image"))
@@ -47,8 +63,6 @@ INIT_IN_IMAGE = "/home/ubuntu/.init"
 ENTRY_IN_IMAGE = INIT_IN_IMAGE + "/entry.sh"
 GO_MODULE_CACHE = "/home/ubuntu/go/pkg/mod"
 
-# product -> `serverName` of the IDE of the product (IdeProductInfo.IdeProduct GOLAND and PYCHARM).
-SERVER_NAMES = {"caddy": "goland-idesense", "beets": "pycharm-idesense"}
 # McpToolWindowPanel.getAgentRuleText, with `serverName` of the IDE.
 RULE = "IMPORTANT: When applicable, prefer using {server} MCP tools for code navigation and refactoring."
 
@@ -69,6 +83,8 @@ TEST_COMMANDS = {
     "caddy": f"{XDG} go test -count=1 -p 1 ./...",
     "beets": ".venv/bin/python -m pytest -q --no-header",
 }
+# The bound in seconds of the gate check of a product with no test baseline. It is the same for each product.
+CHECK_LIMIT = 300
 # caddy: the host result. A package that fails runs one more time in the same container (so with the
 # caddy storage of the first run); when it passes then, it counts as `ok`. The flaky product test
 # TestReverseProxySNIPlaceHolder fails mostly when its local CA storage is new.
@@ -111,7 +127,19 @@ def image_name(product: str) -> str:
 
 
 def tree_names(product: str) -> list[str]:
-    return [product] + [f"{product}-plant-{n}" for n in (1, 2, 3)]
+    return benchproducts.tree_names(product)
+
+
+class RecipeError(Exception):
+    """The product has no image recipe in bench/products.json."""
+
+
+def _recipe(product: str) -> dict:
+    """The `image` entry of the product in the product table. RecipeError when it is null."""
+    recipe = benchproducts.PRODUCTS[product]["image"]
+    if recipe is None:
+        raise RecipeError(f"bench/products.json: the product {product} has no image recipe (image is null)")
+    return recipe
 
 
 def rule_text(server: str) -> str:
@@ -119,7 +147,7 @@ def rule_text(server: str) -> str:
 
 
 def image_slots(product: str, slots: dict | None = None) -> dict:
-    """{"<tree>": {"slot": "<id>", "path": "<slot path>"}} for the 4 trees of the product, from `slots`
+    """{"<tree>": {"slot": "<id>", "path": "<slot path>"}} for the trees of the product, from `slots`
     (default `trees.load_slots()`). Raise RuntimeError for a tree with no slot or with another path form."""
     slots = trees.load_slots() if slots is None else slots
     found = {}
@@ -139,6 +167,13 @@ def left_out(rel: str) -> bool:
     return rel in LEFT_OUT_PATHS or parts[-1] in LEFT_OUT_NAMES or any(p in LEFT_OUT_DIRS for p in parts[:-1])
 
 
+def image_files(product: str, checkout: str | None = None) -> list[str]:
+    """The paths of the files of the tree of the product as the image holds them: `trees.checkout_files` minus
+    `left_out`. With no checkout: the pinned checkout of the product (ValueError when it is not at its pin)."""
+    checkout = trees.pinned_checkout(product) if checkout is None else checkout
+    return [rel for rel in trees.checkout_files(product, checkout) if not left_out(rel)]
+
+
 def _manifest_paths(manifest: str) -> list[str]:
     with open(manifest, encoding="utf-8", errors="surrogateescape", newline="\n") as f:
         return [line.rstrip("\n").split("  ", 1)[1] for line in f]
@@ -155,9 +190,12 @@ def copy_context_tree(tree: str, manifest: str, dst: str) -> list[str]:
     return files
 
 
-def write_aids(dst: str, server: str) -> None:
-    """Write dst/skill/idesense/ (a copy of the skill folder of the plugin) and dst/rule.txt (one line)."""
+def write_aids(dst: str, server: str | None) -> None:
+    """Write dst/skill/idesense/ (a copy of the skill folder of the plugin) and, with a server name, dst/rule.txt (one
+    line)."""
     shutil.copytree(SKILL_SRC, os.path.join(dst, "skill", "idesense"))
+    if server is None:
+        return
     with open(os.path.join(dst, "rule.txt"), "w", encoding="utf-8", newline="\n") as f:
         f.write(rule_text(server) + "\n")
 
@@ -172,7 +210,7 @@ def make_context(product: str, ctx: str | None = None, trees_root: str = trees.T
     os.makedirs(ctx)
     for name in ("Dockerfile", "entry.sh"):
         shutil.copy2(os.path.join(IMAGE_SRC, name), ctx)
-    write_aids(os.path.join(ctx, "aids"), SERVER_NAMES[product])
+    write_aids(os.path.join(ctx, "aids"), benchproducts.server_name(product))
     for tree, entry in image_slots(product, slots).items():
         copy_context_tree(os.path.join(trees_root, tree), os.path.join(trees_root, tree + ".manifest"),
                           os.path.join(ctx, "ws", entry["slot"], product))
@@ -183,10 +221,14 @@ _container_seq = itertools.count(1)
 
 
 def run_container(image: str, args: list[str], env: dict[str, str] | None = None, entrypoint: str | None = None,
-                  timeout: float = 120, stdin: str | None = None) -> subprocess.CompletedProcess:
-    """Run one container with the container flags; on a timeout kill it and return the exit code 124."""
+                  timeout: float = 120, stdin: str | None = None,
+                  network: str = "bridge") -> subprocess.CompletedProcess:
+    """Run one container with the container flags, with `network` as the value of `--network`; on a timeout kill it
+    and return the exit code 124."""
     name = f"idesense-bench-gate-{os.getpid()}-{next(_container_seq)}"
-    cmd = ["docker", "run", "--name", name, *CONTAINER_FLAGS]
+    flags = list(CONTAINER_FLAGS)
+    flags[flags.index("--network") + 1] = network
+    cmd = ["docker", "run", "--name", name, *flags]
     if stdin is not None:
         cmd.append("-i")
     for key, value in (env or {}).items():
@@ -202,9 +244,9 @@ def run_container(image: str, args: list[str], env: dict[str, str] | None = None
         return subprocess.CompletedProcess(cmd, 124, "", f"timeout after {timeout} s")
 
 
-def bash(image: str, script: str, env: dict[str, str] | None = None,
-         timeout: float = 120) -> subprocess.CompletedProcess:
-    return run_container(image, ["-c", script], env, "/bin/bash", timeout)
+def bash(image: str, script: str, env: dict[str, str] | None = None, timeout: float = 120,
+         network: str = "bridge") -> subprocess.CompletedProcess:
+    return run_container(image, ["-c", script], env, "/bin/bash", timeout, network=network)
 
 
 def _first_line(text: str) -> str:
@@ -241,6 +283,7 @@ def build_pins() -> dict[str, str]:
 
 
 def build(product: str) -> dict:
+    versions = _recipe(product)["versions"]
     pins = build_pins()
     slots = image_slots(product)
     ctx = make_context(product, slots=slots)
@@ -252,24 +295,18 @@ def build(product: str) -> dict:
     image_id = subprocess.run(["docker", "image", "inspect", "-f", "{{.Id}}", name], check=True,
                               capture_output=True, text=True).stdout.strip()
 
-    def version(binary: str, *args: str) -> str:
-        result = run_container(name, list(args), entrypoint=binary)
-        if result.returncode != 0:
-            raise RuntimeError(f"{binary} {' '.join(args)}: exit {result.returncode}: {result.stderr.strip()}")
-        return _first_line(result.stdout)
-
     record = {
         "image": name,
         "id": image_id,
         "built": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "claude_version": pins["CLAUDE_CODE_VERSION"],
     }
-    if product == "caddy":
-        record["go_version"] = version("go", "version").split()[2].removeprefix("go")
-    else:
-        record["python_version"] = version("python3", "--version").split()[1]
-        record["uv_version"] = version("uv", "--version").split()[1]
-    record["server_name"] = SERVER_NAMES[product]
+    for field, command in versions.items():
+        result = bash(name, command)
+        if result.returncode != 0:
+            raise RuntimeError(f"{command}: exit {result.returncode}: {result.stderr.strip()}")
+        record[field] = _first_line(result.stdout)
+    record["server_name"] = benchproducts.server_name(product)
     record["trees"] = tree_names(product)
     record["slots"] = slots
 
@@ -412,6 +449,7 @@ def _after_entry(image: str, slot: str, aid: str) -> tuple[int, dict[str, list[s
 
 
 def gate(product: str) -> int:
+    command = _recipe(product)["check"]
     name = image_name(product)
     slots = image_slots(product)
     results = []
@@ -425,21 +463,25 @@ def gate(product: str) -> int:
     for tree in tree_names(product):
         path = slots[tree]["path"]
         if product == "caddy":
-            r = bash(name, caddy_gate_run(path), timeout=2400)
+            r, log = bash(name, caddy_gate_run(path), timeout=2400), "tests"
+        elif product in TEST_COMMANDS:
+            r, log = bash(name, f"cd {path} && {TEST_COMMANDS[product]}", timeout=1200), "tests"
         else:
-            r = bash(name, f"cd {path} && {TEST_COMMANDS[product]}", timeout=1200)
-        with open(os.path.join(logs, f"{tree}-tests.log"), "w", encoding="utf-8") as f:
+            r, log = bash(name, f"cd {path} && {command}", timeout=CHECK_LIMIT, network="none"), "check"
+        with open(os.path.join(logs, f"{tree}-{log}.log"), "w", encoding="utf-8") as f:
             f.write(r.stdout + r.stderr)
         if product == "caddy":
             ok, detail = caddy_tests_result(r.stdout, r.returncode)
             check(f"tests {tree}", ok, detail)
-        else:
+        elif product in TEST_COMMANDS:
             counts = pytest_counts(r.stdout)
             got = ", ".join(f"{v} {k}" for k, v in counts.items()) if counts else "no summary line"
             failed = pytest_failed(r.stdout)
             check(f"tests {tree}", counts == BEETS_EXPECTED,
                   f"exit {r.returncode}, {got} (image baseline 2666 / 0 / 179 / 0; host: {BEETS_HOST})"
                   + (f"; failed: {', '.join(failed)}" if failed else ""))
+        else:
+            check(f"check {tree}", r.returncode == 0, f"exit {r.returncode} (bound {CHECK_LIMIT} s, no network)")
 
     r = run_container(name, ["--version"], env={"BENCH_SLOT": slots[product]["slot"]})
     agent = manifest.load()["agent"]["version"]
@@ -462,10 +504,12 @@ def gate(product: str) -> int:
           f"no {trees.BENCH} (so no keys): {trees.BENCH not in found}; slot folders {sorted(found)}")
 
     find_names = " -o ".join(f"-name {n}" for n in INSTRUCTION_NAMES)
+    product_left_out = [p.removesuffix("/") for p in benchproducts.PRODUCTS[product]["left_out"]]
     for tree in tree_names(product):
         path = slots[tree]["path"]
         r = bash(name, f"find {path} \\( {find_names} \\) -print; "
-                       f"if [ -e {path}/.github/copilot-instructions.md ]; then echo {path}/.github/copilot-instructions.md; fi")
+                       f"if [ -e {path}/.github/copilot-instructions.md ]; then echo {path}/.github/copilot-instructions.md; fi"
+                       + "".join(f"; if [ -e {path}/{p} ]; then echo {path}/{p}; fi" for p in product_left_out))
         check(f"no instruction file {tree}", r.returncode == 0 and not r.stdout.strip(),
               f"found: {r.stdout.split() or 'none'}")
 
@@ -477,8 +521,10 @@ def gate(product: str) -> int:
         check(f"git {tree}", r.returncode == 0 and commits == ["1"] and commit == [COMMIT] and not status,
               f"commits {commits}, {commit}, git status lines {len(status)}")
 
-    aid_files = {"none": [], "skill": _skill_listing(".claude/skills/idesense"),
-                 "rule": [rule_text(SERVER_NAMES[product])]}
+    aid_files = {"none": [], "skill": _skill_listing(".claude/skills/idesense")}
+    server = benchproducts.server_name(product)
+    if server is not None:
+        aid_files["rule"] = [rule_text(server)]
     for tree in tree_names(product):
         slot, path = slots[tree]["slot"], slots[tree]["path"]
         runs = {aid: _after_entry(name, slot, aid) for aid in aid_files}
@@ -488,7 +534,7 @@ def gate(product: str) -> int:
 
         env = sorted({v for _, s in runs.values() for v in s.get("env", [])})
         check(f"entry {tree}: no BENCH variable", every(lambda s: s.get("env") == []),
-              f"exit codes {[rc for rc, _ in runs.values()]}, BENCH names: {env or 'none'} (aids none, skill, rule)")
+              f"exit codes {[rc for rc, _ in runs.values()]}, BENCH names: {env or 'none'} (aids {', '.join(runs)})")
         config = sorted({v for _, s in runs.values() for v in s.get("config", [])})
         check(f"entry {tree}: no Claude Code config", every(lambda s: s.get("config") == []),
               f"CLAUDE_CONFIG_DIR and ~/.claude*: {config or 'none'}")
@@ -512,19 +558,29 @@ def gate(product: str) -> int:
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) != 2 or argv[0] not in ("build", "gate") or argv[1] not in SERVER_NAMES:
-        print("usage: python3 -m bench.images build <caddy|beets> | gate <caddy|beets>", file=sys.stderr)
+    if len(argv) != 2 or argv[0] not in ("build", "gate", "files") or argv[1] not in benchproducts.PRODUCTS:
+        print("usage: python3 -m bench.images build <product> | gate <product> | files <product>\n"
+              f"  <product>: {', '.join(benchproducts.PRODUCTS)}", file=sys.stderr)
         return 2
     command, product = argv
-    if command == "build":
+    if command == "files":
         try:
-            record = build(product)
-        except PinError as e:
-            print(e, file=sys.stderr)
+            files = image_files(product)
+        except ValueError as e:
+            print(f"images: {e}", file=sys.stderr)
             return 2
-        print(json.dumps(record, indent=2))
+        for rel in sorted(files):
+            print(rel)
         return 0
-    return gate(product)
+    try:
+        if command == "gate":
+            return gate(product)
+        record = build(product)
+    except (PinError, RecipeError) as e:
+        print(e, file=sys.stderr)
+        return 2
+    print(json.dumps(record, indent=2))
+    return 0
 
 
 if __name__ == "__main__":
