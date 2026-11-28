@@ -1,3 +1,5 @@
+import contextlib
+import io
 import json
 import os
 import re
@@ -231,6 +233,17 @@ class PythonPlantTest(unittest.TestCase):
                               cwd=BENCHDIR, env=env, capture_output=True, text=True)
         self.assertEqual(1, proc.returncode)
         self.assertIn("exists", proc.stderr)
+
+
+class ProductOptionTest(unittest.TestCase):
+    def test_plant_takes_only_a_product_with_planted_trees(self):
+        self.assertEqual(["beets", "caddy"], plant.PLANT_PRODUCTS)
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as ctx:
+            plant.main(["make", "-lang", "go", "-src", "src", "-dst", "dst", "-names", "A,B", "-shared", "C",
+                        "-out", "out.jsonl", "-product", "vitess"])
+        self.assertEqual(2, ctx.exception.code)
+        self.assertIn("invalid choice", err.getvalue())
 
 
 @unittest.skipUnless(shutil.which("go"), "no go toolchain")

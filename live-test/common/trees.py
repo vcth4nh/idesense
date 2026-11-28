@@ -3,14 +3,18 @@
     python3 -m common.trees make <product>      (run from live-test)
     python3 -m common.trees verify <product>
 
-`make` copies the files that `git ls-files` lists in WT/live-test/real-products/<product> to
-BENCH/trees/<product> and writes BENCH/trees/<product>.manifest: one line `<sha256>  <path>`
+`make` takes a product of the product table (`common.benchproducts`). It refuses the checkout
+WT/live-test/real-products/<product> when `suite.products.checkout_state` does not give `ok`: a
+missing checkout, another commit or a changed tracked file. It copies the files that
+`git ls-files` lists in the checkout to BENCH/trees/<product>, with no gitlink and no path of the
+`left_out` of the product, and writes BENCH/trees/<product>.manifest: one line `<sha256>  <path>`
 for each file, sorted by path (the hash of a symbolic link is the hash of its target text).
-Then it makes a new repository there with one commit of these files (author
-`bench <bench@localhost>`), and prepares the product for its IDE. The files of the preparation
-(`.idea`, `.venv`) come after the commit, and `.git/info/exclude` names them, so `git status`
-in the tree is clean. `make` refuses an existing tree. A failed `make` leaves its tree: remove
-the tree and its manifest before the next `make`.
+Then it makes a new repository there with one commit of these files (`git add -A -f`, so a
+tracked file that `.gitignore` names stays in the commit; author `bench <bench@localhost>`), and
+prepares the product for its IDE (PREPARATIONS). The files of the preparation (`.idea`, `.venv`)
+come after the commit, and `.git/info/exclude` names them, so `git status` in the tree is clean.
+A product with no preparation gets no `.idea` and no dependency. `make` refuses an existing tree.
+A failed `make` leaves its tree: remove the tree and its manifest before the next `make`.
 
 `verify` prints each path of BENCH/trees/<product>.manifest that is absent or has a different
 hash, and exits 0 when there is none.
@@ -36,12 +40,13 @@ the tree of the product as the source.
 import hashlib
 import json
 import os
-import re
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
-from common import settings
+from common import benchproducts, settings
+from suite.products import checkout_state
 
 WT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 REAL_PRODUCTS = os.path.join(WT, "live-test", "real-products")
@@ -128,18 +133,40 @@ def _prepare_beets(tree: str) -> None:
 
 
 # product -> (preparation, the lines for .git/info/exclude)
-PRODUCTS = {
+PREPARATIONS = {
     "caddy": (_prepare_caddy, ["/.idea/"]),
     "beets": (_prepare_beets, ["/.idea/", "/.venv/", "__pycache__/"]),
 }
+# Each product of the table, in the order of the table: its entry of PREPARATIONS, else no preparation.
+PRODUCTS = {p: PREPARATIONS.get(p, (None, [])) for p in benchproducts.PRODUCTS}
 
 
 def _git(repo: str, *args: str) -> bytes:
     return subprocess.run(["git", "-C", repo, *args], check=True, capture_output=True).stdout
 
 
-def tracked_files(checkout: str) -> list[str]:
-    return [os.fsdecode(p) for p in _git(checkout, "ls-files", "-z").split(b"\0") if p]
+def checkout_files(product: str, checkout: str) -> list[str]:
+    """The paths of `git ls-files -s` in checkout, in the order of git: no gitlink (mode 160000) and no path of the
+    `left_out` of the product (a text with `/` at the end is a folder, another text is one file)."""
+    left_out = benchproducts.PRODUCTS[product]["left_out"]
+    files = []
+    for entry in _git(checkout, "ls-files", "-s", "-z").split(b"\0"):
+        if not entry:
+            continue
+        meta, path = entry.split(b"\t", 1)
+        rel = os.fsdecode(path)
+        gitlink = meta.startswith(b"160000 ")
+        if not gitlink and not any(rel.startswith(t) if t.endswith("/") else rel == t for t in left_out):
+            files.append(rel)
+    return files
+
+
+def pinned_checkout(product: str) -> str:
+    """The checkout REAL_PRODUCTS/<product>. ValueError when it is not at its pin or has a changed tracked file."""
+    state = checkout_state(Path(WT), f"live-test/real-products/{product}")
+    if state != "ok":
+        raise ValueError(f"live-test/real-products/{product}: {state}; a tree needs the checkout at its pin")
+    return os.path.join(REAL_PRODUCTS, product)
 
 
 def copy_tree(src: str, dst: str, files: list[str]) -> None:
@@ -193,13 +220,13 @@ def verify_manifest(root: str, path: str) -> list[str]:
 
 
 def make(product: str, checkout: str, trees: str) -> str:
-    """Make the pinned tree trees/<product> from the tracked files of checkout; return its path."""
+    """Make the pinned tree trees/<product> from the files of checkout (`checkout_files`); return its path."""
     if product not in PRODUCTS:
         raise ValueError(f"unknown product {product!r}; known: {', '.join(sorted(PRODUCTS))}")
     tree = os.path.join(trees, product)
     if os.path.lexists(tree):
         raise FileExistsError(f"{tree} exists")
-    files = tracked_files(checkout)
+    files = checkout_files(product, checkout)
     copy_tree(checkout, tree, files)
     write_manifest(tree, files, tree + ".manifest")
     commit_and_prepare(tree, files, product)
@@ -207,11 +234,12 @@ def make(product: str, checkout: str, trees: str) -> str:
 
 
 def commit_and_prepare(tree: str, files: list[str], product: str | None, author: list[str] = GIT_AUTHOR) -> None:
-    """Make a new repository in tree with one commit of the files (author and committer from the git options
-    `author`, by default `bench <bench@localhost>`; message `Initial commit`). With a product of PRODUCTS: then
-    add its lines to `.git/info/exclude`, run its preparation, and check that `git status` is clean."""
+    """Make a new repository in tree with one commit of the files (`git add -A -f`; author and committer from the git
+    options `author`, by default `bench <bench@localhost>`; message `Initial commit`). With a product of PRODUCTS:
+    then add its lines to `.git/info/exclude`, run its preparation when it has one, and check that `git status` is
+    clean."""
     _git(tree, "init", "-q")
-    _git(tree, "add", "-A")
+    _git(tree, "add", "-A", "-f")
     _git(tree, *author, "commit", "-q", "-m", "Initial commit")
     committed = [os.fsdecode(p) for p in _git(tree, "ls-files", "-z").split(b"\0") if p]
     if set(committed) != set(files):
@@ -222,7 +250,8 @@ def commit_and_prepare(tree: str, files: list[str], product: str | None, author:
     prepare, exclude = PRODUCTS[product]
     with open(os.path.join(tree, ".git", "info", "exclude"), "a", encoding="utf-8") as f:
         f.write("".join(line + "\n" for line in exclude))
-    prepare(tree)
+    if prepare is not None:
+        prepare(tree)
     status = _git(tree, "status", "--porcelain").decode("utf-8", "replace")
     if status:
         raise RuntimeError(f"git status in {tree} is not clean after the preparation:\n{status}")
@@ -233,12 +262,12 @@ class SlotConflict(Exception):
 
 
 def product_of(tree: str) -> str:
-    """The product of a tree: `caddy` for `caddy` and for `caddy-plant-2`."""
-    m = re.fullmatch(r"([a-z]+)(?:-plant-[0-9]+)?", tree)
-    if not m or m.group(1) not in PRODUCTS:
-        raise ValueError(f"tree {tree!r} is not <product> or <product>-plant-<n> of the products "
-                         f"{', '.join(sorted(PRODUCTS))}")
-    return m.group(1)
+    """The product whose `tree_names` holds the tree: `caddy` for `caddy` and for `caddy-plant-2`."""
+    for product in PRODUCTS:
+        if tree in benchproducts.tree_names(product):
+            return product
+    raise ValueError(f"tree {tree!r} is not <product> or <product>-plant-<n> of the products "
+                     f"{', '.join(sorted(PRODUCTS))}")
 
 
 def slot_id(tree: str) -> str:
@@ -325,7 +354,7 @@ def main(argv: list[str]) -> int:
         return 0
     if command == "make":
         try:
-            tree = make(name, os.path.join(REAL_PRODUCTS, name), TREES)
+            tree = make(name, pinned_checkout(name), TREES)
         except (ValueError, FileExistsError) as e:
             print(f"trees: {e}", file=sys.stderr)
             return 1

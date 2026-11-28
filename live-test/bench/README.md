@@ -100,8 +100,8 @@ Requirements:
   the config folder and the plugins of the installed IDE.
 - A data root with a short path: the path of each folder of a benchmark IDE (`$B/ide/<ide>/...`)
   has 60 characters or fewer, else `bench-ide.sh` refuses it.
-- The checkouts of caddy and beets in `live-test/real-products/` (see "Get a checkout" in
-  [README.md](../README.md#get-a-checkout)).
+- The checkout of each product of `bench/products.json` in `live-test/real-products/`
+  (see "Get a checkout" in [README.md](../README.md#get-a-checkout)).
 
 1. **Product trees.** Make the tree of each product: "Trees" in
    [keygen/README.md](../keygen/README.md#trees).

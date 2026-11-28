@@ -47,13 +47,15 @@ one commit. The tree of a product has the name of the product. A planted tree ha
 | `manifest_sha256` | The SHA-256 of the manifest of the tree |
 | `plant` | Null for the tree of a product. For a planted tree: `lang`, `names` and `shared`, the options `-lang`, `-names` (the list joined with commas) and `-shared` of `plant make` |
 
-Make the tree of a product from its checkout (see "Get a checkout" in
-[README.md](../README.md#get-a-checkout)). The command copies the tracked files of the checkout
-and prepares the tree for its IDE: the `.idea` files and the dependencies.
+Make the tree of each product of `bench/products.json` from its checkout (see "Get a checkout" in
+[README.md](../README.md#get-a-checkout)). `make` refuses a checkout that is not at its pin. The
+command copies the tracked files of the checkout. For caddy and beets, it also prepares the tree
+for its IDE: the `.idea` files and the dependencies.
 
 ```bash
-./live-test/run.py common trees make caddy
-./live-test/run.py common trees make beets
+for p in $(python3 -c 'import json; print(*json.load(open("live-test/bench/products.json"))["products"])'); do
+  ./live-test/run.py common trees make "$p"
+done
 ```
 
 Make a planted tree from its recipe in `trees.json`. The command also writes the key of the plant.

@@ -92,5 +92,45 @@
       ],
       "shared": "merge_values"
     }
+  },
+  "vitess": {
+    "product": "vitess",
+    "manifest_sha256": "d100b4e9c51add5e59d5f17d9373343c2462c4ee1d28170480ede77762e874a4",
+    "plant": null
+  },
+  "django": {
+    "product": "django",
+    "manifest_sha256": "79155aa9024300bae29df896cccd358b99ce90bf7db960e54a0137629b3e6673",
+    "plant": null
+  },
+  "spring-framework": {
+    "product": "spring-framework",
+    "manifest_sha256": "8dd1eb74c06a2ef09add7209c1aa86fd0fbee80ec8f17456233e47babee8eff1",
+    "plant": null
+  },
+  "jitsi-videobridge": {
+    "product": "jitsi-videobridge",
+    "manifest_sha256": "a6484a8e979b32f4f239fc1f1cc61994fee61e3672f0c9cea862917979e7f4f6",
+    "plant": null
+  },
+  "backstage": {
+    "product": "backstage",
+    "manifest_sha256": "3da8c063d9c24379d773f4ca7eba7f3b439e7a8ed949bbcf75cdc2d106a5e92c",
+    "plant": null
+  },
+  "webpack": {
+    "product": "webpack",
+    "manifest_sha256": "fbb37f572147d23ab22eebc07a82889b2cb7ab2543235bf51ef69c7706e3d1a1",
+    "plant": null
+  },
+  "lychee": {
+    "product": "lychee",
+    "manifest_sha256": "77531941f1c7dd77c930dbc0ebdaa05bf8f9b2863a62e102db428a1045cdc339",
+    "plant": null
+  },
+  "ruff": {
+    "product": "ruff",
+    "manifest_sha256": "974245a2cf527dcb41f26d13b4c13a8a7b6679a815f0755c55e8abaa9cd1a343",
+    "plant": null
   }
 }
