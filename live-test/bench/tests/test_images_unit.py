@@ -246,33 +246,52 @@ class BuildTest(unittest.TestCase):
         self.assertIn("ARG BASE_IMAGE", code[:first])
         self.assertEqual("FROM ${BASE_IMAGE} AS base", code[first])
 
-    def test_the_image_record_takes_the_agent_version_of_the_manifest(self):
-        tmp = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, tmp)
-        containers, scripts = [], []
+    def fake_build(self, product, stdout, stderr=""):
+        """image.build(product) with fake docker calls; each version container exits 0 with stdout and stderr.
+        Return the record (or raise the error of build) and the (entrypoint, args) of each container. self.images is
+        the folder of the image records."""
+        self.images = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.images)
+        containers = []
 
         def run(cmd, **kwargs):
             return subprocess.CompletedProcess(cmd, 0, "sha256:feed\n" if cmd[:3] == ["docker", "image", "inspect"]
                                                else "", "")
 
         def run_container(name, args, env=None, entrypoint=None, *rest, **kwargs):
-            containers.append(entrypoint)
-            scripts.append(args)
-            return subprocess.CompletedProcess([], 0, "1.26.3\n", "")
+            containers.append((entrypoint, args))
+            return subprocess.CompletedProcess([], 0, stdout, stderr)
 
         with mock.patch.object(image, "image_slots", lambda product: {}), \
                 mock.patch.object(image, "make_context", lambda product, slots: "/ctx"), \
                 mock.patch.object(image.subprocess, "run", run), \
                 mock.patch.object(image, "run_container", run_container), \
-                mock.patch.object(image, "IMAGES", tmp):
-            record = image.build("caddy")
+                mock.patch.object(image, "IMAGES", self.images):
+            return image.build(product), containers
+
+    def test_the_image_record_takes_the_agent_version_of_the_manifest(self):
+        record, containers = self.fake_build("caddy", "1.26.3\n")
         self.assertEqual((manifest.load()["agent"]["version"], "1.26.3", "sha256:feed", "goland-idesense"),
                          (record["claude_version"], record["go_version"], record["id"], record["server_name"]))
-        self.assertEqual(["/bin/bash"], containers, "one container for the Go version, none for the agent version")
-        self.assertEqual([["-c", benchproducts.PRODUCTS["caddy"]["image"]["versions"]["go_version"]]], scripts)
+        self.assertEqual(["/bin/bash"], [entrypoint for entrypoint, _ in containers],
+                         "one container for the Go version, none for the agent version")
+        self.assertEqual([["-c", benchproducts.PRODUCTS["caddy"]["image"]["versions"]["go_version"]]],
+                         [args for _, args in containers])
         self.assertEqual(["image", "id", "built", "claude_version", "go_version", "server_name", "trees", "slots"],
                          list(record))
         self.assertFalse(hasattr(image, "CLAUDE_CODE_VERSION"))
+
+    def test_a_version_command_with_no_output_line_stops_the_build(self):
+        # A version command is a pipeline: a tool that fails gives exit 0 and no output.
+        command = benchproducts.PRODUCTS["caddy"]["image"]["versions"]["go_version"]
+        for stdout in ("", " \n\t\n"):
+            with self.subTest(repr(stdout)):
+                with self.assertRaises(RuntimeError) as caught:
+                    self.fake_build("caddy", stdout, "bash: line 1: go: command not found\n")
+                text = str(caught.exception)
+                for part in ("caddy", "go_version", command, "go: command not found"):
+                    self.assertIn(part, text)
+                self.assertEqual([], os.listdir(self.images), "no image record")
 
     def test_build_of_a_product_with_no_image_recipe_stops_before_the_context(self):
         def stop(*args, **kwargs):
@@ -373,41 +392,57 @@ class BuildTest(unittest.TestCase):
 
 
 class GateTest(TmpTestCase):
-    def test_the_gate_check_runs_with_no_network_and_the_bound(self):
-        path = f"{trees.SLOTS_ROOT}/6d51/vitess"
-        logs = os.path.join(self.tmp, "image-gate")
+    def run_gate(self, path=f"{trees.SLOTS_ROOT}/6d51/vitess", left_out=(".agents/",), check_rc=0):
+        """The gate of vitess with the check `go vet ./...`, on a fake image where each other check passes. The check
+        exits with check_rc. Return the exit code of the gate, its output, the bash calls and the entry calls."""
         bash_calls, after_entry_calls = [], []
 
-        def passed(*args, **kwargs):
-            return subprocess.CompletedProcess([], 0, "", "")
+        def done(rc=0, out=""):
+            return subprocess.CompletedProcess([], rc, out, "")
 
         def bash(name, script, env=None, timeout=120, network="bridge"):
             bash_calls.append(types.SimpleNamespace(script=script, timeout=timeout, network=network))
-            return passed()
+            if script == f"cd {path} && go vet ./...":
+                return done(check_rc)
+            if script == "id -u":
+                return done(0, "1000\n")
+            if script.startswith(f"ls -d {trees.BENCH} "):
+                return done(0, "6d51\n")
+            if script.startswith(f"cd {path} && git rev-list "):
+                return done(0, f"1\n{image.COMMIT}\n")
+            return done()
 
         def after_entry(name, slot, aid):
             after_entry_calls.append((name, slot, aid))
-            return 0, {}
+            files = {"none": [], "skill": image._skill_listing(".claude/skills/idesense")}[aid]
+            return 0, {"env": [], "config": [], "pwd": [path], "slots": [slot], "init": [], "names": [],
+                       "aid": files, "status": []}
 
-        vitess = dict(benchproducts.PRODUCTS["vitess"], image={"versions": {}, "check": "go vet ./..."})
+        vitess = dict(benchproducts.PRODUCTS["vitess"], left_out=list(left_out),
+                      image={"versions": {}, "check": "go vet ./..."})
         out = io.StringIO()
         with mock.patch.dict(benchproducts.PRODUCTS, {"vitess": vitess}), \
                 mock.patch.object(image, "image_slots", lambda product: {"vitess": {"slot": "6d51", "path": path}}), \
-                mock.patch.object(image, "GATE_LOGS", logs), \
+                mock.patch.object(image, "GATE_LOGS", os.path.join(self.tmp, "image-gate")), \
                 mock.patch.object(manifest, "load", lambda *args: {"agent": {"version": "2.1.326"}}), \
-                mock.patch.object(image, "run_container", passed), \
+                mock.patch.object(image, "run_container", lambda *args, **kwargs: done(0, "2.1.326 (Claude Code)\n")), \
                 mock.patch.object(image, "bash", bash), \
                 mock.patch.object(image, "_after_entry", after_entry), \
                 contextlib.redirect_stdout(out):
-            image.gate("vitess")
-        out = out.getvalue()
+            code = image.gate("vitess")
+        return code, out.getvalue(), bash_calls, after_entry_calls
+
+    def test_the_gate_check_runs_with_no_network_and_the_bound(self):
+        path = f"{trees.SLOTS_ROOT}/6d51/vitess"
+        code, out, bash_calls, after_entry_calls = self.run_gate(path)
 
         first = bash_calls[0]
         self.assertEqual((f"cd {path} && go vet ./...", 300, "none"), (first.script, first.timeout, first.network))
         self.assertIn("PASS  check vitess  exit 0 (bound 300 s, no network)", out)
-        self.assertTrue(os.path.isfile(os.path.join(logs, "vitess", "vitess-check.log")))
+        self.assertTrue(os.path.isfile(os.path.join(self.tmp, "image-gate", "vitess", "vitess-check.log")))
         self.assertTrue(any(f"{path}/.agents" in c.script for c in bash_calls), "the left-out path of the product")
         self.assertEqual(["none", "skill"], sorted({aid for _, _, aid in after_entry_calls}))
+        self.assertEqual(0, code, out)
 
         # The network of a container: the flags of a run, with the given network in place of the bridge.
         cmds = []
@@ -420,6 +455,27 @@ class GateTest(TmpTestCase):
                           "--memory", "6g", "--cpus", "4", "--pids-limit", "1024", "--network", "none"], flags[0])
         self.assertEqual(image.CONTAINER_FLAGS, flags[1])
         self.assertEqual(["--network", "bridge"], image.CONTAINER_FLAGS[-2:])
+
+    def test_a_check_that_fails_fails_the_gate(self):
+        # 124: the exit code of run_container when the bound ends the container.
+        for rc in (0, 1, 124):
+            with self.subTest(rc):
+                code, out, _, _ = self.run_gate(check_rc=rc)
+                failed = 0 if rc == 0 else 1
+                self.assertIn(f"{'FAIL' if failed else 'PASS'}  check vitess  exit {rc} (bound 300 s, no network)",
+                              out)
+                self.assertTrue(out.splitlines()[-1].endswith(f" checks, {failed} FAIL"), out)
+                self.assertEqual(failed, code)
+
+    def test_the_check_of_the_instruction_files_quotes_a_left_out_path(self):
+        path = os.path.join(self.tmp, "6d51", "vitess")
+        write(path, "my notes/a.md", "a\n")
+        _, _, bash_calls, _ = self.run_gate(path, left_out=[".agents/", "my notes/"])
+        script = next(c.script for c in bash_calls if c.script.startswith(f"find {path} "))
+        self.assertIn(f"[ -e '{path}/my notes' ]", script)
+        # The script in a shell of this machine finds the folder with the space, and only that.
+        result = subprocess.run(["bash", "-c", script], capture_output=True, text=True, timeout=30)
+        self.assertEqual((0, f"{path}/my notes\n", ""), (result.returncode, result.stdout, result.stderr))
 
 
 class EntryTest(TmpTestCase):

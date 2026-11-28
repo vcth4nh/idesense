@@ -19,7 +19,8 @@ repository with one commit in each tree and warms the caches) and writes BENCH/i
 `image`, `id`, `built`, `claude_version`, one field for each key of `versions` of the recipe (in the order of the
 table), `server_name` (null for a product with no benchmark IDE), `trees` and `slots`
 (`{"<tree>": {"slot": "<id>", "path": "<slot path>"}}`). The value of a `versions` field is the first output line of
-its command in a container of the image; a command with an exit code that is not 0 stops `build`. The build
+its command in a container of the image. A command with an exit code that is not 0, or with an empty first output
+line, stops `build`. The build
 arguments are the product, the slots root and the pins of `live-test/manifest.json` (`common.manifest`): the
 base image, the versions and SHA-256 values of Node, Go and uv, and the version of Claude Code. The Dockerfile
 has no version default. A pin that is absent or empty stops `build` before the build context, with one line
@@ -46,6 +47,7 @@ import itertools
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -303,9 +305,12 @@ def build(product: str) -> dict:
     }
     for field, command in versions.items():
         result = bash(name, command)
-        if result.returncode != 0:
-            raise RuntimeError(f"{command}: exit {result.returncode}: {result.stderr.strip()}")
-        record[field] = _first_line(result.stdout)
+        value = _first_line(result.stdout)
+        # A version command can be a pipeline: a tool that fails can give exit 0 and no output.
+        if result.returncode != 0 or not value.strip():
+            raise RuntimeError(f"{product} {field}: {command}: exit {result.returncode}, first output line {value!r}: "
+                               f"{result.stderr.strip()}")
+        record[field] = value
     record["server_name"] = benchproducts.server_name(product)
     record["trees"] = tree_names(product)
     record["slots"] = slots
@@ -509,7 +514,8 @@ def gate(product: str) -> int:
         path = slots[tree]["path"]
         r = bash(name, f"find {path} \\( {find_names} \\) -print; "
                        f"if [ -e {path}/.github/copilot-instructions.md ]; then echo {path}/.github/copilot-instructions.md; fi"
-                       + "".join(f"; if [ -e {path}/{p} ]; then echo {path}/{p}; fi" for p in product_left_out))
+                       + "".join(f"; if [ -e {q} ]; then echo {q}; fi"
+                                 for q in (shlex.quote(f"{path}/{p}") for p in product_left_out)))
         check(f"no instruction file {tree}", r.returncode == 0 and not r.stdout.strip(),
               f"found: {r.stdout.split() or 'none'}")
 
