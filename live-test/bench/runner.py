@@ -58,6 +58,10 @@ proxy log lines of the route of the run; empty for arm C) and `run.json` (RUN_FI
 login kind (`login`, `settings.login()`; a record of an older runner has no `login`).
 `run.json` comes last: a folder with `run.json` holds a finished run, and `run` refuses it.
 
+The docker command of a run has no `--rm`. After the container run, also after a kill or an exception of the
+runner, the runner reads `State.OOMKilled` of the container (`container_oom_killed`) into `oom_killed`. It is null
+when docker gives no value. Then the runner removes the container (`remove_container`).
+
 A single `run` (not `-dry-run`), `batch` and `handshake` hold the lock of the benchmark IDEs (`common.lock.ide_lock`)
 while they run; `batch` takes it one time for all its runs. When another holder has the lock, they print its message
 and exit 2, before any route or container exists.
@@ -92,6 +96,8 @@ run is no measurement); `no_answer` (no result event, the subtype `error_max_str
 DOCKER_ERRORS with no result event, or an exception of the runner); else `ok`. The reason of `error` and
 `api_error`: the exception of the runner, else `<subtype> / <terminal_reason> / <api_error_status>: <the first
 RESULT_TEXT characters of the result text>` (`-` for a missing part), else (no result event) the docker exit code.
+When `oom_killed` is true, an outcome other than `ok` with no reason gets the reason `the container reached its
+memory limit (exit code <exit code>)`. The outcome does not change.
 The answer is read only from a result event with the subtype `success` and
 `is_error` false: `score.parse_sites(structured_output, root)`; `answer` is the sorted site list, `invalid` the
 entries that cannot be read, and `score` is `score.score` with the key and the files of the master manifest of the
@@ -195,7 +201,7 @@ ADDITION_NOTES = {
 AIDS = ("skill", "rule")
 VARIANTS = ("instructions", "no-tool-search", "guide")
 # The container flags of each run. No mount, no volume, no host network, no Docker socket.
-CONTAINER_FLAGS = ["--rm", "--user", "1000:1000", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+CONTAINER_FLAGS = ["--user", "1000:1000", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
                    "--memory", "6g", "--cpus", "4", "--pids-limit", "1024", "--network", "bridge"]
 DOCKER_ERRORS = (125, 126, 127)  # docker run: the daemon failed, the command cannot run, the command is absent
 PF_SENTENCE = 'Use the IDE tools of the MCP server "{server}" for code navigation in this task.'
@@ -211,13 +217,14 @@ GUIDE_INSTRUCTIONS = "Use the tools of this server for code navigation in the op
 LEAK_WORDS = (os.path.basename(trees.BENCH), "-plant-", "BENCH_", settings.repo_root() + "/")
 RUN_FIELDS = ("id", "question", "question_sha256", "key_sha256", "arm", "aid", "variant", "no_tools",
               "stop_after_tools", "env_scrub", "login", "model", "n", "image_id", "started", "seconds",
-              "plugin_version_start", "plugin_version_end", "outcome", "reason", "exit_code", "cost_usd", "turns",
-              "usage", "model_usage", "tools", "first_tools", "mcp_calls", "mcp_status", "answer", "invalid", "score",
-              "leak_words")
+              "plugin_version_start", "plugin_version_end", "outcome", "reason", "exit_code", "oom_killed",
+              "cost_usd", "turns", "usage", "model_usage", "tools", "first_tools", "mcp_calls", "mcp_status", "answer",
+              "invalid", "score", "leak_words")
 # The fields of run.json after a key leak: metadata, cost and turns. Each other field is null.
 KEPT_AFTER_LEAK = ("id", "question", "question_sha256", "key_sha256", "arm", "aid", "variant", "no_tools",
                    "stop_after_tools", "env_scrub", "login", "model", "n", "image_id", "started", "seconds",
-                   "plugin_version_start", "plugin_version_end", "exit_code", "cost_usd", "turns", "leak_words")
+                   "plugin_version_start", "plugin_version_end", "exit_code", "oom_killed", "cost_usd", "turns",
+                   "leak_words")
 # The status of a connected MCP server in `mcp_servers` of the init event (agent-sdk/mcp.md, "Error handling").
 CONNECTED = "connected"
 # Outcomes that the MCP server check does not change (the IDE check at the end does not change `api_error`).
@@ -526,7 +533,7 @@ def _proxy_log_problem(lines: list[dict], expected: str) -> str | None:
 
 
 def _kill(name: str, proc) -> None:
-    """Stop the container `name` (with `--rm`, the daemon removes it) and the docker client."""
+    """Stop the container `name` and the docker client."""
     try:
         subprocess.run(["docker", "kill", name], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                        stderr=subprocess.DEVNULL, timeout=60)
@@ -535,6 +542,28 @@ def _kill(name: str, proc) -> None:
     try:
         proc.kill()
     except ProcessLookupError:
+        pass
+
+
+def container_oom_killed(name: str) -> bool | None:
+    """`State.OOMKilled` of the container `name` (`docker inspect`), or None when docker gives no such value."""
+    try:
+        proc = subprocess.run(["docker", "inspect", "-f", "{{json .State}}", name], stdin=subprocess.DEVNULL,
+                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=60)
+        state = json.loads(proc.stdout) if proc.returncode == 0 else None
+    except (OSError, subprocess.TimeoutExpired, ValueError):
+        return None
+    value = state.get("OOMKilled") if isinstance(state, dict) else None
+    return value if isinstance(value, bool) else None
+
+
+def remove_container(name: str) -> None:
+    """Remove the container `name` (`docker rm -f`). Each failure is ignored, also for a container that never
+    started."""
+    try:
+        subprocess.run(["docker", "rm", "-f", name], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                       stderr=subprocess.DEVNULL, timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
         pass
 
 
@@ -691,6 +720,8 @@ def run_one(args) -> tuple[int, dict | None]:
     except Exception as e:  # each failure of the runner is the outcome `error`, with the route removed
         error = f"{type(e).__name__}: {e}"
     finally:
+        rec["oom_killed"] = container_oom_killed(run["name"])
+        remove_container(run["name"])
         if route_run:
             proxy.remove_route(ROUTES_FILE, run["token"])
             log = os.path.join(PROXY_LOG_DIR, route_run + ".jsonl")
@@ -716,6 +747,8 @@ def run_one(args) -> tuple[int, dict | None]:
     rec["outcome"] = "error" if error else outcome_of(ended, exit_code, parsed["result"], answer is not None)
     rec["reason"] = error or (result_reason(parsed["result"], exit_code)
                               if rec["outcome"] in ("error", "api_error") else None)
+    if rec["oom_killed"] and rec["outcome"] != "ok" and rec["reason"] is None:
+        rec["reason"] = f"the container reached its memory limit (exit code {exit_code})"
     rec["mcp_status"] = parsed["mcp_status"]
     problem = None if rec["outcome"] in KEEP_OUTCOME else mcp_problem(args.arm, run["server"], parsed["mcp_status"])
     if problem:
@@ -1012,8 +1045,8 @@ def handshake(product: str) -> int:
         return 2
     token = proxy.new_token()
     route_run, name, url = f"handshake-{product}.{token[:8]}", "run-" + secrets.token_hex(6), proxy.route_url(token)
-    cmd = ["docker", "run", *CONTAINER_FLAGS, "--name", name, "--entrypoint", "/bin/bash", image["id"], "-c",
-           claude_code.handshake_script(), "handshake", server, url]
+    cmd = ["docker", "run", "--rm", *CONTAINER_FLAGS, "--name", name, "--entrypoint", "/bin/bash", image["id"],
+           "-c", claude_code.handshake_script(), "handshake", server, url]
     env = {k: v for k, v in os.environ.items() if k not in claude_code.SECRET_VARS.values()}
     proxy.add_route(ROUTES_FILE, token, {"run": route_run, "upstream": IDE_URLS[product], "project": slot["path"],
                                          "instructions": None})

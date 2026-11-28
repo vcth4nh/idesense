@@ -281,7 +281,7 @@ finished run.
 | `id`, `question`, `question_sha256`, `key_sha256` | The run, its question, and the SHA-256 of its question file and its key file |
 | `arm`, `aid`, `variant`, `no_tools`, `stop_after_tools`, `env_scrub`, `login`, `model`, `n` | The options of the run |
 | `image_id`, `started`, `seconds`, `plugin_version_start`, `plugin_version_end` | The image, the start time, the duration, the plugin version at the start and at the end |
-| `outcome`, `reason`, `exit_code` | The outcome (below) and its reason |
+| `outcome`, `reason`, `exit_code`, `oom_killed` | The outcome (below), its reason, the exit code of docker, and `oom_killed`: true when Docker reports an out-of-memory kill in the container (`State.OOMKilled`), null when the runner cannot read it |
 | `cost_usd`, `turns`, `usage`, `model_usage` | The cost and the tokens |
 | `tools`, `first_tools`, `mcp_calls`, `mcp_status` | The tool calls, the first five tool names, the IDE calls, the MCP servers of the agent |
 | `answer`, `invalid`, `score` | The answer lines, the entries that cannot be read, the score |

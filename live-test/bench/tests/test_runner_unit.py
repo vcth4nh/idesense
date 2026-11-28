@@ -2,7 +2,8 @@
 
 The fake `docker` writes its arguments and the values of ANTHROPIC_API_KEY and CLAUDE_CODE_OAUTH_TOKEN in its
 environment to a log file, prints a stream-json fixture of tests/fixtures/stream/, and exits. For a route URL in its
-arguments it reads the route file and writes four lines to the proxy log of the route, as the proxy would. No test
+arguments it reads the route file and writes four lines to the proxy log of the route, as the proxy would. For
+`inspect` it prints FAKE_DOCKER_INSPECT; with no such variable it exits 1, as docker for an absent container. No test
 starts a container, calls an IDE or the proxy, or reads the real key file: the paths of the runner, the data root of
 the lock and the secret file point into a temporary folder, `check_ide`, `ide_version` and `proxy_healthy` are fakes,
 and the key and the token are fake values.
@@ -54,7 +55,7 @@ IMAGE = {"image": "idesense-bench-beets:p2", "id": "sha256:feed", "server_name":
 ROUTE_URL = r"http://172\.17\.0\.1:29380/r/[0-9a-f]{32}/mcp"
 INIT_SERVERS = '"mcp_servers":[{"name":"pycharm-idesense","status":"connected"}]'  # the init event of ok.jsonl
 # The container flags of each run, as text: the test does not trust the constant of the runner.
-FLAGS = ("--rm --user 1000:1000 --cap-drop ALL --security-opt no-new-privileges --memory 6g --cpus 4 "
+FLAGS = ("--user 1000:1000 --cap-drop ALL --security-opt no-new-privileges --memory 6g --cpus 4 "
          "--pids-limit 1024 --network bridge").split()
 
 FAKE_DOCKER = r'''#!{python}
@@ -64,6 +65,12 @@ log = os.environ["FAKE_DOCKER_LOG"]
 with open(log, "a") as f:
     f.write(json.dumps({"argv": args, "key": os.environ.get("ANTHROPIC_API_KEY"),
                         "token": os.environ.get("CLAUDE_CODE_OAUTH_TOKEN")}) + "\n")
+if args and args[0] == "inspect":
+    state = os.environ.get("FAKE_DOCKER_INSPECT")
+    if state is None:
+        sys.exit(1)
+    sys.stdout.write(state + "\n")
+    sys.exit(0)
 if not args or args[0] != "run":
     sys.exit(0)
 tokens = [m for a in args for m in re.findall(r"/r/([0-9a-f]{32})/mcp", a)]
@@ -295,6 +302,7 @@ class CommandTest(RunnerCase):
             self.assertEqual(["docker", "run"], cmd[:2])
             flags = cmd[:cmd.index(IMAGE["id"])]
             self.assertEqual(FLAGS, flags[2:2 + len(FLAGS)])
+            self.assertNotIn("--rm", flags)
             for bad in ("-v", "--volume", "--mount", "--privileged", "--network=host", "--net=host", "--net"):
                 self.assertNotIn(bad, flags, (arm, bad))
             self.assertNotIn("host", [flags[i + 1] for i, a in enumerate(flags) if a == "--network"])
@@ -978,6 +986,57 @@ class RunTest(RunnerCase):
         self.assertLess(took, 15)
         name = self.runs_of_docker()[0]["argv"][self.runs_of_docker()[0]["argv"].index("--name") + 1]
         self.assertIn(["kill", name], [c["argv"] for c in self.docker_calls()])
+
+    def test_a_run_that_reaches_the_memory_limit_says_so(self):
+        for state, oom, reason in (('{"OOMKilled":true,"ExitCode":137}', True,
+                                    "the container reached its memory limit (exit code 137)"),
+                                   ('{"OOMKilled":false,"ExitCode":137}', False, None),
+                                   (None, None, None), ("no json", None, None)):
+            with self.subTest(state=state):
+                shutil.rmtree(os.path.join(self.runs, "b1"), ignore_errors=True)
+                if state is None:
+                    os.environ.pop("FAKE_DOCKER_INSPECT", None)
+                else:
+                    os.environ["FAKE_DOCKER_INSPECT"] = state
+                code, rec, _, err = self.start("C", fixture="no_result.jsonl", exit=137)
+                self.assertEqual((0, "no_answer", 137, oom, reason),
+                                 (code, rec["outcome"], rec["exit_code"], rec["oom_killed"], rec["reason"]), err)
+        self.assertIn("oom_killed", runner.KEPT_AFTER_LEAK)
+        # An ok run with OOMKilled true keeps the reason null and has oom_killed true.
+        shutil.rmtree(os.path.join(self.runs, "b1"))
+        os.environ["FAKE_DOCKER_INSPECT"] = '{"OOMKilled":true,"ExitCode":0}'
+        code, rec, _, err = self.start("C", fixture=self.c_ok(), exit=0)
+        self.assertEqual((0, "ok", True, None), (code, rec["outcome"], rec["oom_killed"], rec["reason"]), err)
+
+    def test_each_run_removes_its_container(self):
+        def calls():
+            """The arguments of each docker call since the last call of `calls`."""
+            argvs = [c["argv"] for c in self.docker_calls() if "argv" in c]
+            os.unlink(self.docker_log)
+            shutil.rmtree(os.path.join(self.runs, "b1"))
+            return argvs
+        inspect = lambda name: ["inspect", "-f", "{{json .State}}", name]
+        code, rec, _, err = self.start("C", fixture=self.c_ok())
+        self.assertEqual((0, "ok"), (code, rec["outcome"]), err)
+        argvs = calls()
+        name = argvs[0][argvs[0].index("--name") + 1]
+        self.assertEqual("run", argvs[0][0])
+        self.assertEqual([inspect(name), ["rm", "-f", name]], argvs[1:])
+        # After a timeout, the kill comes before the removal.
+        with mock.patch.object(runner, "WALL_LIMIT", 1):
+            code, rec, _, err = self.start("C", fixture="no_result.jsonl", sleep=30)
+        self.assertEqual((0, "timeout"), (code, rec["outcome"]), err)
+        argvs = calls()
+        name = argvs[0][argvs[0].index("--name") + 1]
+        self.assertEqual([["kill", name], inspect(name), ["rm", "-f", name]], argvs[1:])
+        # After an exception of the runner, the runner also removes the container of the run.
+        with mock.patch.object(runner, "run_container", side_effect=OSError("no docker client")):
+            code, rec, _, err = self.start("C", fixture=self.c_ok())
+        self.assertEqual((1, "error", "OSError: no docker client"), (code, rec["outcome"], rec["reason"]), err)
+        argvs = calls()
+        name = argvs[-1][-1]
+        self.assertRegex(name, "^run-[0-9a-f]{12}$")
+        self.assertEqual([inspect(name), ["rm", "-f", name]], argvs)
 
     def test_stop_after_tools(self):
         code, rec, _, err = self.start("C", "-stop-after-tools", "2", fixture="tools3.jsonl", delay=1, sleep=30)
@@ -1810,7 +1869,7 @@ class HandshakeTest(RunnerCase):
         self.assertIsNone(call["key"])
         self.assertNotIn("ANTHROPIC_API_KEY", call["argv"])
         self.assertEqual("/bin/bash", call["argv"][call["argv"].index("--entrypoint") + 1])
-        self.assertEqual(FLAGS, call["argv"][1:1 + len(FLAGS)])
+        self.assertEqual(["--rm", *FLAGS], call["argv"][1:2 + len(FLAGS)])
         self.assertRegex(call["argv"][-1], "^" + ROUTE_URL + "$")
         self.assertEqual(SERVER, call["argv"][-2])
         route = [c["route"] for c in self.docker_calls() if "route" in c][0]
