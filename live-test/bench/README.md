@@ -23,6 +23,7 @@ B="${BENCH_ROOT:-$HOME/dev/idesense-bench}"
 | `questions/<name>.md`, `keys/<name>.json` | The tracked questions and their keys (format: [questions/README.md](questions/README.md)) |
 | `score.py` | The score of one answer against one key; standard library only |
 | `qfiles.py` | Export, check and rescore of the questions and keys |
+| `wide.py`, `wide-conventions.txt` | The wide question set: its kinds and languages, the conventions of its texts, and the checks of its questions and keys |
 | `sets.py` | The set makers: challenge sets of key records, chosen by fixed rules and a seed |
 | `plans/<name>.json`, `planfile.py` | The tracked batch plans, and their check |
 | `runner.py` | One run, a batch of runs, the connection check |
