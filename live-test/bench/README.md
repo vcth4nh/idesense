@@ -247,11 +247,13 @@ The arms and their meaning are in [METHOD.md](../METHOD.md), section 5.2. The op
 A plugin arm needs the proxy. A run that is not a dry run needs the secret file. A batch does
 `-jobs` runs at the same time (default 2). It reads its plan, refuses a batch folder that holds
 another plan, and skips a run that has a record: a batch that stopped continues at its next
-start. Use a new batch name for a new plan. Before its first run, a batch reads the plugin
-version of the IDE of each product with a run to do, also with `-plugin-version`. It stops with
-exit 2, before any write, when an IDE gives no version, when the version is not the option, or
-when the plugin version or the image of a product differs from the `manifest.json` of an earlier
-start of the batch: use a new batch name for a new build or a new image.
+start. Use a new batch name for a new plan. A plan with a run of a plugin arm for a product with
+no benchmark IDE stops with exit 2, before any write. Before its first run, a batch reads the
+plugin version of the IDE of each product with a run of a plugin arm to do, also with
+`-plugin-version`. It stops with exit 2, before any write, when an IDE gives no version, when
+the version is not the option, or when the plugin version or the image of a product differs from
+the `manifest.json` of an earlier start of the batch: use a new batch name for a new build or a
+new image.
 
 The limits of a run are in [METHOD.md](../METHOD.md), section 5.3. On the machine of the
 maintainers, one `smoke` batch (4 runs with `claude-haiku-5-5`, the default of `-jobs`) took
