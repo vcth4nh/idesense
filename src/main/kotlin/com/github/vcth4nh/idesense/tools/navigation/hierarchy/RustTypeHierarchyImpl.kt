@@ -310,6 +310,10 @@ internal class RustTypeHierarchyImpl {
             }
         } catch (e: Exception) {
             LOG.debug("Error getting supertraits: ${e.message}")
+        } finally {
+            // `visited` guards against a cycle on the path from the root only: a trait that an
+            // earlier bound also has stays in the list of this trait.
+            visited.remove(traitName)
         }
 
         return supertypes
