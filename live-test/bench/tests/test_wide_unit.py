@@ -55,5 +55,46 @@ class ConventionsTest(unittest.TestCase):
         self.assertTrue(set(wide.EXTRA_FIELDS).isdisjoint(qfiles.KEY_FIELDS))
 
 
+PASS = ["The method `Collate` of `utf8mb4_0900_ai_ci` calls `Iterator` (uca.go:58 and 59).",
+        "`(*mysql/json.Value).Date`", "`query(String, Object[], int[], ResultSetExtractor)`", "`getValue()`",
+        "`--output-format json`", "`manage.py runserver`", "`django-admin startproject`", "`/api/v2/Photo`",
+        "`GET /gallery/<album id>`", "`<mvc:annotation-driven/>`", "`write!`", "`[fullhash]`", "`data:`",
+        "`crates/ruff_server/src/server/api/diagnostics.rs:255`", "`$http_status_code`", "`@EnableWebMvc`",
+        "`App\\Models\\Photo`", "`jmt.debug.packet-loss.incoming`", "`.mjs`", "`42`", "`Foo::bar`",
+        "the vindex type(s) and the key(s)", "POST /debug/features/jvb/{feature}/{enabled}",
+        "calls query(String, RowMapper) of JdbcTemplate", "the field `ctx`; the next line"]
+
+
+class SourceTextTest(unittest.TestCase):
+    def test_names_paths_positions_signatures_and_commands_pass(self):
+        for text in PASS:
+            with self.subTest(text):
+                self.assertEqual([], wide.source_text_problems(text))
+
+    def test_code_fails(self):
+        span = "the code span `{}` is no name, path, position, signature or command"
+        cases = [("`fn render`", [span.format("fn render")]),
+                 ('`optimization.moduleIds: "hashed"`', [span.format('optimization.moduleIds: "hashed"')]),
+                 ("`foo(bar, 1)`", [span.format("foo(bar, 1)")]), ("`if err != nil`", [span.format("if err != nil")]),
+                 ("`return x`", [span.format("return x")]), ("`x = 1`", [span.format("x = 1")]),
+                 ("`a.b[c]`", [span.format("a.b[c]")]), ('`"text"`', [span.format('"text"')]),
+                 ("``", [span.format("")]),
+                 ("A text search for sendMessage( lists 34 calls.",
+                  ["the call 'sendMessage( lists 34 calls.' is outside a code span"]),
+                 ("it calls x.y(1, 2) first", ["the call 'x.y(1, 2)' is outside a code span"]),
+                 ("the setting reducer-enabled = false", ["the operator '=' is outside a code span"]),
+                 ("the type SyntaxError & {...}", ["a `{` that does not follow `/` is outside a code span"]),
+                 ("the name `Collate", ["a backtick with no pair"])]
+        for text, problems in cases:
+            with self.subTest(text):
+                self.assertEqual(problems, wide.source_text_problems(text))
+
+    def test_an_input_value_of_the_task_passes(self):
+        text = "A program gives the text `1 + 2 * 3 > 6` to its method `parseExpression`."
+        self.assertEqual(["the code span `1 + 2 * 3 > 6` is no name, path, position, signature or command"],
+                         wide.source_text_problems(text))
+        self.assertEqual([], wide.source_text_problems(text, ("1 + 2 * 3 > 6",)))
+
+
 if __name__ == "__main__":
     unittest.main()
