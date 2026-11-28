@@ -419,11 +419,6 @@ record names that command and its start time. A batch holds the lock until its l
    and apply the rule of [METHOD.md](../METHOD.md), section 5.6.
 7. Add the name to a plan, and run `./live-test/run.py bench planfile check <plan>`.
 
-A question of the wide set has no key file and no challenge set, so steps 1 to 4 do not apply.
-Its maker writes the question and the key in the tracked form
-([questions/README.md](questions/README.md)), with the proof of [METHOD.md](../METHOD.md),
-section 3. Then steps 5 to 7 apply. `check -data` does not check such a key.
-
 ## Tests
 
 The unit tests of the benchmark run with the other unit tests of `live-test/`: see
