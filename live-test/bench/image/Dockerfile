@@ -1,10 +1,12 @@
 # syntax=docker/dockerfile:1
 # check=skip=InvalidDefaultArgInFrom
 # Product image of the agent benchmark (idesense-bench-<product>:p2).
-# `python3 -m bench.images build <product>` makes the build context (this file, entry.sh, aids/,
+# `python3 -m bench.images build <product>` makes the build context (this file, entry.sh, aids/, setup/,
 # ws/<slot id>/<product>/) and builds with `--build-arg PRODUCT=<a product of bench/products.json>`,
 # `--build-arg SLOTS_ROOT=<the slots root of the host>` and a `--build-arg` for each pin of
-# live-test/manifest.json (BASE_IMAGE and the versions and SHA-256 values below). The trees come from their
+# live-test/manifest.json (BASE_IMAGE and the versions and SHA-256 values below). setup/ has the files of
+# `image.setup` of the recipe, from live-test/real-products/_setup/<product>/. The warm step mounts setup/, and no
+# layer keeps it. The trees come from their
 # master manifests, with no agent instruction file of the product, no .idea, no .venv and no .git. In the image
 # each tree is at its slot path SLOTS_ROOT/<slot id>/<product>, as on the host. The image runs as `ubuntu`, the
 # default user of the base image; /home/ubuntu is the home of that user in the image.
@@ -90,9 +92,13 @@ EOF
 
 # Warm caches. caddy: module cache, build cache, and one run of the baseline test command in each
 # tree (a failed test does not stop the build; the gate checks the tests). beets: the locked
-# environment with the system Python 3.12.
-RUN <<'EOF'
+# environment with the system Python 3.12. A branch reads a setup file at /tmp/setup/<name>. The function
+# remove_instruction_files removes the agent instruction files below the installed dependency folders that a branch
+# gives it; `find` follows no link. After each branch, the step checks that git status of the tree is clean, and that
+# each file below /home/ubuntu and the tree belongs to `ubuntu`.
+RUN --mount=type=bind,source=setup,target=/tmp/setup <<'EOF'
 set -eu
+remove_instruction_files() { find "$@" \( -name CLAUDE.md -o -name AGENTS.md -o -name GEMINI.md -o -name .cursorrules -o -name .claude -o -name .cursor -o -name .idea \) -prune -exec rm -rf {} +; }
 for t in */*/; do
   t="${t%/}"
   case "$PRODUCT" in
@@ -108,7 +114,10 @@ for t in */*/; do
       echo "unknown PRODUCT '$PRODUCT'" >&2
       exit 2 ;;
   esac
-  test -z "$(git -C "$t" status --porcelain)"
+  s="$(git -C "$t" status --porcelain)"
+  if [ -n "$s" ]; then printf '%s\n' "$s" >&2; exit 1; fi
+  o="$(find /home/ubuntu "$t" ! -user ubuntu -print -quit)"
+  if [ -n "$o" ]; then echo "not owned by ubuntu: $o" >&2; exit 1; fi
 done
 EOF
 

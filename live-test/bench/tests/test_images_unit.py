@@ -2,6 +2,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -133,9 +134,35 @@ class ContextTest(TmpTestCase):
         self.assertEqual(["00aa", "10aa", "20aa", "30aa"], sorted(os.listdir(os.path.join(ctx, "ws"))))
         for n, tree in enumerate(image.tree_names("caddy")):
             self.assertEqual(["main.go"], files_below(os.path.join(ctx, "ws", f"{n}0aa", "caddy")), tree)
-        self.assertEqual(["Dockerfile", "aids", "entry.sh", "ws"], sorted(os.listdir(ctx)))
+        self.assertEqual(["Dockerfile", "aids", "entry.sh", "setup", "ws"], sorted(os.listdir(ctx)))
+        self.assertEqual([], os.listdir(os.path.join(ctx, "setup")))
         self.assertEqual({tree: {"slot": e["slot"], "path": e["path"]} for tree, e in slots.items()},
                          image.image_slots("caddy", slots))
+
+    def test_context_copies_the_setup_files_of_the_recipe(self):
+        setup = os.path.join(self.tmp, "setup")
+        write(setup, "django/constraints.txt", "a==1\n")
+        write(setup, "django/bootstrap.sh", "#!/bin/sh\n", 0o755)
+        masters = os.path.join(self.tmp, "masters")
+        write(masters, "django/main.py", "print('django')\n")
+        trees.write_manifest(os.path.join(masters, "django"), ["main.py"], os.path.join(masters, "django.manifest"))
+        slots = {"django": {"slot": "7e2b", "path": f"{trees.SLOTS_ROOT}/7e2b/django", "product": "django"}}
+        ctx, ctx2 = os.path.join(self.tmp, "ctx"), os.path.join(self.tmp, "ctx2")
+
+        def django(names):
+            return {"django": dict(benchproducts.PRODUCTS["django"],
+                                   image={"versions": {}, "check": "true", "setup": names})}
+
+        with mock.patch.object(image, "SETUP_SRC", setup):
+            with mock.patch.dict(benchproducts.PRODUCTS, django(["constraints.txt"])):
+                image.make_context("django", ctx, masters, slots)
+            self.assertEqual(["constraints.txt"], os.listdir(os.path.join(ctx, "setup")))
+            with open(os.path.join(ctx, "setup", "constraints.txt"), encoding="utf-8") as f:
+                self.assertEqual("a==1\n", f.read())
+
+            with mock.patch.dict(benchproducts.PRODUCTS, django(["absent.txt"])):
+                with self.assertRaises(FileNotFoundError):
+                    image.make_context("django", ctx2, masters, slots)
 
     def test_context_holds_no_tracked_question_and_no_tracked_key(self):
         key_files = set(os.listdir(qfiles.KEYS))
@@ -201,6 +228,22 @@ class ContextTest(TmpTestCase):
 def dockerfile_code():
     with open(os.path.join(image.IMAGE_SRC, "Dockerfile"), encoding="utf-8") as f:
         return [line for line in f.read().splitlines() if not line.startswith("#")]
+
+
+def stage_text(product):
+    """The tools stage of the product: from its `FROM` line to the line before the next `FROM` line."""
+    code = dockerfile_code()
+    start = next(i for i, line in enumerate(code) if line.startswith("FROM ") and line.endswith(f" AS {product}-tools"))
+    end = next(i for i in range(start + 1, len(code)) if code[i].startswith("FROM "))
+    return "\n".join(code[start:end])
+
+
+def warm_text(product):
+    """The warm branch of the product: from its `    <product>)` line to the next line that ends with `;;`."""
+    code = dockerfile_code()
+    start = code.index(f"    {product})")
+    end = next(i for i in range(start + 1, len(code)) if code[i].endswith(";;"))
+    return "\n".join(code[start:end + 1])
 
 
 class BuildTest(unittest.TestCase):
@@ -320,6 +363,34 @@ class BuildTest(unittest.TestCase):
         code = dockerfile_code()
         self.assertIn('  git -C "$t" add -A -f', code)
         self.assertNotIn('  git -C "$t" add -A', code)
+
+    def test_the_warm_step_mounts_the_setup_folder_and_checks_each_tree(self):
+        code = dockerfile_code()
+        at = code.index("RUN --mount=type=bind,source=setup,target=/tmp/setup <<'EOF'")
+        warm = code[at:code.index("EOF", at)]
+        self.assertIn('  case "$PRODUCT" in', warm)
+        self.assertEqual(1, sum(line.startswith("RUN --mount=") for line in code))
+        self.assertEqual([], [line for line in code if line.startswith(("COPY", "ADD")) and "setup" in line])
+        self.assertIn('  s="$(git -C "$t" status --porcelain)"', warm)
+        self.assertIn('  o="$(find /home/ubuntu "$t" ! -user ubuntu -print -quit)"', warm)
+
+    def test_the_warm_step_removes_the_instruction_files_of_a_dependency_folder(self):
+        line = next(l.strip() for l in dockerfile_code() if l.strip().startswith("remove_instruction_files() {"))
+        self.assertEqual(set(image.INSTRUCTION_NAMES), set(re.findall(r"-name (\S+)", line)))
+        tree = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tree)
+        for rel in ("node_modules/a/CLAUDE.md", "node_modules/b/.claude/settings.json", "node_modules/c/.idea/x.xml",
+                    "node_modules/d/AGENTS.md", "node_modules/d/GEMINI.md", "node_modules/e/.cursorrules",
+                    "node_modules/e/.cursor/r.mdc", "node_modules/f/README.md", "lib/.idea/keep.xml", "lib/CLAUDE.md"):
+            write(tree, rel, f"text of {rel}\n")
+        # A link back to the tree: `find` does not follow it, so the files of lib/ stay.
+        os.symlink("..", os.path.join(tree, "node_modules", "webpack"))
+
+        subprocess.run(["sh", "-c", line + '\nremove_instruction_files "$1"', "sh", os.path.join(tree, "node_modules")],
+                       check=True)
+
+        self.assertEqual(["lib/.idea/keep.xml", "lib/CLAUDE.md", "node_modules/f/README.md"], files_below(tree))
+        self.assertTrue(os.path.islink(os.path.join(tree, "node_modules", "webpack")))
 
     def test_the_usage_takes_the_products_of_the_table(self):
         code, err = main_with_stderr(["gate", "other"])
@@ -476,6 +547,21 @@ class GateTest(TmpTestCase):
         # The script in a shell of this machine finds the folder with the space, and only that.
         result = subprocess.run(["bash", "-c", script], capture_output=True, text=True, timeout=30)
         self.assertEqual((0, f"{path}/my notes\n", ""), (result.returncode, result.stdout, result.stderr))
+
+    def test_the_gate_looks_for_the_language_servers_of_each_language(self):
+        self.assertEqual(("gopls", "pyright", "pylsp", "jedi-language-server", "rust-analyzer", "jdtls",
+                          "kotlin-language-server", "kotlin-lsp", "typescript-language-server", "tsserver", "vtsls",
+                          "vue-language-server", "intelephense", "phpactor", "psalm-language-server"),
+                         image.LANGUAGE_SERVERS)
+
+    def test_the_names_check_skips_the_package_caches(self):
+        self.assertEqual((image.GO_MODULE_CACHE, "/home/ubuntu/.cache/uv", "/home/ubuntu/.cargo", "/home/ubuntu/.m2",
+                          "/home/ubuntu/.gradle", "/home/ubuntu/.cache/yarn", "/home/ubuntu/.yarn", "/home/ubuntu/.npm",
+                          "/home/ubuntu/.cache/composer", "/home/ubuntu/.cache/node"), image.CACHE_DIRS)
+        names = image.STAND_IN.split("== names")[1].split("== aid")[0]
+        self.assertIn('find /home /opt /tmp \\( -path "$(pwd -P)" -o -path ', names)
+        for path in image.CACHE_DIRS:
+            self.assertIn(f"-o -path {path} ", names)
 
 
 class EntryTest(TmpTestCase):

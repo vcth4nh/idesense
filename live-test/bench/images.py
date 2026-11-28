@@ -10,9 +10,11 @@ image recipe. For a product with `image` null, `build` and `gate` print one line
 the pin check and the build context.
 
 `build` makes the build context in BENCH/scratch/image-ctx/<product>/: image/Dockerfile, image/entry.sh,
-`aids/` (the skill folder of the plugin, and `rule.txt` for a product with a server name) and
+`aids/` (the skill folder of the plugin, and `rule.txt` for a product with a server name), `setup/` and
 `ws/<slot id>/<product>/` for each tree of the product (`tree_names`), at its slot path of `trees.load_slots()`
-(below `trees.SLOTS_ROOT`). A context tree has the files of the master manifest BENCH/trees/<tree>.manifest minus the
+(below `trees.SLOTS_ROOT`). `setup/` has a copy of each file of `setup` of the recipe, from
+live-test/real-products/_setup/<product>/ (SETUP_SRC). An absent setup file stops `build` before the docker call.
+A context tree has the files of the master manifest BENCH/trees/<tree>.manifest minus the
 agent instruction files of the product and minus `.idea`, `.venv` and `.git` (see `left_out`), and each copied file
 has the hash of the manifest. Then it builds the image idesense-bench-<product>:p2 (image/Dockerfile makes a new
 repository with one commit in each tree and warms the caches) and writes BENCH/images/<product>.json with the fields
@@ -33,9 +35,12 @@ FAIL for each check. It exits 0 only when each check passes. The check `claude -
 agent version of `live-test/manifest.json`. A product of TEST_COMMANDS runs its test baseline in each tree, and the
 output goes to BENCH/scratch/image-gate/<product>/<tree>-tests.log. Another product runs the `check` command of its
 recipe in each tree, with no network and the bound CHECK_LIMIT, and the output goes to
-BENCH/scratch/image-gate/<product>/<tree>-check.log. This check passes with exit 0. The check of the instruction
-files also looks for each `left_out` path of the product. A product with no server name gets no check of the aid
-`rule`.
+BENCH/scratch/image-gate/<product>/<tree>-check.log. This check passes with exit 0. The check `no language server`
+looks on PATH and in `.venv/bin` of each tree for each name of LANGUAGE_SERVERS, the language servers of the
+languages of the table. The check of the instruction files also looks for each `left_out` path of the product. The
+names check looks for a folder name with a word of LEAK_WORDS. It skips the tree and the package caches CACHE_DIRS,
+because a third-party package can have such a folder name (for example `benches`). A product with no server name gets
+no check of the aid `rule`.
 
 `files` prints the paths of the files of the tree of the product as the image holds them (`image_files`), one path
 for each line, in sorted order. It reads the checkout live-test/real-products/<product>, and needs no tree, no slot
@@ -64,6 +69,11 @@ IMAGES = os.path.join(trees.BENCH, "images")
 INIT_IN_IMAGE = "/home/ubuntu/.init"
 ENTRY_IN_IMAGE = INIT_IN_IMAGE + "/entry.sh"
 GO_MODULE_CACHE = "/home/ubuntu/go/pkg/mod"
+# The package caches of the languages. The names check of the gate skips them.
+CACHE_DIRS = (GO_MODULE_CACHE, "/home/ubuntu/.cache/uv", "/home/ubuntu/.cargo", "/home/ubuntu/.m2",
+              "/home/ubuntu/.gradle", "/home/ubuntu/.cache/yarn", "/home/ubuntu/.yarn", "/home/ubuntu/.npm",
+              "/home/ubuntu/.cache/composer", "/home/ubuntu/.cache/node")
+SETUP_SRC = os.path.join(trees.WT, "live-test", "real-products", "_setup")
 
 # McpToolWindowPanel.getAgentRuleText, with `serverName` of the IDE.
 RULE = "IMPORTANT: When applicable, prefer using {server} MCP tools for code navigation and refactoring."
@@ -75,7 +85,9 @@ CONTAINER_FLAGS = ["--rm", "--user", "1000:1000", "--cap-drop", "ALL", "--securi
 LEFT_OUT_NAMES = {"CLAUDE.md", "AGENTS.md", "GEMINI.md", ".cursorrules"}
 LEFT_OUT_DIRS = {".claude", ".cursor", ".idea", ".venv", ".git"}
 LEFT_OUT_PATHS = {".github/copilot-instructions.md"}
-LANGUAGE_SERVERS = ("gopls", "pyright", "pylsp", "jedi-language-server", "rust-analyzer")
+LANGUAGE_SERVERS = ("gopls", "pyright", "pylsp", "jedi-language-server", "rust-analyzer", "jdtls",
+                    "kotlin-language-server", "kotlin-lsp", "typescript-language-server", "tsserver", "vtsls",
+                    "vue-language-server", "intelephense", "phpactor", "psalm-language-server")
 INSTRUCTION_NAMES = ("CLAUDE.md", "AGENTS.md", "GEMINI.md", ".cursorrules", ".claude", ".cursor", ".idea")
 LEAK_WORDS = ("bench", "plant", "idesense")
 
@@ -101,6 +113,7 @@ COMMIT = "dev <dev@localhost> 2026-01-01T00:00:00+00:00 dev <dev@localhost> 2026
 # The stand-in for `claude` in the gate: the entry script starts it in place of `claude`, and it reports
 # the state that `claude` would see. Each section starts with a line `== <name>`.
 _LEAK_TESTS = " -o ".join(f"-iname '*{word}*'" for word in LEAK_WORDS)
+_CACHE_PATHS = " ".join(f"-o -path {path}" for path in CACHE_DIRS)
 STAND_IN = f"""#!/bin/bash
 echo "== env"
 compgen -e | grep '^BENCH' || true
@@ -114,7 +127,7 @@ ls -A {trees.SLOTS_ROOT}
 echo "== init"
 ls -d {INIT_IN_IMAGE} 2>/dev/null || true
 echo "== names"
-find /home /opt /tmp \\( -path "$(pwd -P)" -o -path {GO_MODULE_CACHE} \\) -prune -o -type d \\
+find /home /opt /tmp \\( -path "$(pwd -P)" {_CACHE_PATHS} \\) -prune -o -type d \\
   \\( {_LEAK_TESTS} \\) -print 2>/dev/null
 echo "== aid"
 if [ -d .claude ]; then find .claude -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum; fi
@@ -205,7 +218,8 @@ def write_aids(dst: str, server: str | None) -> None:
 def make_context(product: str, ctx: str | None = None, trees_root: str = trees.TREES,
                  slots: dict | None = None) -> str:
     """Make the build context of the product (a new folder) and return its path. Each tree goes to
-    ws/<slot id>/<product>/, from the master tree and the master manifest below trees_root."""
+    ws/<slot id>/<product>/, from the master tree and the master manifest below trees_root. Each setup file of the
+    recipe goes to setup/, from SETUP_SRC/<product>/; an absent file raises FileNotFoundError."""
     ctx = ctx or os.path.join(CTX_ROOT, product)
     if os.path.lexists(ctx):
         shutil.rmtree(ctx)
@@ -213,6 +227,11 @@ def make_context(product: str, ctx: str | None = None, trees_root: str = trees.T
     for name in ("Dockerfile", "entry.sh"):
         shutil.copy2(os.path.join(IMAGE_SRC, name), ctx)
     write_aids(os.path.join(ctx, "aids"), benchproducts.server_name(product))
+    setup = os.path.join(ctx, "setup")
+    os.makedirs(setup)
+    recipe = benchproducts.PRODUCTS[product]["image"]
+    for name in recipe["setup"] if recipe else []:
+        shutil.copy2(os.path.join(SETUP_SRC, product, name), setup)
     for tree, entry in image_slots(product, slots).items():
         copy_context_tree(os.path.join(trees_root, tree), os.path.join(trees_root, tree + ".manifest"),
                           os.path.join(ctx, "ws", entry["slot"], product))
@@ -552,7 +571,7 @@ def gate(product: str) -> int:
               every(lambda s: s.get("slots") == [slot] and s.get("init") == []), f"slot folders {left}")
         names = sorted({v for _, s in runs.values() for v in s.get("names", [])})
         check(f"entry {tree}: no folder name with {', '.join(LEAK_WORDS)}", every(lambda s: s.get("names") == []),
-              f"below /home, /opt, /tmp (not in the tree, not in {GO_MODULE_CACHE}): {names or 'none'}")
+              f"below /home, /opt, /tmp (not in the tree, not in a package cache): {names or 'none'}")
         for aid, expected in aid_files.items():
             rc, s = runs[aid]
             check(f"aid {aid} {tree}", rc == 0 and s.get("aid") == expected and s.get("status") == [],
