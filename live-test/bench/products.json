@@ -1,0 +1,21 @@
+{
+  "ides": {
+    "goland": {"port": 29374, "server_name": "goland-idesense"},
+    "pycharm": {"port": 29372, "server_name": "pycharm-idesense"}
+  },
+  "products": {
+    "caddy": {"lang": "go", "ide": "goland", "plants": 3, "left_out": [],
+              "image": {"versions": {"go_version": "go env GOVERSION | sed 's/^go//'"}, "check": null}},
+    "beets": {"lang": "python", "ide": "pycharm", "plants": 3, "left_out": [],
+              "image": {"versions": {"python_version": "python3 --version | cut -d' ' -f2",
+                                     "uv_version": "uv --version | cut -d' ' -f2"}, "check": null}},
+    "vitess": {"lang": "go", "ide": null, "plants": 0, "left_out": [".agents/"], "image": null},
+    "django": {"lang": "python", "ide": null, "plants": 0, "left_out": [], "image": null},
+    "spring-framework": {"lang": "java", "ide": null, "plants": 0, "left_out": [], "image": null},
+    "jitsi-videobridge": {"lang": "kotlin", "ide": null, "plants": 0, "left_out": [], "image": null},
+    "backstage": {"lang": "typescript", "ide": null, "plants": 0, "left_out": [], "image": null},
+    "webpack": {"lang": "javascript", "ide": null, "plants": 0, "left_out": [], "image": null},
+    "lychee": {"lang": "php", "ide": null, "plants": 0, "left_out": [], "image": null},
+    "ruff": {"lang": "rust", "ide": null, "plants": 0, "left_out": [".agents/"], "image": null}
+  }
+}
