@@ -195,7 +195,7 @@ key records of the data root, and the fields `family` and `coupled` of a Go key 
 "Go keys" in [keygen/README.md](../keygen/README.md#go-keys).
 
 ```bash
-./live-test/run.py bench qfiles check          # the pairs, names, fields, pins, answer lists, {root}, answer paragraph
+./live-test/run.py bench qfiles check          # the pairs, names, fields, families, pick samples, pins, answer lists, {root}, answer paragraph
 ./live-test/run.py bench qfiles check -data    # also: each answer equals a fresh view of the full key file; a key with no key file is not checked against the data root
 ./live-test/run.py bench qfiles rescore "$B/runs"   # the stored runs, scored again with the present keys
 ```

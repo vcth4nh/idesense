@@ -251,6 +251,11 @@ class CheckTest(DataRoot):
                           f"{label}: a.go/x.go:1 is no file of the tree caddy"],
                          qfiles.check(True, self.questions, self.keys))
 
+    def test_check_data_skips_a_key_with_a_pick_sample_problem(self):
+        self.edit_key("caddy-refs-ca", pick=None)
+        self.assertEqual(["keys/caddy-refs-ca.json: the pick sample None is not one of hard, random, control"],
+                         qfiles.check(True, self.questions, self.keys))
+
     def test_check_reports_what_the_runner_needs_of_a_question_and_a_key(self):
         with open(os.path.join(self.questions, "caddy-refs-ca.md"), encoding="utf-8") as f:
             text = f.read()
@@ -367,6 +372,57 @@ class WideTest(DataRoot):
         with contextlib.redirect_stdout(out):
             self.assertEqual(0, qfiles.main(["check"]))
         self.assertEqual(["0 problems"], out.getvalue().splitlines(), "no count of these keys with no data root")
+
+    def test_the_count_line_names_two_keys_of_the_wide_set(self):
+        other = "vitess-trace-b.run"
+        write(os.path.join(self.questions, other + ".md"), wide_text() + "\n")
+        key = dict(WIDE_KEY, question=other, name="b.run", pin=qfiles.pins()["vitess"])
+        write(self.key_path(other), json.dumps(key, indent=2) + "\n")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(0, qfiles.main(["check", "-data"]))
+        self.assertEqual(["2 keys with no key file: not checked against the data root", "0 problems"],
+                         out.getvalue().splitlines())
+
+    def test_a_malformed_answer_entry_of_a_wide_key_is_one_problem(self):
+        for entry in ({"site": "a.go:5", "why": "x"}, "a.go", "a.go:x", 5):
+            with self.subTest(entry):
+                self.edit_key(self.NAME, answer=dict(WIDE_KEY["answer"], forbidden=[entry]))
+                self.assertEqual([f"{self.label}: the answer entry {entry!r} of `forbidden` does not match "
+                                  f"{qfiles.ENTRY.pattern}"], qfiles.check(False, self.questions, self.keys))
+
+    def test_a_wide_key_with_a_typo_in_the_family_gets_the_family_message(self):
+        self.edit_key(self.NAME, family="override")
+        self.assertEqual([f"{self.label}: the family 'override' is no family of the first set or of the wide set"],
+                         qfiles.check(False, self.questions, self.keys))
+
+    def test_a_key_of_the_first_set_needs_a_key_file_and_data_skips_only_the_wide_set(self):
+        for value in (5, "", None):
+            with self.subTest(value):
+                self.edit_key("caddy-refs-ca", key_file=value)
+                for data in (False, True):
+                    self.assertEqual(["keys/caddy-refs-ca.json: the key_file is no text"],
+                                     qfiles.check(data, self.questions, self.keys))
+        self.assertEqual([self.NAME], qfiles.no_key_file(self.keys), "only the keys of the wide set count")
+        self.export()
+        self.edit_key(self.NAME, key_file="vitess/x.jsonl")
+        self.assertEqual([f"{self.label}: the key_file of a key of the wide set is null, not 'vitess/x.jsonl'"],
+                         qfiles.check(True, self.questions, self.keys))
+
+    def test_a_conventions_file_of_another_form_is_one_problem(self):
+        with open(wide.CONVENTIONS_FILE, encoding="utf-8") as f:
+            good = f.read()
+        path = os.path.join(self.d, "wide-conventions.txt")
+        write(path, good.replace("version 6", "version six", 1))
+        with self.assertRaises(ValueError) as caught:
+            wide.conventions(path)
+        self.edit_key("caddy-refs-app.run", pin="v0.0.1")
+        self.edit_key(self.NAME, lang="cobol")
+        with mock.patch.object(wide, "CONVENTIONS_FILE", path):
+            problems = qfiles.check(False, self.questions, self.keys)
+        self.assertEqual([str(caught.exception),
+                          f"keys/caddy-refs-app.run.json: the pin v0.0.1 is not the pin {PIN} of products.json"],
+                         problems)
 
 
 class TrackedFilesTest(unittest.TestCase):

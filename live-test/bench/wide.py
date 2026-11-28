@@ -29,6 +29,7 @@ A question of the wide set has five paragraphs, with one blank line between two 
 4. one answer sentence of the conventions file;
 5. the answer format: `sets.TAIL` (`qfiles` checks it).
 
+A text that holds a CR, or in which a paragraph starts or ends with white space, is not five paragraphs.
 `question_problems` checks the first four paragraphs. It also checks that each item of `inputs` of the key is a
 code span of the task, and that the task passes the rule "no source text".
 
@@ -62,7 +63,10 @@ gives [] when the text passes. A CODE SPAN is the text between two backticks.
 
 The rule has limits. It does not see a call with only names as arguments, because such a call has the form of a
 signature. It does not see a qualified name that is a field access, or a statement with no operator outside a code
-span.
+span. Inside a code span, it checks KEYWORDS only at the first part of a COMMAND, so `x if y else z` and a line
+`name: value` pass. Outside a code span, an operator that OPERATORS does not hold passes, for example `<=` or `-=`.
+Some texts that are no source text fail: a command line that starts with a word of KEYWORDS (`go test`), a generic
+type (`List<String>`) and a pointer type (`*Foo`).
 """
 import os
 import re
@@ -161,7 +165,7 @@ def _path_and_line(entry: str) -> tuple[str, int]:
 def question_problems(label: str, text: str, key: dict, conv: tuple[int, str, tuple[str, ...]]) -> list[str]:
     """The problems of a question text of the wide set against its key and the conventions (module text)."""
     paragraphs = text.split("\n\n")
-    if len(paragraphs) != 5:
+    if len(paragraphs) != 5 or "\r" in text or any(p != p.strip() for p in paragraphs):
         return [f"{label}: the question is not the five paragraphs of the wide set: first sentence, task, "
                 "conventions, answer sentence, answer format"]
     head, task, paragraph, sentence, _ = paragraphs

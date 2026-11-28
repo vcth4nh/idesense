@@ -4,6 +4,7 @@ and the checks of a question and a key.
 The tests read the tracked file wide-conventions.txt. A file of another form is a temporary file. `text()` and KEY
 are a correct question and key of the wide set, with the real conventions.
 """
+import hashlib
 import os
 import shutil
 import tempfile
@@ -25,6 +26,10 @@ class ConventionsTest(unittest.TestCase):
         self.assertEqual("Answer with the declaration line of each such function or method: the line that holds its "
                          "name. For a function with no name, give the line where it starts.", sentences[0])
         self.assertTrue(sentences[7].startswith("Answer with the line of each place where such a value starts: "))
+        # The SHA-256 of the file of version 6. A change of the text needs a new version and a new value here.
+        with open(wide.CONVENTIONS_FILE, "rb") as f:
+            self.assertEqual("9718f0715a62f588093bc14e8777601ebe21a19c3e8208723a5157bb61159c27",
+                             hashlib.sha256(f.read()).hexdigest())
 
     def test_a_file_of_another_form_is_a_value_error(self):
         d = tempfile.mkdtemp(prefix="wide-test-")
@@ -145,11 +150,14 @@ class QuestionTest(unittest.TestCase):
                 ("the answer sentence on the line after the paragraph",
                  "\n\n".join([p1, TASK, CONV[1] + "\n" + CONV[2][0], sets.TAIL])),
                 ("Windows line ends", text().replace("\n", "\r\n")),
-                ("three blank lines after the task", text().replace(TASK + "\n\n", TASK + "\n\n\n\n", 1))):
+                ("three blank lines after the task", text().replace(TASK + "\n\n", TASK + "\n\n\n\n", 1)),
+                ("two blank lines after the task", text().replace(TASK + "\n\n", TASK + "\n\n\n", 1)),
+                ("two blank lines after the first sentence", text().replace(p1 + "\n\n", p1 + "\n\n\n", 1)),
+                ("two blank lines before the answer format", text().replace("\n\n" + sets.TAIL, "\n\n\n" + sets.TAIL)),
+                ("a CR inside the task", text(task=TASK.replace(" or ", " or\r", 1))),
+                ("a space after the task", text(task=TASK + " "))):
             with self.subTest(what):
                 self.assertEqual(five, wide.question_problems("q", question, KEY, CONV))
-        self.assertEqual(["q: the third paragraph is not the conventions paragraph of wide-conventions.txt"],
-                         wide.question_problems("q", text().replace(TASK + "\n\n", TASK + "\n\n\n", 1), KEY, CONV))
 
     def test_an_input_must_be_a_code_span_of_the_task(self):
         key = dict(KEY, inputs=["1 + 2"])
