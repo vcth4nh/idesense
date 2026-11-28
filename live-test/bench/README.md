@@ -23,6 +23,7 @@ B="${BENCH_ROOT:-$HOME/dev/idesense-bench}"
 | `questions/<name>.md`, `keys/<name>.json` | The tracked questions and their keys (format: [questions/README.md](questions/README.md)) |
 | `score.py` | The score of one answer against one key; standard library only |
 | `qfiles.py` | Export, check and rescore of the questions and keys |
+| `wide.py`, `wide-conventions.txt` | The wide question set: its kinds and languages, the conventions of its texts, and the checks of its questions and keys |
 | `sets.py` | The set makers: challenge sets of key records, chosen by fixed rules and a seed |
 | `plans/<name>.json`, `planfile.py` | The tracked batch plans, and their check |
 | `runner.py` | One run, a batch of runs, the connection check |
@@ -194,8 +195,8 @@ key records of the data root, and the fields `family` and `coupled` of a Go key 
 "Go keys" in [keygen/README.md](../keygen/README.md#go-keys).
 
 ```bash
-./live-test/run.py bench qfiles check          # the pairs, names, fields, pins, answer lists, {root}, answer paragraph
-./live-test/run.py bench qfiles check -data    # also: each answer equals a fresh view of the full key file
+./live-test/run.py bench qfiles check          # the pairs, names, fields, families, pick samples, pins, answer lists, {root}, answer paragraph
+./live-test/run.py bench qfiles check -data    # also: each answer equals a fresh view of the full key file; a key with no key file is not checked against the data root
 ./live-test/run.py bench qfiles rescore "$B/runs"   # the stored runs, scored again with the present keys
 ```
 
@@ -217,7 +218,7 @@ run number. The tracked plans:
 |---|---|
 | `smoke` | The first batch on a new build or a new image: it proves the chain at a low cost |
 | `dev` | A batch during development |
-| `release` | Each tracked question; the arms and the models are in the plan file |
+| `release` | Each tracked question of the first set; the arms and the models are in the plan file |
 
 The `rule` of each plan says how it chose its questions. `./live-test/run.py bench planfile check
 smoke dev release` prints the run count of each plan, or its problems.
