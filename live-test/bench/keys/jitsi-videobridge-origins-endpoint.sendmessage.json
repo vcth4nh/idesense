@@ -1,0 +1,69 @@
+{
+  "question": "jitsi-videobridge-origins-endpoint.sendmessage",
+  "old_ids": [],
+  "product": "jitsi-videobridge",
+  "pin": "stable/jitsi-meet_11248",
+  "tree": "jitsi-videobridge",
+  "family": "origins",
+  "lang": "kotlin",
+  "symbol": "the messages that the method `sendMessage` of the class `Endpoint` can get as its argument",
+  "name": "endpoint.sendmessage",
+  "answer": {
+    "required": [
+      "jvb/src/main/java/org/jitsi/videobridge/Conference.java:593",
+      "jvb/src/main/java/org/jitsi/videobridge/Conference.java:1140",
+      "jvb/src/main/java/org/jitsi/videobridge/Conference.java:1598",
+      "jvb/src/main/java/org/jitsi/videobridge/Conference.java:1727",
+      "jvb/src/main/kotlin/org/jitsi/videobridge/Endpoint.kt:413",
+      "jvb/src/main/kotlin/org/jitsi/videobridge/Endpoint.kt:694",
+      "jvb/src/main/kotlin/org/jitsi/videobridge/Endpoint.kt:757",
+      "jvb/src/main/kotlin/org/jitsi/videobridge/EndpointConnectionStatusMonitor.kt:127",
+      "jvb/src/main/kotlin/org/jitsi/videobridge/SsrcCache.kt:597",
+      "jvb/src/main/kotlin/org/jitsi/videobridge/SsrcCache.kt:626",
+      "jvb/src/main/kotlin/org/jitsi/videobridge/message/BridgeChannelMessage.kt:101"
+    ],
+    "forbidden": [
+      "jvb/src/main/java/org/jitsi/videobridge/Conference.java:456",
+      "jvb/src/main/java/org/jitsi/videobridge/EndpointMessageTransport.java:127",
+      "jvb/src/main/java/org/jitsi/videobridge/EndpointMessageTransport.java:353",
+      "jvb/src/main/java/org/jitsi/videobridge/EndpointMessageTransport.java:357",
+      "jvb/src/main/java/org/jitsi/videobridge/EndpointMessageTransport.java:548",
+      "jvb/src/main/kotlin/org/jitsi/videobridge/relay/Relay.kt:681",
+      "jvb/src/main/kotlin/org/jitsi/videobridge/relay/RelayedEndpoint.kt:155"
+    ],
+    "not_counted": [
+      "jvb/src/main/kotlin/org/jitsi/videobridge/AbstractEndpointMessageTransport.kt:69"
+    ]
+  },
+  "pick": {
+    "sample": "hand",
+    "rule": "Most messages reach the method only through other send methods, an interface, a lambda that a pool runs later, or a queue of client messages that a library call makes, and one caller gives an empty list of endpoints, so its message goes only to relays."
+  },
+  "key_file": null,
+  "source": "The derivation is a walk by hand through the source: it follows each call of `Endpoint.sendMessage` and of the `Conference` methods that call it back to the constructor call or the library call that makes the message, with one chain sentence for each line. The second method is a backward slice over the bytecode of the compiled code, from the parameter of `Endpoint.sendMessage` through locals, parameters, lambdas, fields and returns, and no run-time trace exists for this key. The slice found 12 calls that make a message: the 11 required lines and the forbidden line `EndpointMessageTransport.java:127`, which it keeps because it does not evaluate the empty list.",
+  "conventions": 6,
+  "chains": {
+    "jvb/src/main/java/org/jitsi/videobridge/Conference.java:456": "A call of sendMessage that only passes the message on; it does not make a message.",
+    "jvb/src/main/java/org/jitsi/videobridge/Conference.java:593": "recentSpeakersChanged makes a DominantSpeakerMessage and broadcasts it. Conference.sendMessage gives its message to each endpoint of its list (Conference.java:456). broadcastMessage passes the local endpoints as the list (Conference.java:501, :511). ",
+    "jvb/src/main/java/org/jitsi/videobridge/Conference.java:1140": "endpointMessageTransportConnected makes a DominantSpeakerMessage and calls sendMessage of the endpoint whose transport connected, when it is an Endpoint.",
+    "jvb/src/main/java/org/jitsi/videobridge/Conference.java:1598": "handleTranscriptionResult of the exporter event handler makes an EndpointMessage (the export service sends the result, an input) and broadcasts it at Conference.java:1602. Conference.sendMessage gives its message to each endpoint of its list (Conference.java:456). broadcastMessage passes the local endpoints as the list (Conference.java:501, :511). ",
+    "jvb/src/main/java/org/jitsi/videobridge/Conference.java:1727": "handleSendingChange of the exporter event handler makes a SyntheticSourceSendingChangeEvent and broadcasts it. Conference.sendMessage gives its message to each endpoint of its list (Conference.java:456). broadcastMessage passes the local endpoints as the list (Conference.java:501, :511). ",
+    "jvb/src/main/java/org/jitsi/videobridge/EndpointMessageTransport.java:127": "The SourceVideoTypeMessage that videoType makes goes to sourceVideoType, which gives it to Conference.sendMessage with an empty list of endpoints (EndpointMessageTransport.java:157): it goes only to the relays.",
+    "jvb/src/main/java/org/jitsi/videobridge/EndpointMessageTransport.java:353": "The ServerHelloMessage goes straight to the websocket (EndpointMessageTransport.java:336) or back as the response of a handler (AbstractEndpointMessageTransport.kt:45), not through Endpoint.sendMessage.",
+    "jvb/src/main/java/org/jitsi/videobridge/EndpointMessageTransport.java:357": "The same as EndpointMessageTransport.java:353: a ServerHelloMessage that goes straight to the transport.",
+    "jvb/src/main/java/org/jitsi/videobridge/EndpointMessageTransport.java:548": "A call of sendMessage that only passes the message of the client on; it does not make a message.",
+    "jvb/src/main/kotlin/org/jitsi/videobridge/AbstractEndpointMessageTransport.kt:69": "The call of the repository function parse, which returns the message that readValue makes (BridgeChannelMessage.kt:101). A reader can take this call as the call that makes the message.",
+    "jvb/src/main/kotlin/org/jitsi/videobridge/Endpoint.kt:413": "The setting connection-stats.enabled is true (reference.conf:434), so the endpoint has the periodic task connectionStatsSender; it makes a ConnectionStats message and calls sendMessage of the endpoint itself on the same line.",
+    "jvb/src/main/kotlin/org/jitsi/videobridge/Endpoint.kt:694": "sendVideoConstraints makes a SenderSourceConstraintsMessage, keeps it in a local value and calls sendMessage of the endpoint (Endpoint.kt:696).",
+    "jvb/src/main/kotlin/org/jitsi/videobridge/Endpoint.kt:757": "sendForwardedSourcesMessage makes a ForwardedSourcesMessage; the lambda that it gives to the IO pool captures it and calls sendMessage (Endpoint.kt:760).",
+    "jvb/src/main/kotlin/org/jitsi/videobridge/EndpointConnectionStatusMonitor.kt:127": "notifyStatusChange makes an EndpointConnectionStatusMessage and gives it to broadcastMessage (line 132) or to Conference.sendMessage with a list of one local endpoint (line 135). Conference.sendMessage gives its message to each endpoint of its list (Conference.java:456). ",
+    "jvb/src/main/kotlin/org/jitsi/videobridge/SsrcCache.kt:597": "notifyMappings of AudioSsrcCache makes an AudioSourcesMap and calls sendMessage on its property ep, a SsrcRewriter; the Endpoint makes its caches with itself as ep, and Endpoint implements SsrcRewriter.",
+    "jvb/src/main/kotlin/org/jitsi/videobridge/SsrcCache.kt:626": "notifyMappings of VideoSsrcCache makes a VideoSourcesMap and calls sendMessage on ep, which can be the Endpoint (as for line 597).",
+    "jvb/src/main/kotlin/org/jitsi/videobridge/message/BridgeChannelMessage.kt:101": "A message that a client sends (an input) is made by the library call readValue in BridgeChannelMessage.parse. onMessage of the transport parses it (AbstractEndpointMessageTransport.kt:69) and puts it with its source into the field message of a MessageAndSource in a queue; the queue handler reads the field and gives it to MessageHandler.handleMessage, which calls endpointMessage or endpointStats of EndpointMessageTransport. endpointMessage gives the EndpointMessage to Conference.sendMessage with the target list (EndpointMessageTransport.java:538) or to one target Endpoint (:548); endpointStats gives the EndpointStats to Conference.sendMessage (:598). The relay transport does the same with messages of another bridge, which also come from this call.",
+    "jvb/src/main/kotlin/org/jitsi/videobridge/relay/Relay.kt:681": "This SourceVideoTypeMessage goes to sendMessage of the Relay (Relay.kt:686), a class that is no Endpoint.",
+    "jvb/src/main/kotlin/org/jitsi/videobridge/relay/RelayedEndpoint.kt:155": "This AddReceiverMessage goes to sendMessage of the Relay (RelayedEndpoint.kt:154), not to an Endpoint."
+  },
+  "hidden": "Most messages reach Endpoint.sendMessage through Conference.sendMessage, broadcastMessage and sendMessageFromRelay, through the interface SsrcRewriter, through a lambda of the IO pool, and through a queue of MessageAndSource objects (a field). One caller passes an empty endpoint list, so its message goes only to relays. The messages of clients are made by the library call readValue inside parse.",
+  "naive": "A text search for the name sendMessage with an open parenthesis lists 34 calls, among them the sends to relays and to the websocket (ServerHelloMessage, AddReceiverMessage, the SourceVideoTypeMessage of Relay.kt). The direct callers of Endpoint.sendMessage show only 4 of the 11 calls that make a message; the rest are behind the Conference methods, the interface, the queue and the parse of client messages.",
+  "inputs": []
+}

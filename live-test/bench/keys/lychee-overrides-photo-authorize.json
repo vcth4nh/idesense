@@ -1,0 +1,72 @@
+{
+  "question": "lychee-overrides-photo-authorize",
+  "old_ids": [],
+  "product": "lychee",
+  "pin": "v7.7.3",
+  "tree": "lychee",
+  "family": "overrides",
+  "lang": "php",
+  "symbol": "the method `authorize` on the API routes whose path starts with `/api/v2/Photo`",
+  "name": "photo-authorize",
+  "answer": {
+    "required": [
+      "app/Http/Requests/Frame/FrameRequest.php:28",
+      "app/Http/Requests/Photo/DeletePhotosRequest.php:31",
+      "app/Http/Requests/Photo/EditPhotoRequest.php:54",
+      "app/Http/Requests/Photo/FromUrlRequest.php:36",
+      "app/Http/Requests/Photo/GetPhotoAlbumsRequest.php:33",
+      "app/Http/Requests/Photo/MovePhotosRequest.php:39",
+      "app/Http/Requests/Photo/RenamePhotoRequest.php:31",
+      "app/Http/Requests/Photo/SetPhotoRatingRequest.php:33",
+      "app/Http/Requests/Photo/UploadPhotoRequest.php:46",
+      "app/Http/Requests/Traits/Authorize/AuthorizeCanEditPhotoTrait.php:24",
+      "app/Http/Requests/Traits/Authorize/AuthorizeCanEditPhotosAlbumTrait.php:25",
+      "app/Http/Requests/Traits/Authorize/AuthorizeCanEditPhotosByIdTrait.php:23",
+      "app/Http/Requests/Traits/Authorize/AuthorizeCanEditPhotosTrait.php:23",
+      "app/Http/Requests/Traits/Authorize/AuthorizeCanHighlightPhotosTrait.php:23"
+    ],
+    "forbidden": [
+      "app/Http/Requests/BaseApiRequest.php:150",
+      "app/Http/Requests/Basket/AddPhotoToBasketRequest.php:53",
+      "app/Http/Requests/Face/GetPhotoFacesRequest.php:24",
+      "app/Http/Requests/Face/ScanPhotosRequest.php:35",
+      "app/Http/Requests/Nsfw/GetPhotoNsfwDetectionsRequest.php:24",
+      "app/Http/Requests/ShopManagement/PurchasablePhotoRequest.php:51",
+      "app/Http/Requests/Traits/Authorize/AuthorizeCanEditAlbumTrait.php:24"
+    ],
+    "not_counted": []
+  },
+  "pick": {
+    "sample": "hand",
+    "rule": "Laravel calls `authorize` on the form request of the controller method of each route, and a feature setting with the default false blocks two routes."
+  },
+  "key_file": null,
+  "source": "A program on the parse tree (PHP-Parser 5.6.2) walks the route files with their groups and middleware, applies the defaults of `config/features.php`, takes the form request of each controller method and selects its `authorize` in the order own class, trait, parent class; it gives the 14 lines. The second method runs the real router, feature middleware and form request authorization of Laravel; it saw 14 of the 14 required lines, and the 2 lines of the blocked routes.",
+  "conventions": 6,
+  "chains": {
+    "app/Http/Requests/BaseApiRequest.php:150": "The abstract authorize of the base class: an abstract method never runs.",
+    "app/Http/Requests/Basket/AddPhotoToBasketRequest.php:53": "The request of POST /api/v2/Shop/Basket/Photo (routes/api_v2_shop.php:29): its path starts with /api/v2/Shop.",
+    "app/Http/Requests/Face/GetPhotoFacesRequest.php:24": "GET /api/v2/Photo/{id}/faces (line 417) is in the group with the middleware feature:v8 (line 393); the setting features.v8 has the default false (config/features.php:102), so FeatureEnabled throws before the controller and its request run.",
+    "app/Http/Requests/Face/ScanPhotosRequest.php:35": "A request of another route (FaceDetection); it has Photo in its name only.",
+    "app/Http/Requests/Frame/FrameRequest.php:28": "GET /api/v2/Photo::random (routes/api_v2.php:155) runs FrameController::random, whose parameter is a FrameRequest; FrameRequest declares authorize.",
+    "app/Http/Requests/Nsfw/GetPhotoNsfwDetectionsRequest.php:24": "GET /api/v2/Photo/{id}/nsfw-detections (line 442) is in the same group with feature:v8; it never reaches the controller with the default setting.",
+    "app/Http/Requests/Photo/DeletePhotosRequest.php:31": "DELETE /api/v2/Photo (line 171) runs PhotoController::delete with a DeletePhotosRequest, which declares authorize.",
+    "app/Http/Requests/Photo/EditPhotoRequest.php:54": "PATCH /api/v2/Photo (line 160) runs PhotoController::update with an EditPhotoRequest, which declares authorize.",
+    "app/Http/Requests/Photo/FromUrlRequest.php:36": "POST /api/v2/Photo::fromUrl (line 156) runs PhotoController::fromUrl with a FromUrlRequest; the class declares authorize, which wins over the method of AuthorizeCanEditAlbumTrait that it also uses.",
+    "app/Http/Requests/Photo/GetPhotoAlbumsRequest.php:33": "GET /api/v2/Photo/{photo_id}/albums (line 170) runs PhotoController::albums with a GetPhotoAlbumsRequest, which declares authorize.",
+    "app/Http/Requests/Photo/MovePhotosRequest.php:39": "POST /api/v2/Photo::move (line 164) runs PhotoController::move with a MovePhotosRequest; the class declares authorize, which wins over the method of AuthorizeCanEditPhotosAlbumTrait.",
+    "app/Http/Requests/Photo/RenamePhotoRequest.php:31": "PATCH /api/v2/Photo::rename (line 161) runs PhotoController::rename with a RenamePhotoRequest, which declares authorize.",
+    "app/Http/Requests/Photo/SetPhotoRatingRequest.php:33": "POST /api/v2/Photo::setRating (line 167) runs PhotoController::rate with a SetPhotoRatingRequest, which declares authorize.",
+    "app/Http/Requests/Photo/UploadPhotoRequest.php:46": "POST /api/v2/Photo (line 157) runs PhotoController::upload with an UploadPhotoRequest; the class declares authorize, which wins over the method of AuthorizeCanEditAlbumTrait.",
+    "app/Http/Requests/ShopManagement/PurchasablePhotoRequest.php:51": "A request of another route; it has Photo in its name only.",
+    "app/Http/Requests/Traits/Authorize/AuthorizeCanEditAlbumTrait.php:24": "FromUrlRequest and UploadPhotoRequest use this trait, but their own authorize wins; no other request of these routes uses it.",
+    "app/Http/Requests/Traits/Authorize/AuthorizeCanEditPhotoTrait.php:24": "POST /api/v2/Photo::rotate (line 168) runs PhotoController::rotate with a RotatePhotoRequest, which uses AuthorizeCanEditPhotoTrait.",
+    "app/Http/Requests/Traits/Authorize/AuthorizeCanEditPhotosAlbumTrait.php:25": "POST /api/v2/Photo::copy (line 165) runs PhotoController::copy with a CopyPhotosRequest, which declares no authorize and uses AuthorizeCanEditPhotosAlbumTrait.",
+    "app/Http/Requests/Traits/Authorize/AuthorizeCanEditPhotosByIdTrait.php:23": "PATCH /api/v2/Photo::license (line 163) and POST /api/v2/Photo::watermark (line 169) run PhotoController::license and ::watermark with a SetPhotosLicenseRequest and a WatermarkPhotoRequest; both classes declare no authorize and use AuthorizeCanEditPhotosByIdTrait.",
+    "app/Http/Requests/Traits/Authorize/AuthorizeCanEditPhotosTrait.php:23": "PATCH /api/v2/Photo::tags (line 162) runs PhotoController::tags with a SetPhotosTagsRequest, which declares no authorize and uses AuthorizeCanEditPhotosTrait.",
+    "app/Http/Requests/Traits/Authorize/AuthorizeCanHighlightPhotosTrait.php:23": "POST /api/v2/Photo::highlight (line 166) runs PhotoController::highlight with a SetPhotosHighlightedRequest, which uses AuthorizeCanHighlightPhotosTrait."
+  },
+  "hidden": "Laravel builds the form request that each controller method of the route table declares and calls its authorize; PHP selects the own method, else the method of a trait; two routes of the path are behind the middleware feature:v8, whose setting is false by default.",
+  "naive": "A text search for authorize near Photo, or the request folder app/Http/Requests/Photo, gives 13 of the 14 lines and also the trait method that two classes override; it misses FrameRequest of the route Photo::random and does not see that the routes of faces and NSFW detections never reach their controller; a plain call hierarchy of authorize finds no caller.",
+  "inputs": []
+}

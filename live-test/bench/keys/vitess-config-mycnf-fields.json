@@ -1,0 +1,68 @@
+{
+  "question": "vitess-config-mycnf-fields",
+  "old_ids": [],
+  "product": "vitess",
+  "pin": "v24.0.3",
+  "tree": "vitess",
+  "family": "config",
+  "lang": "go",
+  "symbol": "the fields of the type `Mycnf` in the file `my.cnf` that `mysqlctl init_config` writes",
+  "name": "mycnf-fields",
+  "answer": {
+    "required": [
+      "go/vt/mysqlctl/mycnf.go:43",
+      "go/vt/mysqlctl/mycnf.go:47",
+      "go/vt/mysqlctl/mycnf.go:51",
+      "go/vt/mysqlctl/mycnf.go:55",
+      "go/vt/mysqlctl/mycnf.go:59",
+      "go/vt/mysqlctl/mycnf.go:63",
+      "go/vt/mysqlctl/mycnf.go:67",
+      "go/vt/mysqlctl/mycnf.go:76",
+      "go/vt/mysqlctl/mycnf.go:80",
+      "go/vt/mysqlctl/mycnf.go:84",
+      "go/vt/mysqlctl/mycnf.go:88",
+      "go/vt/mysqlctl/mycnf.go:96",
+      "go/vt/mysqlctl/mycnf.go:108",
+      "go/vt/mysqlctl/mycnf.go:112"
+    ],
+    "forbidden": [
+      "go/vt/mysqlctl/mycnf.go:72",
+      "go/vt/mysqlctl/mycnf.go:92",
+      "go/vt/mysqlctl/mycnf.go:104",
+      "go/vt/mysqlctl/mycnf.go:114",
+      "go/vt/mysqlctl/mycnf.go:115"
+    ],
+    "not_counted": []
+  },
+  "pick": {
+    "sample": "hand",
+    "rule": "The program writes the file from a text template in the embedded file `config/mycnf/default.cnf`, and the template reads the fields of the `Mycnf` by their names through reflection, so no Go code reads these fields to write the file."
+  },
+  "key_file": null,
+  "source": "A Go program uses go/types to find each embedded file that `getMycnfTemplate` reads, parses each file with the template parser of the Go library, and resolves each field name of the templates on the type `Mycnf`: 8 files, field names only in `config/mycnf/default.cnf`, and 14 fields. The second method runs the real code: a driver puts a marker value into each exported field of a `Mycnf` and calls the real `Mysqld.InitConfig` for seven server versions with a fake mysqld program. For each version, the written file held the markers of the fields of 14 of the 14 required lines and of no other field.",
+  "conventions": 6,
+  "chains": {
+    "go/vt/mysqlctl/mycnf.go:43": "`initConfig` fills the text that `getMycnfTemplate` makes with the `Mycnf` through text/template and writes it to the file. On the new machine of the task, no hook `make_mycnf` and no environment variable for an extra file exist, and the task gives no option, so the text is the embedded file config/mycnf/default.cnf (config/embed.go:9) and one version file; the server version is free, and no version file reads a field. default.cnf reads the field `ServerID`.",
+    "go/vt/mysqlctl/mycnf.go:47": "`initConfig` fills the text that `getMycnfTemplate` makes with the `Mycnf` through text/template and writes it to the file. On the new machine of the task, no hook `make_mycnf` and no environment variable for an extra file exist, and the task gives no option, so the text is the embedded file config/mycnf/default.cnf (config/embed.go:9) and one version file; the server version is free, and no version file reads a field. default.cnf reads the field `MysqlPort`.",
+    "go/vt/mysqlctl/mycnf.go:51": "`initConfig` fills the text that `getMycnfTemplate` makes with the `Mycnf` through text/template and writes it to the file. On the new machine of the task, no hook `make_mycnf` and no environment variable for an extra file exist, and the task gives no option, so the text is the embedded file config/mycnf/default.cnf (config/embed.go:9) and one version file; the server version is free, and no version file reads a field. default.cnf reads the field `DataDir`.",
+    "go/vt/mysqlctl/mycnf.go:55": "`initConfig` fills the text that `getMycnfTemplate` makes with the `Mycnf` through text/template and writes it to the file. On the new machine of the task, no hook `make_mycnf` and no environment variable for an extra file exist, and the task gives no option, so the text is the embedded file config/mycnf/default.cnf (config/embed.go:9) and one version file; the server version is free, and no version file reads a field. default.cnf reads the field `InnodbDataHomeDir`.",
+    "go/vt/mysqlctl/mycnf.go:59": "`initConfig` fills the text that `getMycnfTemplate` makes with the `Mycnf` through text/template and writes it to the file. On the new machine of the task, no hook `make_mycnf` and no environment variable for an extra file exist, and the task gives no option, so the text is the embedded file config/mycnf/default.cnf (config/embed.go:9) and one version file; the server version is free, and no version file reads a field. default.cnf reads the field `InnodbLogGroupHomeDir`.",
+    "go/vt/mysqlctl/mycnf.go:63": "`initConfig` fills the text that `getMycnfTemplate` makes with the `Mycnf` through text/template and writes it to the file. On the new machine of the task, no hook `make_mycnf` and no environment variable for an extra file exist, and the task gives no option, so the text is the embedded file config/mycnf/default.cnf (config/embed.go:9) and one version file; the server version is free, and no version file reads a field. default.cnf reads the field `SecureFilePriv`. The template writes it only when the field is not empty; `NewMycnf` sets it to the value of `TmpDir`, so it is not empty by default.",
+    "go/vt/mysqlctl/mycnf.go:67": "`initConfig` fills the text that `getMycnfTemplate` makes with the `Mycnf` through text/template and writes it to the file. On the new machine of the task, no hook `make_mycnf` and no environment variable for an extra file exist, and the task gives no option, so the text is the embedded file config/mycnf/default.cnf (config/embed.go:9) and one version file; the server version is free, and no version file reads a field. default.cnf reads the field `SocketFile`.",
+    "go/vt/mysqlctl/mycnf.go:72": "`NewMycnf` sets it like the other paths, and its comment names a log of MySQL, but no template file reads it, so the file `my.cnf` never holds its value.",
+    "go/vt/mysqlctl/mycnf.go:76": "`initConfig` fills the text that `getMycnfTemplate` makes with the `Mycnf` through text/template and writes it to the file. On the new machine of the task, no hook `make_mycnf` and no environment variable for an extra file exist, and the task gives no option, so the text is the embedded file config/mycnf/default.cnf (config/embed.go:9) and one version file; the server version is free, and no version file reads a field. default.cnf reads the field `ErrorLogPath`.",
+    "go/vt/mysqlctl/mycnf.go:80": "`initConfig` fills the text that `getMycnfTemplate` makes with the `Mycnf` through text/template and writes it to the file. On the new machine of the task, no hook `make_mycnf` and no environment variable for an extra file exist, and the task gives no option, so the text is the embedded file config/mycnf/default.cnf (config/embed.go:9) and one version file; the server version is free, and no version file reads a field. default.cnf reads the field `SlowLogPath`.",
+    "go/vt/mysqlctl/mycnf.go:84": "`initConfig` fills the text that `getMycnfTemplate` makes with the `Mycnf` through text/template and writes it to the file. On the new machine of the task, no hook `make_mycnf` and no environment variable for an extra file exist, and the task gives no option, so the text is the embedded file config/mycnf/default.cnf (config/embed.go:9) and one version file; the server version is free, and no version file reads a field. default.cnf reads the field `RelayLogPath`.",
+    "go/vt/mysqlctl/mycnf.go:88": "`initConfig` fills the text that `getMycnfTemplate` makes with the `Mycnf` through text/template and writes it to the file. On the new machine of the task, no hook `make_mycnf` and no environment variable for an extra file exist, and the task gives no option, so the text is the embedded file config/mycnf/default.cnf (config/embed.go:9) and one version file; the server version is free, and no version file reads a field. default.cnf reads the field `RelayLogIndexPath`.",
+    "go/vt/mysqlctl/mycnf.go:92": "`NewMycnf` sets it, but no template file reads it.",
+    "go/vt/mysqlctl/mycnf.go:96": "`initConfig` fills the text that `getMycnfTemplate` makes with the `Mycnf` through text/template and writes it to the file. On the new machine of the task, no hook `make_mycnf` and no environment variable for an extra file exist, and the task gives no option, so the text is the embedded file config/mycnf/default.cnf (config/embed.go:9) and one version file; the server version is free, and no version file reads a field. default.cnf reads the field `BinLogPath`.",
+    "go/vt/mysqlctl/mycnf.go:104": "`NewMycnf` sets it, and its comment speaks of custom cnf files, but no template file of the checkout reads it.",
+    "go/vt/mysqlctl/mycnf.go:108": "`initConfig` fills the text that `getMycnfTemplate` makes with the `Mycnf` through text/template and writes it to the file. On the new machine of the task, no hook `make_mycnf` and no environment variable for an extra file exist, and the task gives no option, so the text is the embedded file config/mycnf/default.cnf (config/embed.go:9) and one version file; the server version is free, and no version file reads a field. default.cnf reads the field `PidFile`.",
+    "go/vt/mysqlctl/mycnf.go:112": "`initConfig` fills the text that `getMycnfTemplate` makes with the `Mycnf` through text/template and writes it to the file. On the new machine of the task, no hook `make_mycnf` and no environment variable for an extra file exist, and the task gives no option, so the text is the embedded file config/mycnf/default.cnf (config/embed.go:9) and one version file; the server version is free, and no version file reads a field. default.cnf reads the field `TmpDir`.",
+    "go/vt/mysqlctl/mycnf.go:114": "The unexported map holds the keys that `ReadMycnf` reads back from an existing file; text/template cannot read an unexported field, and no template names it.",
+    "go/vt/mysqlctl/mycnf.go:115": "The field holds the path of the file `my.cnf` itself; `initConfig` writes to that path, but no template file reads the field, so the content does not hold it."
+  },
+  "hidden": "The file `my.cnf` is the output of text/template on the embedded file config/mycnf/default.cnf (plus a version file without template actions); the template names the fields of the `Mycnf` by reflection, so no Go code reads these fields to write the file. The task fixes the machine (no hook, no extra file), because otherwise the conventions leave free the state of the machine, which can hold a hook file, and the environment, which can name an extra file.",
+  "naive": "The usages of the fields of `Mycnf` in Go code show only `NewMycnf` and `ReadMycnf`, which set 18 fields; a reader who takes them gets the 4 forbidden fields too. The comments of the struct say that several required fields are unused by vt software. Find usages of a field does not see the template file.",
+  "inputs": []
+}
