@@ -293,7 +293,9 @@ internal class RustTypeHierarchyImpl {
                     shouldIncludeNavigationElement(searchScope, resolved)
                 ) {
                     val resolvedName = getName(resolved) ?: continue
-                    if (resolvedName !in visited) {
+                    // Two bounds on one trait (`Conv<u8> + Conv<u16>`) give one entry. Two traits
+                    // with the same simple name in different modules both stay.
+                    if (resolvedName !in visited && supertypes.none { it.psi == resolved }) {
                         val nestedSupertypes = getSupertraitHierarchy(project, resolved, visited, depth + 1, searchScope)
                         supertypes.add(TypeElementData(
                             name = resolvedName,
