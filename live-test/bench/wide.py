@@ -72,10 +72,11 @@ import os
 import re
 
 from bench import sets
+from common import benchproducts
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FAMILIES = ("trace", "overrides", "writers", "origins", "wrapper", "dispatch", "taint", "config")
-LANGS = ("go", "python", "java", "kotlin", "typescript", "javascript", "php", "rust")
+LANGS = benchproducts.LANGS
 SAMPLE = "hand"  # pick.sample of a key of the wide set
 EXTRA_FIELDS = ("conventions", "chains", "hidden", "naive", "inputs")  # the fields after qfiles.KEY_FIELDS
 CONVENTIONS_FILE = os.path.join(HERE, "wide-conventions.txt")

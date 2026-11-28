@@ -20,6 +20,8 @@ import zipfile
 from common import benchproducts
 
 SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "ide", "bench-ide.sh")
+# The table of a copy of the script (run_copy): the one kind webstorm.
+WEBSTORM = json.dumps({"ides": {"webstorm": {"port": 29391, "server_name": "webstorm-idesense"}}, "products": {}})
 
 
 def write(path, text, mode=0o644):
@@ -123,14 +125,20 @@ class GuardTest(BenchIdeTestCase):
         self.assert_not_launched()
         self.assertFalse(os.path.exists(self.ide_dir))
 
-    def run_copy(self, *args, **extra_env):
-        """A copy of the script at <tmp>/b/bench/ide/, with a table of the one kind webstorm at <tmp>/b/bench/."""
+    def run_copy(self, *args, table=WEBSTORM, **extra_env):
+        """A copy of the script at <tmp>/b/bench/ide/, with the table text `table` at <tmp>/b/bench/products.json
+        (None: no table). A fake curl first on PATH records each call, so that no call of the copy reaches a port."""
         bench = os.path.join(self.tmp, "b", "bench")
         copy = os.path.join(bench, "ide", "bench-ide.sh")
         os.makedirs(os.path.dirname(copy), exist_ok=True)
         shutil.copyfile(SCRIPT, copy)
-        write(os.path.join(bench, "products.json"), json.dumps(
-            {"ides": {"webstorm": {"port": 29391, "server_name": "webstorm-idesense"}}, "products": {}}))
+        path = os.path.join(bench, "products.json")
+        if table is not None:
+            write(path, table)
+        elif os.path.exists(path):
+            os.remove(path)
+        self.curl_calls = os.path.join(self.tmp, "curl-calls")
+        write(os.path.join(self.fake_bin, "curl"), '#!/bin/sh\necho "$@" >> "%s"\nexit 7\n' % self.curl_calls, 0o755)
         return self.run_script(*args, script=copy, **extra_env)
 
     def test_a_kind_of_the_table_gets_its_port(self):
@@ -140,6 +148,21 @@ class GuardTest(BenchIdeTestCase):
         # A wrong port, so that no script that knows goland goes past the port check.
         r = self.run_copy("status", "goland", BENCH_PORT="1")
         self.assertIn("usage:", r.stderr)
+
+    def test_a_bad_table_stops_the_script_before_any_action(self):
+        fleet = json.dumps({"ides": {"webstorm": {"port": 29174, "server_name": "webstorm-idesense"}}, "products": {}})
+        # (table text, BENCH_PORT, the text of the stop). For the fleet port, BENCH_PORT is the port of the table, as
+        # with no BENCH_PORT: the rule "the port of the IDE" passes, and only the hard rule refuses the port.
+        cases = {"absent": (None, "1", "usage:"),
+                 "no JSON": ("{not json", "1", "usage:"),
+                 "a fleet port": (fleet, "29174", "port 29174 is a fleet port (29170 to 29178): refused")}
+        for name, (table, port, text) in cases.items():
+            with self.subTest(name):
+                r = self.run_copy("status", "webstorm", table=table, BENCH_PORT=port)
+                self.assertEqual(1, r.returncode, r.stdout + r.stderr)
+                self.assertIn(text, r.stderr)
+                self.assertEqual("", r.stdout)
+        self.assertFalse(os.path.exists(self.curl_calls), "the copy called curl")
 
     def test_each_kind_of_the_tracked_table_has_its_port(self):
         for kind, entry in benchproducts.IDES.items():

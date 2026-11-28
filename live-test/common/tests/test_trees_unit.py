@@ -143,6 +143,15 @@ class MakeTest(TreeTestCase):
         self.assertIn("live-test/real-products/vitess: missing", err.getvalue())
         self.assertFalse(os.path.exists(os.path.join(trees_dir, "vitess")))
 
+    def test_the_cli_make_refuses_an_unknown_name_before_the_pin_check(self):
+        err = io.StringIO()
+        with mock.patch.object(trees, "pinned_checkout", side_effect=AssertionError("the pin check ran")), \
+                mock.patch.object(trees, "TREES", os.path.join(self.tmp, "trees")), contextlib.redirect_stderr(err):
+            code = trees.main(["make", "vitesse"])
+        self.assertEqual(1, code)
+        self.assertIn(f"trees: unknown product 'vitesse'; known: {', '.join(sorted(trees.PRODUCTS))}",
+                      err.getvalue())
+
 
 def git_out(repo, *args):
     return subprocess.run(["git", "-C", repo, *args], check=True, capture_output=True, text=True).stdout

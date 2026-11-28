@@ -219,10 +219,15 @@ def verify_manifest(root: str, path: str) -> list[str]:
     return differ
 
 
-def make(product: str, checkout: str, trees: str) -> str:
-    """Make the pinned tree trees/<product> from the files of checkout (`checkout_files`); return its path."""
+def _known(product: str) -> None:
+    """ValueError `unknown product ...` for a name that is no product of PRODUCTS."""
     if product not in PRODUCTS:
         raise ValueError(f"unknown product {product!r}; known: {', '.join(sorted(PRODUCTS))}")
+
+
+def make(product: str, checkout: str, trees: str) -> str:
+    """Make the pinned tree trees/<product> from the files of checkout (`checkout_files`); return its path."""
+    _known(product)
     tree = os.path.join(trees, product)
     if os.path.lexists(tree):
         raise FileExistsError(f"{tree} exists")
@@ -354,6 +359,7 @@ def main(argv: list[str]) -> int:
         return 0
     if command == "make":
         try:
+            _known(name)  # before the pin check: a typing error does not look like a missing checkout
             tree = make(name, pinned_checkout(name), TREES)
         except (ValueError, FileExistsError) as e:
             print(f"trees: {e}", file=sys.stderr)

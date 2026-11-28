@@ -11,6 +11,7 @@ import tempfile
 import unittest
 
 from bench import qfiles, sets, wide
+from common import benchproducts
 
 
 class ConventionsTest(unittest.TestCase):
@@ -60,6 +61,9 @@ class ConventionsTest(unittest.TestCase):
         self.assertTrue(set(wide.FAMILIES).isdisjoint(sets.FAMILIES))
         self.assertNotIn(wide.SAMPLE, sets.SAMPLES)
         self.assertTrue(set(wide.EXTRA_FIELDS).isdisjoint(qfiles.KEY_FIELDS))
+
+    def test_the_languages_come_from_the_product_table(self):
+        self.assertIs(benchproducts.LANGS, wide.LANGS)
 
 
 PASS = ["The method `Collate` of `utf8mb4_0900_ai_ci` calls `Iterator` (uca.go:58 and 59).",
