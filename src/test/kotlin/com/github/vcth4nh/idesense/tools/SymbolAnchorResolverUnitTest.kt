@@ -58,4 +58,43 @@ class SymbolAnchorResolverUnitTest : TestCase() {
 
         assertEquals(listOf("Shape"), result.candidates.map { it.fullName })
     }
+
+    private fun keep(query: String, qualified: Boolean, vararg names: String) =
+        SymbolAnchorResolver.keepExactQualifiedName(names.toList(), query, qualified) { it }
+
+    // The query `crate::plugin::Plugin` also accepts the variant `crate::kind::Plugin` (#273).
+    fun testTwoMatchesAndOneEqualNameKeepOnlyTheEqualName() {
+        assertEquals(
+            listOf("crate::plugin::Plugin"),
+            keep("crate::plugin::Plugin", true, "crate::kind::Plugin", "crate::plugin::Plugin"),
+        )
+    }
+
+    // The path of a re-export is no printed name: all matches stay.
+    fun testNoEqualNameKeepsAllMatches() {
+        assertEquals(
+            listOf("crate::plugin::Plugin", "crate::kind::Plugin"),
+            keep("crate::Plugin", true, "crate::plugin::Plugin", "crate::kind::Plugin"),
+        )
+    }
+
+    fun testTwoEqualNamesStayAsCandidates() {
+        assertEquals(
+            listOf("a::B", "a::B"),
+            keep("a::B", true, "x::B", "a::B", "a::B"),
+        )
+    }
+
+    fun testAQueryWithNoQualifierIsNotFiltered() {
+        assertEquals(listOf("a::B", "B"), keep("B", false, "a::B", "B"))
+    }
+
+    fun testOneMatchIsNotFiltered() {
+        assertEquals(listOf("a::B"), keep("x::B", true, "a::B"))
+    }
+
+    fun testTheCaseOfTheQueryWinsAndThenAnyCaseIsEqual() {
+        assertEquals(listOf("a::Shape"), keep("a::Shape", true, "a::shape", "a::Shape"))
+        assertEquals(listOf("a::Shape"), keep("a::shape", true, "a::Shape", "b::Other"))
+    }
 }

@@ -423,7 +423,10 @@ blank name and an incomplete position (`invalid_arguments`). The `className` of
    resolves a file path. A method given without a parameter list that has same-name overloads gives
    the overloads as candidates, because the provider selects one of them silently.
 2. **Go to Symbol popup.** `PopupFaithfulSymbolSearch.searchExactName` in the project files, the case
-   of the query first (`exactCaseFirst`), at most 200 exact matches.
+   of the query first (`exactCaseFirst`), at most 200 exact matches. The search compares only the
+   text after the last separator, so for a query with a qualifier and more than one match the
+   resolver keeps the matches whose printed qualified name is the query (#273). When no match has
+   that name, all matches stay.
 3. **Result.** No match gives `NotFound`, one match `Resolved`, more matches `Ambiguous` with up to 10
    candidates in the order of `SameNameSymbolOrder` (`SymbolCandidatesResult`).
 

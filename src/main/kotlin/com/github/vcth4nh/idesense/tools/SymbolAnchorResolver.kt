@@ -72,6 +72,27 @@ internal object SymbolAnchorResolver {
     internal fun exactCaseFirst(search: (ignoreCase: Boolean) -> PopupSearchResult): PopupSearchResult =
         search(false).takeIf { it.candidates.isNotEmpty() } ?: search(true)
 
+    /**
+     * The exact-name search compares only the text after the last separator, so the query
+     * `crate::plugin::Plugin` also accepts the variant `crate::kind::Plugin` (#273). When the query
+     * has a qualifier and several items stay, keep the items whose printed qualified name is the
+     * query: with the case of the query, else in any case. When no item has that name (the path of
+     * a re-export), keep all items.
+     */
+    internal fun <T> keepExactQualifiedName(
+        matches: List<T>,
+        query: String,
+        isQualifiedQuery: Boolean,
+        qualifiedNameOf: (T) -> String?,
+    ): List<T> {
+        if (!isQualifiedQuery || matches.size < 2) return matches
+        for (ignoreCase in listOf(false, true)) {
+            val named = matches.filter { qualifiedNameOf(it).equals(query, ignoreCase) }
+            if (named.isNotEmpty()) return named
+        }
+        return matches
+    }
+
     fun resolve(project: Project, symbol: String): SymbolResolution {
         val scope = BuiltInSearchScopeResolver.resolveGlobalScope(project, BuiltInSearchScope.PROJECT_FILES)
 
@@ -91,6 +112,7 @@ internal object SymbolAnchorResolver {
                 Match(element, data)
             }
             .distinctBy { "${it.data.file}:${it.data.line}:${it.data.column}:${it.data.name}" }
+            .let { keepExactQualifiedName(it, symbol, popup.isQualifiedQuery) { match -> match.data.qualifiedName } }
 
         return when (matches.size) {
             0 -> SymbolResolution.NotFound
