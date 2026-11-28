@@ -196,7 +196,7 @@ key records of the data root, and the fields `family` and `coupled` of a Go key 
 
 ```bash
 ./live-test/run.py bench qfiles check          # the pairs, names, fields, pins, answer lists, {root}, answer paragraph
-./live-test/run.py bench qfiles check -data    # also: each answer equals a fresh view of the full key file
+./live-test/run.py bench qfiles check -data    # also: each answer equals a fresh view of the full key file; a key with no key file is not checked against the data root
 ./live-test/run.py bench qfiles rescore "$B/runs"   # the stored runs, scored again with the present keys
 ```
 
@@ -418,6 +418,11 @@ record names that command and its start time. A batch holds the lock until its l
 6. Run the memory probe of the question for each model of the plans (arm `C` with `-no-tools`),
    and apply the rule of [METHOD.md](../METHOD.md), section 5.6.
 7. Add the name to a plan, and run `./live-test/run.py bench planfile check <plan>`.
+
+A question of the wide set has no key file and no challenge set, so steps 1 to 4 do not apply.
+Its maker writes the question and the key in the tracked form
+([questions/README.md](questions/README.md)), with the proof of [METHOD.md](../METHOD.md),
+section 3. Then steps 5 to 7 apply. `check -data` does not check such a key.
 
 ## Tests
 

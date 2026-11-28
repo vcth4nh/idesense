@@ -17,6 +17,8 @@ final newline) with the fields KEY_FIELDS:
 
 `answer` is `sets.answer` of the view of the key record (`bench.score` reads it), each list sorted by path and line;
 `source` comes from the name of the key file (SOURCES). A key holds positions, names and classes, no source text.
+A key of the wide set (`wide.is_wide`) has the fields WIDE_KEY_FIELDS and `key_file` null. Its format is in the
+module text of `bench.wide`; `export` does not write it.
 
 A NAME is lowercase. `name_of` gives the lowercase challenge id when it holds the lowercase symbol name as a whole
 word (no letter, digit or `_` next to it); else `<tree>-<family>-<container>.<name>` in lowercase, with `-plant-` of
@@ -29,15 +31,20 @@ other fields come from the last challenge of the group (the newest choice). Two 
 `symbol`: the second gets the suffix `-2`, the third `-3`. A name that does not match NAME is a ValueError.
 
 `check` with no data root: each question has a key and each key has a question, each file name matches NAME, no two
-file names of a folder are equal in lowercase, each key has the fields KEY_FIELDS, its `question` is its file name
-and its `pin` is the pin of the product in products.json. Its `answer` is an object with the three lists
-`required`, `forbidden` and `not_counted`; each entry matches ENTRY, each list is sorted by path and line (the
-line as a number), as `export` writes it, and no line is in more than one list (`score.line_classes` keeps only one
-class of a line). Each question holds the placeholder `{root}` and ends with the answer paragraph `sets.TAIL` (the
-runner puts the sentence of the PF arm before it). A file README.md in the question folder is no question. With
-`data` (the data root): each `answer` equals `sets.answer` of a fresh key record of `key_file`, and each answer
-entry that matches ENTRY is a line of its file in the master tree `TREES/<tree>/`. The command prints each problem
-and the count, and exits 0 only with no problem.
+file names of a folder are equal in lowercase, each key has the fields KEY_FIELDS (a key of the wide set:
+WIDE_KEY_FIELDS), its `family` is one of `sets.FAMILIES` or of `wide.FAMILIES`, its `question` is its file name
+and its `pin` is the pin of the product in products.json. The `pick.sample` of a key of the first set is one of
+`sets.SAMPLES`. The `answer` of a key is an object with the three lists `required`, `forbidden` and `not_counted`;
+each entry matches ENTRY, each list is sorted by path and line (the line as a number), as `export` writes it, and
+no line is in more than one list (`score.line_classes` keeps only one class of a line). Each question holds the
+placeholder `{root}` and ends with the answer paragraph `sets.TAIL` (the runner puts the sentence of the PF arm
+before it). A file README.md in the question folder is no question. A key of the wide set also passes
+`wide.key_problems`, and its question passes `wide.question_problems`, both against the conventions file
+`wide.CONVENTIONS_FILE`, which `check` reads one time. With `data` (the data root): each `answer` equals
+`sets.answer` of a fresh key record of `key_file`, and each answer entry that matches ENTRY is a line of its file in
+the master tree `TREES/<tree>/`. A key with no key file (`key_file` null: each key of the wide set) is not checked
+against the data root. The command prints each problem; with `-data`, the count of the keys with no key file
+(`no_key_file`) when it is not 0; and the count of the problems. It exits 0 only with no problem.
 
 `rescore` reads each stored `run.json` of each batch folder below the runs folder (BENCH/runs), or of one batch
 folder only (`rescore(runs_root, batch)`; the ledger of `bench.triage` reads its batch only). A set-aside try
@@ -57,6 +64,7 @@ import sys
 
 from bench import score
 from bench import sets
+from bench import wide
 from common import settings, trees
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -69,6 +77,7 @@ ANSWER_LISTS = ("required", "forbidden", "not_counted")
 README = "README.md"
 KEY_FIELDS = ("question", "old_ids", "product", "pin", "tree", "family", "lang", "symbol", "name", "answer", "pick",
               "key_file", "source")
+WIDE_KEY_FIELDS = KEY_FIELDS + wide.EXTRA_FIELDS  # the fields of a key of the wide set
 # The name of a key file below BENCH/keys/<tree>/ -> how the keys of the file were made.
 SOURCES = (("symbols.jsonl", "name resolution of the Go compiler library (go/types)"),
            ("unique*.jsonl", "token scan of a unique name, proven by a second scan and a run-time trace"),
@@ -183,6 +192,20 @@ def load_key(name: str, keys_dir: str = KEYS) -> dict:
     return score.load_key(key_path(name, keys_dir))
 
 
+def no_key_file(keys_dir: str = KEYS) -> list[str]:
+    """The names, sorted, of the keys that are a JSON object with `key_file` null; a key that cannot be read does not
+    count."""
+    out = []
+    for name in names(keys_dir):
+        try:
+            key = load_key(name, keys_dir)
+        except (OSError, ValueError):
+            continue
+        if isinstance(key, dict) and "key_file" in key and key["key_file"] is None:
+            out.append(name)
+    return out
+
+
 def by_old_id(keys_dir: str = KEYS) -> dict[str, str]:
     """{old challenge id: question name} of the `old_ids` of each key."""
     return {old: name for name in names(keys_dir) for old in load_key(name, keys_dir)["old_ids"]}
@@ -278,6 +301,7 @@ def check(data: bool = False, questions_dir: str = QUESTIONS, keys_dir: str = KE
     for stem in questions:
         problems += _question_problems(f"{where_q}/{stem}.md", load_question(stem, questions_dir))
     pin = pins()
+    conv = wide.conventions(wide.CONVENTIONS_FILE)
     for stem in keys:
         label = f"{where_k}/{stem}.json"
         try:
@@ -285,9 +309,18 @@ def check(data: bool = False, questions_dir: str = QUESTIONS, keys_dir: str = KE
         except (OSError, ValueError) as e:
             problems.append(f"{label}: no JSON key ({type(e).__name__}: {e})")
             continue
-        if not isinstance(key, dict) or set(key) != set(KEY_FIELDS):
-            problems.append(f"{label}: the fields are not {', '.join(KEY_FIELDS)}")
+        is_wide = wide.is_wide(key)
+        fields = WIDE_KEY_FIELDS if is_wide else KEY_FIELDS
+        if not isinstance(key, dict) or set(key) != set(fields):
+            problems.append(f"{label}: the fields are not {', '.join(fields)}")
             continue
+        if key["family"] not in sets.FAMILIES + wide.FAMILIES:
+            problems.append(f"{label}: the family {key['family']!r} is no family of the first set or of the wide set")
+            continue
+        if not is_wide:
+            sample = key["pick"].get("sample") if isinstance(key["pick"], dict) else None
+            if sample not in sets.SAMPLES:
+                problems.append(f"{label}: the pick sample {sample!r} is not one of {', '.join(sets.SAMPLES)}")
         if key["question"] != stem:
             problems.append(f"{label}: the question is {key['question']}, not the file name")
         if key["pin"] != pin.get(key["product"]):
@@ -298,7 +331,12 @@ def check(data: bool = False, questions_dir: str = QUESTIONS, keys_dir: str = KE
             problems.append(f"{label}: the answer is no object with the lists required, forbidden and not_counted")
             continue
         problems += _answer_problems(label, answer)
-        if data:
+        if is_wide:
+            problems += wide.key_problems(label, key, conv[0])
+            if stem in questions:
+                problems += wide.question_problems(f"{where_q}/{stem}.md", load_question(stem, questions_dir), key,
+                                                   conv)
+        if data and key["key_file"] is not None:
             problems += _data_problems(label, key)
     return problems
 
@@ -391,6 +429,9 @@ def main(argv: list[str] | None = None) -> int:
     problems = check(args.data, QUESTIONS, KEYS)
     for problem in problems:
         print(problem)
+    skipped = len(no_key_file(KEYS)) if args.data else 0
+    if skipped:
+        print(f"{skipped} key{'' if skipped == 1 else 's'} with no key file: not checked against the data root")
     print(f"{len(problems)} problem{'' if len(problems) == 1 else 's'}")
     return 1 if problems else 0
 
