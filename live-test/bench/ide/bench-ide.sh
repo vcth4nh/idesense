@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Start, stop and examine one dedicated benchmark IDE instance (GoLand or PyCharm) in serverMode.
+# Start, stop and examine one dedicated benchmark IDE instance in serverMode. <ide> is a kind of
+# bench/products.json, and the MCP port of the instance is the port of that kind in the table.
 # The instance has its own config, system, plugins and log folders below BENCH/ide/<ide>/ and its
 # own MCP port, so that it never reaches an IDE of the fleet (ports 29170 to 29178).
 #
-# Usage: bench-ide.sh start|prepare|dry-run <goland|pycharm> <project dir>...
-#        bench-ide.sh stop|status <goland|pycharm>
+# Usage: bench-ide.sh start|prepare|dry-run <ide> <project dir>...
+#        bench-ide.sh stop|status <ide>
 #   start writes options/recentProjects.xml with the project dirs marked as open and launches a bare
 #   serverMode: that start opens each project of the file (live-test/suite/fleet.py does the same).
 #   prepare does each step of start before the launch (for the tests). dry-run does each check of
@@ -36,16 +37,15 @@ BENCH_IDE_XMX="${BENCH_IDE_XMX:-4096m}"
 KEYS=(config system plugins log)
 
 die() { echo "bench-ide: $*" >&2; exit 1; }
-usage() { die "usage: bench-ide.sh start|prepare|dry-run <goland|pycharm> <project dir>... | stop|status <goland|pycharm>"; }
+usage() { die "usage: bench-ide.sh start|prepare|dry-run <ide> <project dir>... | stop|status <ide> (<ide>: a kind of bench/products.json)"; }
 
 [ "$#" -ge 2 ] || usage
 cmd="$1"; ide="$2"; shift 2
 case "$cmd" in start|prepare|dry-run|stop|status) ;; *) usage ;; esac
-case "$ide" in
-  goland) ide_port=29374 ;;
-  pycharm) ide_port=29372 ;;
-  *) usage ;;
-esac
+# The port of the kind in the table. An unknown kind, or a table that cannot be read, gives the usage.
+TABLE="$(dirname -- "$(realpath -- "$0")")/../products.json"
+ide_port="$(python3 -I -c 'import json, sys
+print(json.load(open(sys.argv[1], encoding="utf-8"))["ides"][sys.argv[2]]["port"])' "$TABLE" "$ide" 2>/dev/null)" || usage
 
 # --- Port: the first check of each command, before any call or change.
 port="${BENCH_PORT:-$ide_port}"

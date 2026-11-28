@@ -66,7 +66,7 @@ source.
   trees/<tree>/  <tree>.manifest  slots.json   the master trees, their manifests, the slots
   keys/<tree>/                    the full key files and the calls files
   plugin/                         the plugin zips under test (bench build)
-  ide/<goland|pycharm>/           the folders of the benchmark IDEs (bench-ide.sh)
+  ide/<ide>/                      the folders of the benchmark IDEs (bench-ide.sh)
   images/<product>.json           the records of the product images
   proxy/routes.json  proxy/log/   the routes of the proxy and its request logs
   proxy/serve.out  proxy/serve.pid  the output and the process id of a proxy in the background

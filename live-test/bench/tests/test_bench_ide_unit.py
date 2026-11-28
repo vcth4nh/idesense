@@ -5,8 +5,10 @@ that only writes a marker file) and puts a fake `ss` first on PATH. No test laun
 reads the fleet config, or calls a port. The tests of the files that start writes use `prepare`,
 which does each step of start before the launch.
 """
+import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -14,6 +16,8 @@ import time
 import unittest
 import xml.etree.ElementTree as ET
 import zipfile
+
+from common import benchproducts
 
 SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "ide", "bench-ide.sh")
 
@@ -61,14 +65,14 @@ class BenchIdeTestCase(unittest.TestCase):
         os.makedirs(os.path.join(self.root, "ide"))
         self.ide_dir = os.path.join(self.root, "ide", "goland")
 
-    def run_script(self, *args, **extra_env):
+    def run_script(self, *args, script=SCRIPT, **extra_env):
         env = dict(os.environ)
         env.pop("BENCH_IDE_XMX", None)
         env.update(BENCH_ROOT=self.root, BENCH_APPS=self.apps, HOME=self.home,
                    PATH=self.fake_bin + os.pathsep + env["PATH"],
                    BENCH_PLUGIN_ZIP=os.path.join(self.tmp, "missing.zip"))
         env.update(extra_env)
-        return subprocess.run(["bash", SCRIPT, *args], env=env, capture_output=True, text=True,
+        return subprocess.run(["bash", script, *args], env=env, capture_output=True, text=True,
                               timeout=60)
 
     def assert_not_launched(self):
@@ -118,6 +122,30 @@ class GuardTest(BenchIdeTestCase):
                 self.assertIn("project", r.stderr)
         self.assert_not_launched()
         self.assertFalse(os.path.exists(self.ide_dir))
+
+    def run_copy(self, *args, **extra_env):
+        """A copy of the script at <tmp>/b/bench/ide/, with a table of the one kind webstorm at <tmp>/b/bench/."""
+        bench = os.path.join(self.tmp, "b", "bench")
+        copy = os.path.join(bench, "ide", "bench-ide.sh")
+        os.makedirs(os.path.dirname(copy), exist_ok=True)
+        shutil.copyfile(SCRIPT, copy)
+        write(os.path.join(bench, "products.json"), json.dumps(
+            {"ides": {"webstorm": {"port": 29391, "server_name": "webstorm-idesense"}}, "products": {}}))
+        return self.run_script(*args, script=copy, **extra_env)
+
+    def test_a_kind_of_the_table_gets_its_port(self):
+        r = self.run_copy("status", "webstorm", BENCH_PORT="29392")
+        self.assertEqual(1, r.returncode, r.stdout + r.stderr)
+        self.assertIn("port 29392 is not the port of webstorm (29391): refused", r.stderr)
+        # A wrong port, so that no script that knows goland goes past the port check.
+        r = self.run_copy("status", "goland", BENCH_PORT="1")
+        self.assertIn("usage:", r.stderr)
+
+    def test_each_kind_of_the_tracked_table_has_its_port(self):
+        for kind, entry in benchproducts.IDES.items():
+            with self.subTest(kind=kind):
+                r = self.run_script("status", kind, BENCH_PORT="1")
+                self.assertIn(f"port 1 is not the port of {kind} ({entry['port']}): refused", r.stderr)
 
 
 class DryRunTest(BenchIdeTestCase):

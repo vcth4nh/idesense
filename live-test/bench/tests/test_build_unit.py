@@ -274,6 +274,9 @@ class StartCommandsTest(SlotsTestCase):
             build.start_commands(self.zip)
         self.assertIn(paths["beets"], str(e.exception))
 
+    def test_ides_come_from_the_product_table(self):
+        self.assertEqual((("goland", "caddy"), ("pycharm", "beets")), build.IDES)
+
 
 class MainTest(SlotsTestCase):
     """The command line, with a fake command runner and a fixed version."""
