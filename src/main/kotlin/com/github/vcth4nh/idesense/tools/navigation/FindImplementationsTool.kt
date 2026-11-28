@@ -16,6 +16,7 @@ import com.github.vcth4nh.idesense.tools.schema.SchemaBuilder
 import com.github.vcth4nh.idesense.util.ProjectUtils
 import com.github.vcth4nh.idesense.util.PsiUtils
 import com.github.vcth4nh.idesense.util.QualifiedNameUtil
+import com.intellij.codeInsight.navigation.GotoTargetHandler
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.diagnostic.logger
 import com.intellij.openapi.project.Project
@@ -390,9 +391,9 @@ internal object ImplementationLocations {
         val line = lineIndex + 1
         val column = offset - document.getLineStartOffset(lineIndex) + 1
 
-        val qualifiedName = QualifiedNameUtil.getQualifiedName(element)
         val name: String
         val kind: String
+        var listName: String? = null
         if (rsImplItemClass?.isInstance(element) == true) {
             name = buildRustImplName(element)
             kind = "IMPL"
@@ -403,10 +404,14 @@ internal object ImplementationLocations {
             name = if (kind == "METHOD") buildRustMethodName(element, bareName) else bareName
         } else {
             val namedElement = element as? PsiNamedElement ?: return null
-            val bareName = namedElement.name ?: return null
+            val bareName = namedElement.name
+            if (bareName.isNullOrBlank()) listName = listNameOfHitWithNoName(element)
+            name = listName ?: bareName ?: return null
             kind = LanguageServices.getKind(element)
-            name = bareName
         }
+        // A hit with no name has no qualified name: the walk of QualifiedNameUtil to the parents
+        // gives the name of the declaration that holds it.
+        val qualifiedName = if (listName != null) null else QualifiedNameUtil.getQualifiedName(element)
 
         return ImplementationLocation(
             name = name,
@@ -417,6 +422,14 @@ internal object ImplementationLocations {
             qualifiedName = qualifiedName
         )
     }
+
+    /**
+     * The name of a hit that has no name of its own, for example a Java anonymous class or a Kotlin
+     * object expression: the text of the Go to Implementation list of the IDE for the hit (#277).
+     * Null when the IDE gives no text.
+     */
+    private fun listNameOfHitWithNoName(element: PsiElement): String? =
+        GotoTargetHandler.computePresentation(element, false).presentableText.takeIf { it.isNotBlank() }
 
     private fun buildRustMethodName(element: PsiElement, bareName: String): String {
         return try {
