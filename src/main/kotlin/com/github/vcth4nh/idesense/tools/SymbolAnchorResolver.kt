@@ -73,11 +73,13 @@ internal object SymbolAnchorResolver {
         search(false).takeIf { it.candidates.isNotEmpty() } ?: search(true)
 
     /**
-     * The exact-name search compares only the text after the last separator, so the query
-     * `crate::plugin::Plugin` also accepts the variant `crate::kind::Plugin` (#273). When the query
-     * has a qualifier and several items stay, keep the items whose printed qualified name is the
-     * query: with the case of the query, else in any case. When no item has that name (the path of
-     * a re-export), keep all items.
+     * The platform matches the qualifier of the query as a pattern against the full name of an item,
+     * and the exact-name filter compares only the name of an item with the text after the last
+     * separator. So the query `a::plugin::Plugin` can also accept the item
+     * `b::plugin_timings::Kind::Plugin` (#273). When the query has a qualifier and several items
+     * stay, keep the items whose printed qualified name equals the query. When no item has that
+     * name (the path of a re-export), keep all items. The case counts: in Rust a module and a type
+     * can differ only in case.
      */
     internal fun <T> keepExactQualifiedName(
         matches: List<T>,
@@ -86,11 +88,7 @@ internal object SymbolAnchorResolver {
         qualifiedNameOf: (T) -> String?,
     ): List<T> {
         if (!isQualifiedQuery || matches.size < 2) return matches
-        for (ignoreCase in listOf(false, true)) {
-            val named = matches.filter { qualifiedNameOf(it).equals(query, ignoreCase) }
-            if (named.isNotEmpty()) return named
-        }
-        return matches
+        return matches.filter { qualifiedNameOf(it) == query }.ifEmpty { matches }
     }
 
     fun resolve(project: Project, symbol: String): SymbolResolution {

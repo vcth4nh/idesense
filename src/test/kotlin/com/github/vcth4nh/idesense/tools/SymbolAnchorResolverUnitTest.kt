@@ -62,19 +62,19 @@ class SymbolAnchorResolverUnitTest : TestCase() {
     private fun keep(query: String, qualified: Boolean, vararg names: String) =
         SymbolAnchorResolver.keepExactQualifiedName(names.toList(), query, qualified) { it }
 
-    // The query `crate::plugin::Plugin` also accepts the variant `crate::kind::Plugin` (#273).
+    // The query `a::plugin::Plugin` can also accept the item `b::plugin_timings::Kind::Plugin` (#273).
     fun testTwoMatchesAndOneEqualNameKeepOnlyTheEqualName() {
         assertEquals(
-            listOf("crate::plugin::Plugin"),
-            keep("crate::plugin::Plugin", true, "crate::kind::Plugin", "crate::plugin::Plugin"),
+            listOf("a::plugin::Plugin"),
+            keep("a::plugin::Plugin", true, "b::plugin_timings::Kind::Plugin", "a::plugin::Plugin"),
         )
     }
 
     // The path of a re-export is no printed name: all matches stay.
     fun testNoEqualNameKeepsAllMatches() {
         assertEquals(
-            listOf("crate::plugin::Plugin", "crate::kind::Plugin"),
-            keep("crate::Plugin", true, "crate::plugin::Plugin", "crate::kind::Plugin"),
+            listOf("a::plugin::Plugin", "b::plugin_timings::Kind::Plugin"),
+            keep("a::Plugin", true, "a::plugin::Plugin", "b::plugin_timings::Kind::Plugin"),
         )
     }
 
@@ -93,8 +93,17 @@ class SymbolAnchorResolverUnitTest : TestCase() {
         assertEquals(listOf("a::B"), keep("x::B", true, "a::B"))
     }
 
-    fun testTheCaseOfTheQueryWinsAndThenAnyCaseIsEqual() {
+    // A name that differs from the query only in case is another item: `mod foo` and `struct Foo`.
+    fun testANameThatDiffersOnlyInCaseIsNotKept() {
+        assertEquals(listOf("a::shape", "a::Shape"), keep("a::SHAPE", true, "a::shape", "a::Shape"))
         assertEquals(listOf("a::Shape"), keep("a::Shape", true, "a::shape", "a::Shape"))
-        assertEquals(listOf("a::Shape"), keep("a::shape", true, "a::Shape", "b::Other"))
+    }
+
+    // `pub use foo::Foo;` makes `mycrate::Foo::new` a path that no printed name equals.
+    fun testAReExportPathThatMatchesOnlyInCaseKeepsBothItems() {
+        assertEquals(
+            listOf("mycrate::foo::Foo::new", "mycrate::foo::new"),
+            keep("mycrate::Foo::new", true, "mycrate::foo::Foo::new", "mycrate::foo::new"),
+        )
     }
 }
