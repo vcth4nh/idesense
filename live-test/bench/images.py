@@ -13,7 +13,8 @@ the pin check and the build context.
 `aids/` (the skill folder of the plugin, and `rule.txt` for a product with a server name), `setup/` and
 `ws/<slot id>/<product>/` for each tree of the product (`tree_names`), at its slot path of `trees.load_slots()`
 (below `trees.SLOTS_ROOT`). `setup/` has a copy of each file of `setup` of the recipe, from
-live-test/real-products/_setup/<product>/ (SETUP_SRC). An absent setup file stops `build` before the docker call.
+live-test/real-products/_setup/<product>/ (SETUP_SRC). An absent setup file stops `build` before the build context,
+with one line (`bench/products.json: the setup file <path> of the product <product> is absent`) and exit 2.
 A context tree has the files of the master manifest BENCH/trees/<tree>.manifest minus the
 agent instruction files of the product and minus `.idea`, `.venv` and `.git` (see `left_out`), and each copied file
 has the hash of the manifest. Then it builds the image idesense-bench-<product>:p2 (image/Dockerfile makes a new
@@ -37,8 +38,11 @@ output goes to BENCH/scratch/image-gate/<product>/<tree>-tests.log. Another prod
 recipe in each tree, with no network and the bound CHECK_LIMIT, and the output goes to
 BENCH/scratch/image-gate/<product>/<tree>-check.log. This check passes with exit 0. The check `no language server`
 looks on PATH and in `.venv/bin` of each tree for each name of LANGUAGE_SERVERS, the language servers of the
-languages of the table. The check of the instruction files also looks for each `left_out` path of the product. The
-names check looks for a folder name with a word of LEAK_WORDS. It skips the tree and the package caches CACHE_DIRS,
+languages of the table. The check of the instruction files looks in each tree, with the dependency folders inside
+the tree (`.venv`, `node_modules`, `vendor`), for each name of INSTRUCTION_NAMES, for
+`.github/copilot-instructions.md` and for each `left_out` path of the product. The image cleans the tree and each
+dependency folder inside the tree. A package cache in the home folder (for example the yarn cache) keeps its content
+as the package manager wrote it, and the check does not look in it. The names check looks for a folder name with a word of LEAK_WORDS. It skips the tree and the package caches CACHE_DIRS,
 because a third-party package can have such a folder name (for example `benches`). A product with no server name gets
 no check of the aid `rule`.
 
@@ -72,7 +76,7 @@ GO_MODULE_CACHE = "/home/ubuntu/go/pkg/mod"
 # The package caches of the languages. The names check of the gate skips them.
 CACHE_DIRS = (GO_MODULE_CACHE, "/home/ubuntu/.cache/uv", "/home/ubuntu/.cargo", "/home/ubuntu/.m2",
               "/home/ubuntu/.gradle", "/home/ubuntu/.cache/yarn", "/home/ubuntu/.yarn", "/home/ubuntu/.npm",
-              "/home/ubuntu/.cache/composer", "/home/ubuntu/.cache/node")
+              "/home/ubuntu/.composer/cache", "/home/ubuntu/.cache/node")
 SETUP_SRC = os.path.join(trees.WT, "live-test", "real-products", "_setup")
 
 # McpToolWindowPanel.getAgentRuleText, with `serverName` of the IDE.
@@ -146,7 +150,7 @@ def tree_names(product: str) -> list[str]:
 
 
 class RecipeError(Exception):
-    """The product has no image recipe in bench/products.json."""
+    """The product has no image recipe in bench/products.json, or a setup file of its recipe is absent."""
 
 
 def _recipe(product: str) -> dict:
@@ -219,7 +223,13 @@ def make_context(product: str, ctx: str | None = None, trees_root: str = trees.T
                  slots: dict | None = None) -> str:
     """Make the build context of the product (a new folder) and return its path. Each tree goes to
     ws/<slot id>/<product>/, from the master tree and the master manifest below trees_root. Each setup file of the
-    recipe goes to setup/, from SETUP_SRC/<product>/; an absent file raises FileNotFoundError."""
+    recipe goes to setup/, from SETUP_SRC/<product>/; an absent file raises RecipeError before the first write."""
+    recipe = benchproducts.PRODUCTS[product]["image"]
+    names = recipe["setup"] if recipe else []
+    for name in names:
+        if not os.path.isfile(os.path.join(SETUP_SRC, product, name)):
+            raise RecipeError(f"bench/products.json: the setup file live-test/real-products/_setup/{product}/{name} "
+                              f"of the product {product} is absent")
     ctx = ctx or os.path.join(CTX_ROOT, product)
     if os.path.lexists(ctx):
         shutil.rmtree(ctx)
@@ -229,8 +239,7 @@ def make_context(product: str, ctx: str | None = None, trees_root: str = trees.T
     write_aids(os.path.join(ctx, "aids"), benchproducts.server_name(product))
     setup = os.path.join(ctx, "setup")
     os.makedirs(setup)
-    recipe = benchproducts.PRODUCTS[product]["image"]
-    for name in recipe["setup"] if recipe else []:
+    for name in names:
         shutil.copy2(os.path.join(SETUP_SRC, product, name), setup)
     for tree, entry in image_slots(product, slots).items():
         copy_context_tree(os.path.join(trees_root, tree), os.path.join(trees_root, tree + ".manifest"),
@@ -539,7 +548,7 @@ def gate(product: str) -> int:
                        f"if [ -e {path}/.github/copilot-instructions.md ]; then echo {path}/.github/copilot-instructions.md; fi"
                        + "".join(f"; if [ -e {q} ]; then echo {q}; fi"
                                  for q in (shlex.quote(f"{path}/{p}") for p in product_left_out)))
-        check(f"no instruction file {tree}", r.returncode == 0 and not r.stdout.strip(),
+        check(f"no instruction file in the tree {tree}", r.returncode == 0 and not r.stdout.strip(),
               f"found: {r.stdout.split() or 'none'}")
 
     for tree in tree_names(product):

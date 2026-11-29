@@ -6,10 +6,10 @@
 # `--build-arg SLOTS_ROOT=<the slots root of the host>` and a `--build-arg` for each pin of
 # live-test/manifest.json (BASE_IMAGE and the versions and checksums below). setup/ has the files of
 # `image.setup` of the recipe, from live-test/real-products/_setup/<product>/. The warm step mounts setup/, and no
-# layer keeps it. The trees come from their
-# master manifests, with no agent instruction file of the product, no .idea, no .venv and no .git. In the image
-# each tree is at its slot path SLOTS_ROOT/<slot id>/<product>, as on the host. The image runs as `ubuntu`, the
-# default user of the base image; /home/ubuntu is the home of that user in the image.
+# layer keeps it. The trees come from their master manifests, with no agent instruction file of the product, no
+# .idea, no .venv and no .git. In the image each tree is at its slot path SLOTS_ROOT/<slot id>/<product>, as on the
+# host. The image runs as `ubuntu`, the default user of the base image; /home/ubuntu is the home of that user in the
+# image.
 # PRODUCT, BASE_IMAGE, SLOTS_ROOT and the pins have no default on purpose (so the check above is off): a build without
 # them fails. An empty CLAUDE_CODE_VERSION fails too (`test -n`); else npm installs the latest version. `bench.images
 # build` checks each pin before the build.
@@ -172,8 +172,10 @@ EOF
 # composer packages with no script of the product and no composer plugin, then the locked npm packages with no script.
 # composer checks the PHP and the extensions of the image, and it skips only imagick. The .gitignore of the tree names
 # /vendor and node_modules. A branch reads a setup file at /tmp/setup/<name>. The function
-# remove_instruction_files removes the agent instruction files below the installed dependency folders that a branch
-# gives it; `find` follows no link. A call with no folder fails and removes nothing. After each branch, the step checks
+# remove_instruction_files removes the agent instruction files below each dependency folder in the tree that a branch
+# gives it; `find` follows no link. A call with no folder fails and removes nothing. A package cache in the home
+# folder (for example the yarn cache of webpack) keeps its content as the package manager wrote it, and the gate
+# looks for the instruction files only in the tree. After each branch, the step checks
 # that git status of the tree is clean, and that each file below /home/ubuntu and the tree belongs to `ubuntu`.
 RUN --mount=type=bind,source=setup,target=/tmp/setup <<'EOF'
 set -eu

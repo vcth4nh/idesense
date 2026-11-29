@@ -160,9 +160,20 @@ class ContextTest(TmpTestCase):
             with open(os.path.join(ctx, "setup", "constraints.txt"), encoding="utf-8") as f:
                 self.assertEqual("a==1\n", f.read())
 
+            text = ("bench/products.json: the setup file live-test/real-products/_setup/django/absent.txt of the "
+                    "product django is absent")
             with mock.patch.dict(benchproducts.PRODUCTS, django(["absent.txt"])):
-                with self.assertRaises(FileNotFoundError):
+                with self.assertRaisesRegex(image.RecipeError, "^" + re.escape(text) + "$"):
                     image.make_context("django", ctx2, masters, slots)
+                self.assertFalse(os.path.lexists(ctx2), "no write before the check of the setup files")
+
+                # `build` prints one line and exits 2, with no docker call.
+                calls = []
+                with mock.patch.object(image, "CTX_ROOT", os.path.join(self.tmp, "ctx-root")), \
+                        mock.patch.object(image, "image_slots", lambda product: slots), \
+                        mock.patch.object(image.subprocess, "run", lambda cmd, **kw: calls.append(cmd)):
+                    self.assertEqual((2, text + "\n"), main_with_stderr(["build", "django"]))
+                self.assertEqual([], calls)
 
     def test_context_holds_no_tracked_question_and_no_tracked_key(self):
         key_files = set(os.listdir(qfiles.KEYS))
@@ -602,6 +613,8 @@ class GateTest(TmpTestCase):
         self.assertIn("PASS  check vitess  exit 0 (bound 300 s, no network)", out)
         self.assertTrue(os.path.isfile(os.path.join(self.tmp, "image-gate", "vitess", "vitess-check.log")))
         self.assertTrue(any(f"{path}/.agents" in c.script for c in bash_calls), "the left-out path of the product")
+        # The check looks in the tree only (not in a package cache of the home folder), and its name says so.
+        self.assertIn("PASS  no instruction file in the tree vitess  found: none", out)
         self.assertEqual(["none", "skill"], sorted({aid for _, _, aid in after_entry_calls}))
         self.assertEqual(0, code, out)
 
@@ -647,7 +660,7 @@ class GateTest(TmpTestCase):
     def test_the_names_check_skips_the_package_caches(self):
         self.assertEqual((image.GO_MODULE_CACHE, "/home/ubuntu/.cache/uv", "/home/ubuntu/.cargo", "/home/ubuntu/.m2",
                           "/home/ubuntu/.gradle", "/home/ubuntu/.cache/yarn", "/home/ubuntu/.yarn", "/home/ubuntu/.npm",
-                          "/home/ubuntu/.cache/composer", "/home/ubuntu/.cache/node"), image.CACHE_DIRS)
+                          "/home/ubuntu/.composer/cache", "/home/ubuntu/.cache/node"), image.CACHE_DIRS)
         names = image.STAND_IN.split("== names")[1].split("== aid")[0]
         self.assertIn('find /home /opt /tmp \\( -path "$(pwd -P)" -o -path ', names)
         for path in image.CACHE_DIRS:

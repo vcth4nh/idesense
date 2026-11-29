@@ -134,12 +134,14 @@ Requirements:
 
    The build reads the pins of [`live-test/manifest.json`](../manifest.json) and stops when the
    file or a pin is absent. `gate` prints one line with PASS or FAIL for each check, and exits 0
-   only when each check passes.
+   only when each check passes. The gate looks for the agent instruction files only in each tree,
+   with its dependency folders. A package cache in the home folder keeps its content as the
+   package manager wrote it, so it can hold an instruction file of another project.
 
    One build and one gate of each image of the wide set, on the machine of the maintainers. The
-   values are a guide: another machine or another day can differ. "Image" is the disk use that
-   `docker image ls` shows. The check command of each product is `image.check` in
-   [`products.json`](products.json).
+   values are a guide: another machine or another day can differ. Each build time is with the
+   base stage in the build cache. "Image" is the disk use that `docker image ls` shows. The check
+   command of each product is `image.check` in [`products.json`](products.json).
 
    | Product | The check proves, with no network | Build | Image | Check |
    |---|---|---|---|---|
@@ -147,6 +149,23 @@ Requirements:
    | webpack | the type check of the project (lib, bin, tooling, setup, examples, declarations) passes with the installed packages | 3 min | 3.79GB | 43 s |
    | jitsi-videobridge | the main Java and Kotlin code of the three modules compiles from the local Maven repository | 7 min | 3.16GB | 57 s |
    | lychee | PHP has each extension of the non-dev packages, and each class below app/ loads from vendor | 9 min | 3.73GB | 2 s |
+
+   In the webpack image, `yarn lint` and `yarn test` stop at their first step `lint:agents`: that
+   script reads `AGENTS.md`, and the image leaves that file out. `yarn test:base` and a direct
+   call of jest work.
+
+   **What can change between two builds.** The base image has a digest pin, and each tool archive
+   has a version pin and a checksum. These inputs have no pin or no checksum:
+
+   - The apt packages of the base stage and of the stage `lychee-tools`: `apt-get update` takes
+     the package lists of the day of the build.
+   - The wheels of django: `constraints.txt` pins each version with `==`, and it has no hash. PyPI
+     can add a new wheel file to an old version.
+   - The composer packages of lychee: the lock has an empty `dist.shasum` for each package. Only
+     the commit reference of a package fixes its content.
+   - The jitsi Maven repository of jitsi-videobridge: it is the `master` branch of a GitHub
+     repository. Maven checks the checksums with the policy `warn`, also for Maven Central: a
+     file with no checksum or with a bad checksum gives only a warning line.
 
 7. **Benchmark IDEs.** Build the plugin and start the benchmark IDEs with it:
    `./live-test/run.py bench build -start` (see "The plugin build under test").
@@ -353,7 +372,9 @@ Before a batch on a data root that exists, do these checks in this order:
    product in containers: the tree of the product and its planted trees (`tree_names` in
    `common/benchproducts.py`). A product with no test baseline runs its check command in place
    of the tests. One measurement on the machine of the maintainers took about 5 minutes for one
-   product.
+   product. The image also holds a copy of the skill folder of the plugin, so a change of the
+   skill files needs a new build before a batch with the aid `skill` (until then, the gate check
+   `aid skill` fails). Arm `C` does not use that copy.
 5. The proxy runs, and `./live-test/run.py bench runner handshake -product caddy` and
    `-product beets` exit 0 (step 8 of "Setup from zero").
 

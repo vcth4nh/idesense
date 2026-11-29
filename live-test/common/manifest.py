@@ -19,8 +19,7 @@ and this machine prints a warning line, and no instrument stops, fails or change
   version default). `image.base` names the base image; with a digest (`ubuntu:24.04@sha256:<digest>`, from
   `docker buildx imagetools inspect ubuntu:24.04 --format '{{json .Manifest.Digest}}'`) it pins one image. Each entry
   of `image` other than `base` is a tool archive that the build downloads: its `version` and its checksum (`sha256`;
-  `sha512` for `maven`; for `rust`, one SHA-256 for each component archive; `gradle.dist_folder` is the wrapper folder
-  of that version).
+  `sha512` for `maven`).
 - `models`: the models of the tracked plans.
 
 The manifest holds no plugin version (an instrument gets it from its option or from the IDE) and no product pin (the
