@@ -58,6 +58,10 @@
     "composer": {
       "version": "2.11.3",
       "sha256": "04f8b003da4e3a2459056591fbfebd02b4dc3e5adeb158616b90cf55a65113ec"
+    },
+    "vitess_go": {
+      "version": "1.26.7",
+      "sha256": "ffb5f8de10c62550dfddab66b36b57030721e0a44a3218e9e1181d7b59f121ca"
     }
   },
   "models": [

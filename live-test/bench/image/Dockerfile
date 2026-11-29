@@ -135,6 +135,18 @@ RUN curl -fsSLo /usr/local/bin/composer "https://getcomposer.org/download/${COMP
  && echo "${COMPOSER_SHA256}  /usr/local/bin/composer" | sha256sum -c - \
  && chmod 755 /usr/local/bin/composer
 
+# vitess: Go from the official archive, as caddy, at the version of the go line of the go.mod of vitess. The Go of
+# caddy is older, and an older go command downloads the toolchain of the go line at its first call. The SHA-256 is
+# that of https://go.dev/dl/?mode=json&include=all.
+FROM base AS vitess-tools
+ARG VITESS_GO_VERSION
+ARG VITESS_GO_SHA256
+RUN curl -fsSLo /tmp/go.tar.gz "https://go.dev/dl/go${VITESS_GO_VERSION}.linux-amd64.tar.gz" \
+ && echo "${VITESS_GO_SHA256}  /tmp/go.tar.gz" | sha256sum -c - \
+ && tar -xzf /tmp/go.tar.gz -C /usr/local --no-same-owner \
+ && rm /tmp/go.tar.gz
+ENV PATH=/usr/local/go/bin:/home/ubuntu/go/bin:$PATH
+
 FROM ${PRODUCT}-tools AS product
 ARG PRODUCT
 ARG SLOTS_ROOT
@@ -171,7 +183,9 @@ EOF
 # artifact of the offline check. Maven runs one job. The .gitignore of the tree names target/. lychee: the locked
 # composer packages with no script of the product and no composer plugin, then the locked npm packages with no script.
 # composer checks the PHP and the extensions of the image, and it skips only imagick. The .gitignore of the tree names
-# /vendor and node_modules. A branch reads a setup file at /tmp/setup/<name>. The function
+# /vendor and node_modules. vitess: as caddy, the module cache and the build cache of one build of each package, with
+# no test run; the go command runs 4 jobs (-p 4). The tree has no vendor folder; both caches are below /home/ubuntu.
+# A branch reads a setup file at /tmp/setup/<name>. The function
 # remove_instruction_files removes the agent instruction files below the installed dependency folders that a branch
 # gives it; `find` follows no link. A call with no folder fails and removes nothing. After each branch, the step checks
 # that git status of the tree is clean, and that each file below /home/ubuntu and the tree belongs to `ubuntu`.
@@ -205,6 +219,8 @@ for t in */*/; do
       (cd "$t" && composer install --no-scripts --no-plugins --no-interaction --no-progress --ignore-platform-req=ext-imagick \
         && npm ci --ignore-scripts --no-audit --no-fund)
       remove_instruction_files "$t/vendor" "$t/node_modules" ;;
+    vitess)
+      (cd "$t" && go mod download && go build -p 4 ./...) ;;
     *)
       echo "unknown PRODUCT '$PRODUCT'" >&2
       exit 2 ;;

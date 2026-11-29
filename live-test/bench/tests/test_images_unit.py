@@ -274,7 +274,8 @@ class BuildTest(unittest.TestCase):
                 f"JDK17_VERSION={tools['jdk17']['version']}", f"JDK17_SHA256={tools['jdk17']['sha256']}",
                 f"MAVEN_VERSION={tools['maven']['version']}", f"MAVEN_SHA512={tools['maven']['sha512']}",
                 f"PHP_VERSION={tools['php']['version']}", f"PHP_SHA256={tools['php']['sha256']}",
-                f"COMPOSER_VERSION={tools['composer']['version']}", f"COMPOSER_SHA256={tools['composer']['sha256']}"]
+                f"COMPOSER_VERSION={tools['composer']['version']}", f"COMPOSER_SHA256={tools['composer']['sha256']}",
+                f"VITESS_GO_VERSION={tools['vitess_go']['version']}", f"VITESS_GO_SHA256={tools['vitess_go']['sha256']}"]
         self.assertEqual(["docker", "build", "--progress=plain"]
                          + [part for arg in args for part in ("--build-arg", arg)]
                          + ["-t", "idesense-bench-caddy:p2", "/ctx"], self.build_command())
@@ -345,7 +346,9 @@ class BuildTest(unittest.TestCase):
             raise AssertionError("a call before the check of the recipe")
 
         text = "bench/products.json: the product vitess has no image recipe (image is null)"
-        with mock.patch.object(image.subprocess, "run", stop), mock.patch.object(image, "make_context", stop), \
+        vitess = dict(benchproducts.PRODUCTS["vitess"], image=None)
+        with mock.patch.dict(benchproducts.PRODUCTS, {"vitess": vitess}), \
+                mock.patch.object(image.subprocess, "run", stop), mock.patch.object(image, "make_context", stop), \
                 mock.patch.object(image, "build_pins", stop), mock.patch.object(image, "image_slots", stop):
             with self.assertRaisesRegex(image.RecipeError, "vitess has no image recipe"):
                 image.build("vitess")
@@ -550,6 +553,15 @@ class RecipeTest(unittest.TestCase):
         self.assertNotIn("--ignore-platform-reqs", warm)
         self.assertIn("npm ci --ignore-scripts --no-audit --no-fund", warm)
         self.assertIn('remove_instruction_files "$t/vendor" "$t/node_modules"', warm)
+
+    def test_the_vitess_recipe(self):
+        self.assertEqual({"versions": {"go_version": "go env GOVERSION | sed 's/^go//'"}, "check": "go build ./...",
+                          "setup": []}, benchproducts.PRODUCTS["vitess"]["image"])
+        stage = stage_text("vitess")
+        self.assertEqual("FROM base AS vitess-tools", stage.splitlines()[0])
+        self.assertIn('https://go.dev/dl/go${VITESS_GO_VERSION}.linux-amd64.tar.gz', stage)
+        self.assertIn("ENV PATH=/usr/local/go/bin:/home/ubuntu/go/bin:$PATH", stage)
+        self.assertIn("go mod download && go build -p 4 ./...", warm_text("vitess"))
 
 
 class GateTest(TmpTestCase):
