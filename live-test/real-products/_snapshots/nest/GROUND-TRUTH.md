@@ -26,6 +26,13 @@ These results look wrong, but the IDE returns the same. Do not change the probe 
   `JSQualifiedNameProvider.getQualifiedName` joins `JSClass.getQualifiedName()`, a `.` and the
   member name (bytecode, `plugins/javascript-plugin/lib/modules/intellij.javascript.backend.jar`,
   build WS-263.7307.202), and an anonymous class has no qualified name.
+- **nest: `impls-Server` has 6 anonymous classes with the name `anonymous`.** The tool gives
+  15 implementations: the 15 entries of Go to Implementation of WebStorm ("Choose
+  Implementation of Server (15 found)"). 6 of them are the anonymous classes
+  `new (class extends Server { ... })()` in
+  `packages/microservices/test/nest-microservice.spec.ts` (lines 57, 75, 98, 118, 137 and 219).
+  Each has the name `anonymous`, the kind `CLASS` and no `qualifiedName`. The list shows each
+  one as `anonymous`, with the file as its location.
 - **nest: `hier-caller-isNil-d1` has exactly 100 callers.** 100 is no cap: the tree limit is 200
   nodes, and `truncated` is false. 41 callers are FILE nodes, one for each file that imports
   `isNil`. `ide_find_usages` at the same position gives 41 imports and 78 references in 60
@@ -34,9 +41,6 @@ These results look wrong, but the IDE returns the same. Do not change the probe 
 
 ## Parked rows
 
-- `impls-Server` (#277): 9 implementations. Go to Implementation of WebStorm lists 15, with 6
-  "anonymous" entries: the 6 anonymous classes of
-  `packages/microservices/test/nest-microservice.spec.ts`.
 - `usage-AppModule-bysymbol`, `usage-Module-bysymbol` and `hier-super-NoopAdapter-byname`
   (#269): the product has 73 classes `AppModule`, several declarations of `Module` (the
   decorator function, the class of `packages/core/injector/module.ts`, test classes) and 2

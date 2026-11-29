@@ -46,10 +46,20 @@ The window observations used IntelliJ IDEA 2026.3 (IU-263.7307.200).
   no callee. Each other run gave the 5 callees of the Callees view. The harness took the IDE as
   ready during the sync. See "The Maven project in IntelliJ" in
   `live-test/real-products/_setup/jitsi-videobridge/notes.md`.
+- **jitsi-videobridge: `impls-RtcpListener` gives 3 Kotlin object expressions as Java
+  anonymous classes.** The tool gives 10 implementations: the 10 entries of Go to
+  Implementation of IntelliJ IDEA ("Choose Implementation of RtcpListener (10 found)"). 3 of
+  them are Kotlin object expressions that implement the Java interface, in `Relay.kt` (line
+  277), `RelayEndpointSender.kt` (line 63) and `RelayedEndpoint.kt` (line 80). The IDE shows
+  such an object expression as a Java anonymous class. Their names are
+  `Anonymous in getTransceiver() in Relay`,
+  `Anonymous in getRtcpEventNotifier() in RelayEndpointSender` and
+  `Anonymous in getRtcpEventNotifier() in RelayedEndpoint`, with the kind `CLASS` and no
+  `qualifiedName`. These are the texts of the list entries; the list shows the package
+  `(org.jitsi.videobridge.relay)` as the location.
 - **jitsi-videobridge: parked rows.** Each of these rows shows an open defect (see "Parked
   rows" in `live-test/CONVENTIONS.md`).
 
   | Row | Issue | Defect |
   |---|---|---|
-  | `impls-RtcpListener` | #277 | The tool gives the 7 named classes. Go to Implementation shows 10: also the 3 object expressions (Kotlin) in `Relay.kt`, `RelayEndpointSender.kt` and `RelayedEndpoint.kt` that implement the Java interface. |
   | `find-file-RtpPacket.kt-production-scope` | #271 | The tool gives 6 files. Go to File with the scope "Project Production Files" also lists files that match through the directory path, for example `RtcpFbPliPacket.kt`, `PaddingVideoPacket.kt` and `ParsedVideoPacket.kt`. |

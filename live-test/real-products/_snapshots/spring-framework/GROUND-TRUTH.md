@@ -76,13 +76,30 @@ The window observations used IntelliJ IDEA 2026.3 (IU-263.7307.200).
   between `static class initializer` and the start of the comment after it, and the tool
   writes one (the rules for the white space of a name and of a signature are in
   `docs/USAGE.md`, `ide_file_structure`).
+- **spring-framework: `impls-BeanPostProcessor` has 14 implementations with no name of their
+  own.** The tool gives 76 implementations: the 76 entries of Go to Implementation ("Choose
+  Implementation of BeanPostProcessor (76 found)", IntelliJ IDEA IU-263.7307.200). 14 of them
+  have no name of their own: 13 Java anonymous classes in the test sources and one Kotlin object
+  expression
+  (`spring-context/src/test/kotlin/org/springframework/context/annotation/ConfigurationClassKotlinTests.kt`,
+  line 87). Each has a name of the form `Anonymous in <method>() in <Class>`, the kind `CLASS`
+  and no `qualifiedName`. Each name is equal to the text of its list entry on each character.
+  Three entries have the same text
+  (`Anonymous in nullReturningBeanPostProcessor() in AnnotationConfigApplicationContextTests`,
+  lines 190, 207 and 218). For a nested class the tool gives only the name of the class, and
+  the list shows "Name in Outer".
 - **spring-framework: parked rows.** Each of these rows shows an open defect (see "Parked
   rows" in `live-test/CONVENTIONS.md`).
-  - `impls-BeanPostProcessor` (#277): the tool gives 62 types. Go to Implementation shows "76
-    found": also 13 Java anonymous classes and 1 Kotlin object expression in test sources.
-  - `impls-HandlerMapping-webmvc` (#277): the tool gives 20 types. Go to Implementation shows
-    "21 found": also the anonymous subclass of `AbstractUrlHandlerMapping` in the field
-    `mapping` of `AbstractUrlHandlerMappingTests`.
+  - `impls-HandlerMapping-webmvc` (#386): the tool gives 21 implementations. Go to
+    Implementation shows "Choose Implementation of HandlerMapping (21 found)". 20 rows are equal
+    to the list, also `Anonymous in mapping in AbstractUrlHandlerMappingTests`, the anonymous
+    subclass of `AbstractUrlHandlerMapping` in the field `mapping`. The row of the kind
+    `LAMBDA`
+    (`spring-webmvc/src/test/java/org/springframework/web/servlet/handler/HandlerMappingIntrospectorTests.java`,
+    line 178) has the name
+    `request -> new HandlerExecutionChain(new in getMatchableWhereHandlerMappingDoesNotImplementMatchableInterface() in org.springframework.web.servlet.handler.HandlerMappingIntrospectorTests`.
+    The list shows
+    `request -> {...} in getMatchableWhereHandlerMappingDoesNotImplementMatchableInterface() in HandlerMappingIntrospectorTests`.
   - `hier-sub-BeanPostProcessor-d20` (#304): the anonymous class at
     `GenericApplicationContextTests.java`, line 615, gets the `qualifiedName`
     `org.springframework.beans.factory.support.BeanDefinitionBuilder#setRole`, a method of
