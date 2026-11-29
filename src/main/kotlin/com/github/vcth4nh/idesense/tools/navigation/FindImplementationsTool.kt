@@ -249,7 +249,7 @@ class FindImplementationsTool : AbstractMcpTool() {
                     else "FUNCTIONAL_EXPRESSION"
         }
 
-        val name = buildFunctionalExprName(element)
+        val name = ImplementationLocations.listNameOfHitWithNoName(element)
 
         val qualifiedName = if (kind == "METHOD_REFERENCE") {
             try {
@@ -267,53 +267,6 @@ class FindImplementationsTool : AbstractMcpTool() {
             kind = kind,
             qualifiedName = qualifiedName
         )
-    }
-
-    private fun buildFunctionalExprName(element: PsiElement): String {
-        return try {
-            val methodName = findEnclosingMethodName(element)
-            val className = findEnclosingClassName(element)
-            val exprText = element.text?.take(40) ?: "expression"
-            buildString {
-                append(exprText)
-                if (methodName != null) {
-                    append(" in $methodName()")
-                    if (className != null) append(" in $className")
-                }
-            }
-        } catch (_: Exception) { element.text?.take(40) ?: "expression" }
-    }
-
-    private fun findEnclosingMethodName(element: PsiElement): String? {
-        var current = element.parent
-        var depth = 0
-        while (current != null && depth < 20) {
-            if (psiMethodClass?.isInstance(current) == true) {
-                return (current as? PsiNamedElement)?.name
-            }
-            if (current is PsiNamedElement) {
-                val simpleName = current.javaClass.simpleName.lowercase()
-                if (simpleName.contains("method") || simpleName.contains("function")) {
-                    return current.name
-                }
-            }
-            current = current.parent
-            depth++
-        }
-        return null
-    }
-
-    private fun findEnclosingClassName(element: PsiElement): String? {
-        var current = element.parent
-        var depth = 0
-        while (current != null && depth < 30) {
-            if (psiClassClass?.isInstance(current) == true) {
-                return QualifiedNameUtil.getQualifiedName(current) ?: (current as? PsiNamedElement)?.name
-            }
-            current = current.parent
-            depth++
-        }
-        return null
     }
 }
 
@@ -431,11 +384,12 @@ internal object ImplementationLocations {
 
     /**
      * The name of a hit whose name is null, for example a Java anonymous class or a Kotlin object
-     * expression: the text of the Go to Implementation list of the IDE for the hit (#277). A hit
+     * expression: the text of the Go to Implementation list of the IDE for the hit (#277). Also the
+     * name of a Java lambda or method reference of the functional expression search (#386). A hit
      * with a blank name keeps that name: for a PHP anonymous class, the list text of PhpStorm holds
      * only the namespace, which is the location part of the list item.
      */
-    private fun listNameOfHitWithNoName(element: PsiElement): String =
+    fun listNameOfHitWithNoName(element: PsiElement): String =
         GotoTargetHandler.computePresentation(element, false).presentableText
 
     private fun buildRustMethodName(element: PsiElement, bareName: String): String {
