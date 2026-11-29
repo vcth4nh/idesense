@@ -44,7 +44,6 @@ import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiNamedElement
-import com.intellij.psi.search.searches.DefinitionsScopedSearch
 import com.intellij.util.Processor
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.booleanOrNull
@@ -346,7 +345,7 @@ class ExplainSymbolTool : AbstractMcpTool() {
         var implementationsTruncated: Boolean? = null
         try {
             val collector = ImplementationLocations.Collector(MAX_IMPLEMENTATIONS + 1)
-            DefinitionsScopedSearch.search(target, searchScope, true).forEach(Processor { impl ->
+            ImplementationLocations.searchDefinitions(target, searchScope, warnings, Processor { impl ->
                 ProgressManager.checkCanceled()
                 collector.addInCallback { ImplementationLocations.convert(impl, project, searchScope) }
             })

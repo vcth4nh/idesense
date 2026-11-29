@@ -91,6 +91,42 @@ repository, and an entry here.
   and the tool and the Find tool window give 189: a module has two copies of two test files, so 3
   pairs of object expressions have equal row texts. The join keeps one of two declarations that are
   in different files and drops the other, so the tool does not mirror it (#388).
+- **A `warnings` entry for a searcher that throws** (`ide_find_implementations` and
+  `ide_explain_symbol`). The IDE runs the searchers of the implementation search in
+  `ExecutorsQuery.processResults`. Its exception table for the call of a searcher (offsets 37 to
+  55) passes over the searcher on `IndexNotReadyException` and throws a `ProcessCanceledException`
+  again. It gives each other `Exception` to `LOG.error`, goes on with the next searcher, and after
+  the last searcher returns `true`, as for a complete search (IU-263.7307.200,
+  `lib/intellij.platform.core.jar`, offsets 59 to 95, where a `CancellationException` is thrown
+  again as `CeProcessCanceledException`; IC-251.26927.53 and IU-253.28294.334, `lib/util-8.jar`,
+  offsets 59 to 83, with no handler for `CancellationException`). For `Expression` of
+  JetBrains/Exposed 1.5.0, a searcher of the Kotlin plugin threw for some minutes after the
+  indexing. The popup of Go to Implementation had "55 found", and the Find tool window of the
+  action had 58 results, of 189 outside that state. Whether the IDE showed a notice of an internal
+  error was not observed. The tool returned 58 rows in the minutes after the indexing; the IDE
+  window showed 58 results about 54 minutes later, in a second occurrence of the same exception;
+  nobody compared the two lists (#387). The tool runs the same searchers in the same order,
+  through the same query classes (a `UniqueResultsQuery` of an `ExecutorsQuery`): the searcher
+  that the static initializer of `DefinitionsScopedSearch` registers for the extensions of
+  `com.intellij.definitionsSearch`, then the extensions of `DefinitionsScopedSearch.EP_NAME`
+  (`SmartExtensionPoint.getExtensions`, offsets 98 to 124). Each searcher runs in a `try`. Each
+  `Exception` that is no `IndexNotReadyException` and no `CancellationException`, also a
+  `ControlFlowException`, becomes a `warnings` entry that names the searcher and the exception,
+  and a WARN record (with no throwable for a `ControlFlowException`); the search goes on as in the
+  platform. An `IndexNotReadyException` stops the search, and the call gives the error
+  `index_not_ready`; the implementations facet of `ide_explain_symbol` is then `null`, with a
+  `warnings` entry. A cancellation goes on to `ExecutorsQuery`, and the platform decides. No entry
+  comes for a failure in a search that a searcher runs inside itself (IU-263.7307.200:
+  `ClassImplementationsSearch.processImplementations` calls `ClassInheritorsSearch.search` and
+  `FunctionalExpressionSearch.search`, each an `ExecutorsQuery` of its own,
+  `plugins/java/lib/modules/intellij.java.indexing.impl.jar`, offsets 9 and 38), in the second
+  search of the tool for lambdas and method references (`addFunctionalExpressionImpls`), on a later
+  page whose rows come from a new search because the first collection was full (a page from the
+  cursor has no `warnings` key), or for a cancellation. The rule is "No silent drop" in
+  [PRINCIPLES.md](PRINCIPLES.md) (`ImplementationLocations.searchDefinitions`). A searcher that
+  other code adds with `registerExecutor` on `DefinitionsScopedSearch.INSTANCE` is not in the list
+  of the tool: in the jars of the IDEs of version 2026.3 and of IC-251.26927.53, only the static
+  initializer does that, and a platform test checks the form of the list of the platform.
 - **`ide_find_super_methods` at a method that a Go interface declares.** The tool returns that method
   with an empty hierarchy: a method of an interface has no super method. Go to Super of GoLand works
   on the interface type at this position. The tool gives the type result for a position on the type
@@ -313,8 +349,10 @@ resolution and `ide_find_super_methods`.
   (prevents `NoClassDefFoundError` in IDEs lacking them). JavaScript and TypeScript register
   only a `SuperMethodsProvider`, so their kind comes from the two fallbacks of `getKind`.
 
-**3. `DefinitionsScopedSearch` EP delegation.** `ide_find_implementations` calls the
-platform's `DefinitionsScopedSearch.search()` directly — the same API behind Ctrl+Alt+B.
+**3. `DefinitionsScopedSearch` EP delegation.** `ide_find_implementations` runs the searchers
+of the platform's `DefinitionsScopedSearch.search()` — the same API behind Ctrl+Alt+B — through
+the same query classes, with one `try` for each searcher (see "A `warnings` entry for a searcher
+that throws" above).
 Works for all languages (each plugin registers its own `QueryExecutor`).
 
 **Registration flow** (`ToolRegistry`, during `McpServerService` init):
