@@ -288,7 +288,10 @@ PIN_ARGS = {"BASE_IMAGE": ("image", "base"), "NODE_VERSION": ("image", "node", "
             "RUST_VERSION": ("image", "rust", "version"), "RUSTC_SHA256": ("image", "rust", "rustc_sha256"),
             "CARGO_SHA256": ("image", "rust", "cargo_sha256"), "RUST_STD_SHA256": ("image", "rust", "std_sha256"),
             "RUST_SRC_SHA256": ("image", "rust", "src_sha256"), "RUSTFMT_SHA256": ("image", "rust", "rustfmt_sha256"),
-            "CLIPPY_SHA256": ("image", "rust", "clippy_sha256")}
+            "CLIPPY_SHA256": ("image", "rust", "clippy_sha256"),
+            "JDK25_VERSION": ("image", "jdk25", "version"), "JDK25_SHA256": ("image", "jdk25", "sha256"),
+            "GRADLE_VERSION": ("image", "gradle", "version"), "GRADLE_SHA256": ("image", "gradle", "sha256"),
+            "GRADLE_DIST": ("image", "gradle", "dist_folder")}
 
 
 class PinError(Exception):

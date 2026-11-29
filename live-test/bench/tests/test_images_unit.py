@@ -1,4 +1,5 @@
 import contextlib
+import hashlib
 import io
 import json
 import os
@@ -279,7 +280,10 @@ class BuildTest(unittest.TestCase):
                 f"RUST_VERSION={tools['rust']['version']}", f"RUSTC_SHA256={tools['rust']['rustc_sha256']}",
                 f"CARGO_SHA256={tools['rust']['cargo_sha256']}", f"RUST_STD_SHA256={tools['rust']['std_sha256']}",
                 f"RUST_SRC_SHA256={tools['rust']['src_sha256']}", f"RUSTFMT_SHA256={tools['rust']['rustfmt_sha256']}",
-                f"CLIPPY_SHA256={tools['rust']['clippy_sha256']}"]
+                f"CLIPPY_SHA256={tools['rust']['clippy_sha256']}",
+                f"JDK25_VERSION={tools['jdk25']['version']}", f"JDK25_SHA256={tools['jdk25']['sha256']}",
+                f"GRADLE_VERSION={tools['gradle']['version']}", f"GRADLE_SHA256={tools['gradle']['sha256']}",
+                f"GRADLE_DIST={tools['gradle']['dist_folder']}"]
         self.assertEqual(["docker", "build", "--progress=plain"]
                          + [part for arg in args for part in ("--build-arg", arg)]
                          + ["-t", "idesense-bench-caddy:p2", "/ctx"], self.build_command())
@@ -491,6 +495,9 @@ LYCHEE_CHECK = ("composer check-platform-reqs --no-dev && php -r '"
                 r'class_exists($class) || interface_exists($class) || trait_exists($class) || enum_exists($class) '
                 r'|| exit(1); $n++; } } echo "$n classes of app/ load\n"; $n > 0 || exit(1);' "'")
 # The PHP code has no single quote; in products.json the value is this text (JSON writes "\n" as "\\n").
+SPRING_TEST = ":spring-core-test:test --tests org.springframework.core.test.tools.TestCompilerTests"
+SPRING_GRADLE = ("./gradlew --offline --no-daemon --no-configuration-cache --no-scan --max-workers=4 "
+                 f"-Pkotlin.compiler.execution.strategy=in-process classes {SPRING_TEST} --rerun")
 
 
 class RecipeTest(unittest.TestCase):
@@ -586,6 +593,38 @@ class RecipeTest(unittest.TestCase):
         warm = warm_text("ruff")
         self.assertIn("cargo fetch --locked && cargo check --workspace --locked -j 4", warm)
         self.assertIn("cargo test -p ruff_python_trivia_integration_tests --locked -j 4 --no-run", warm)
+
+    def test_the_spring_framework_recipe(self):
+        self.assertEqual({"versions": {"java_version": "java -XshowSettings:properties -version 2>&1 "
+                                                       "| sed -n 's/^ *java.version = //p'",
+                                       "gradle_version": "ls /home/ubuntu/.gradle/wrapper/dists "
+                                                         "| sed 's/^gradle-//; s/-bin$//'"},
+                          "check": SPRING_GRADLE, "setup": []}, benchproducts.PRODUCTS["spring-framework"]["image"])
+        stage = stage_text("spring-framework")
+        self.assertEqual("FROM base AS spring-framework-tools", stage.splitlines()[0])
+        for part in ("/home/ubuntu/.gradle/wrapper/dists/gradle-${GRADLE_VERSION}-bin/${GRADLE_DIST}",
+                     "https://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip",
+                     "https://github.com/adoptium/temurin25-binaries/releases/download/jdk-${JDK25_VERSION}/",
+                     "sha256sum -c", "chown -R ubuntu:ubuntu /home/ubuntu/.gradle",
+                     "ENV JAVA_HOME=/opt/jdk PATH=/opt/jdk/bin:$PATH"):
+            self.assertIn(part, stage)
+        warm = warm_text("spring-framework")
+        self.assertIn("./gradlew --no-daemon --no-configuration-cache --no-build-cache --no-scan --max-workers=4 "
+                      "-Pkotlin.compiler.execution.strategy=in-process classes", warm)
+        self.assertIn(f"{SPRING_TEST})", warm)
+        self.assertIn("rm -rf /tmp/hsperfdata_ubuntu", warm)
+        self.assertIn("test \"$(find /home/ubuntu/.gradle/wrapper/dists -mindepth 2 -maxdepth 2 -type d | wc -l)\" -eq 1",
+                      warm)
+
+    def test_the_gradle_folder_is_the_wrapper_folder_of_the_pinned_distribution(self):
+        gradle = manifest.load()["image"]["gradle"]
+        url = f"https://services.gradle.org/distributions/gradle-{gradle['version']}-bin.zip"
+        n, digits, folder = int(hashlib.md5(url.encode()).hexdigest(), 16), "0123456789abcdefghijklmnopqrstuvwxyz", ""
+        while n:
+            n, r = divmod(n, 36)
+            folder = digits[r] + folder
+        self.assertEqual(folder, gradle["dist_folder"])
+        self.assertEqual("d4tj7w02tcgubx9zk9hbippn6", folder)
 
 
 class GateTest(TmpTestCase):

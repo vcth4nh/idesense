@@ -179,6 +179,32 @@ install_component "clippy-${RUST_VERSION}-x86_64-unknown-linux-gnu" "${CLIPPY_SH
 rm -rf /tmp/rust
 EOF
 
+# spring-framework: Temurin JDK 25 from the Adoptium release on GitHub, as the JDK 17 of jitsi-videobridge, and the
+# Gradle distribution that the wrapper of the tree names. The SHA-256 of the JDK is that of the release file
+# <archive>.sha256.txt and of https://api.adoptium.net/v3/assets/feature_releases/25/ga. The SHA-256 of Gradle is that
+# of https://services.gradle.org/distributions/gradle-<GRADLE_VERSION>-bin.zip.sha256. The wrapper of the tree has no
+# distributionSha256Sum. So the stage puts the checked archive into the wrapper folder of its URL (GRADLE_DIST, the
+# base 36 of the MD5 of the URL), and the wrapper unpacks this archive and downloads nothing. Gradle runs on this JDK,
+# and the toolchain of the build (language version 25) takes it: the build has no toolchain resolver.
+FROM base AS spring-framework-tools
+ARG JDK25_VERSION
+ARG JDK25_SHA256
+ARG GRADLE_VERSION
+ARG GRADLE_SHA256
+ARG GRADLE_DIST
+RUN file="OpenJDK25U-jdk_x64_linux_hotspot_$(echo "${JDK25_VERSION}" | tr + _).tar.gz" \
+ && curl -fsSLo /tmp/jdk.tar.gz "https://github.com/adoptium/temurin25-binaries/releases/download/jdk-${JDK25_VERSION}/${file}" \
+ && echo "${JDK25_SHA256}  /tmp/jdk.tar.gz" | sha256sum -c - \
+ && mkdir /opt/jdk \
+ && tar -xzf /tmp/jdk.tar.gz -C /opt/jdk --strip-components=1 --no-same-owner \
+ && rm /tmp/jdk.tar.gz
+RUN dist="/home/ubuntu/.gradle/wrapper/dists/gradle-${GRADLE_VERSION}-bin/${GRADLE_DIST}" \
+ && mkdir -p "${dist}" \
+ && curl -fsSLo "${dist}/gradle-${GRADLE_VERSION}-bin.zip" "https://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip" \
+ && echo "${GRADLE_SHA256}  ${dist}/gradle-${GRADLE_VERSION}-bin.zip" | sha256sum -c - \
+ && chown -R ubuntu:ubuntu /home/ubuntu/.gradle
+ENV JAVA_HOME=/opt/jdk PATH=/opt/jdk/bin:$PATH
+
 FROM ${PRODUCT}-tools AS product
 ARG PRODUCT
 ARG SLOTS_ROOT
@@ -221,6 +247,12 @@ EOF
 # of the other platforms), then the check of each package of the workspace, then the build of the tests of one small
 # crate with no run (ruff_python_trivia_integration_tests; most of its tests are insta snapshot tests). The gate check
 # runs the same check and these tests. cargo runs 4 jobs (-j 4). The .gitignore of the tree names target/.
+# spring-framework: the Gradle wrapper with the flags of the setup of spring-framework: the compile of each main source
+# set (`classes`), then one test class of a small project (TestCompilerTests of spring-core-test), so that the Gradle
+# home has each plugin and dependency of the gate check, which runs the same tasks. Gradle runs 4 workers and the Kotlin
+# compiler in the Gradle process; with --no-daemon, the build daemon stops at the end of the build. The step removes the
+# performance data folder of the JVMs in /tmp, and checks that the wrapper made no second distribution folder. The
+# .gitignore of the tree names .gradle, the build folders and /.kotlin/.
 # A branch reads a setup file at /tmp/setup/<name>. The function
 # remove_instruction_files removes the agent instruction files below the installed dependency folders that a branch
 # gives it; `find` follows no link. A call with no folder fails and removes nothing. After each branch, the step checks
@@ -260,6 +292,11 @@ for t in */*/; do
     ruff)
       (cd "$t" && cargo fetch --locked && cargo check --workspace --locked -j 4 \
         && cargo test -p ruff_python_trivia_integration_tests --locked -j 4 --no-run) ;;
+    spring-framework)
+      (cd "$t" && ./gradlew --no-daemon --no-configuration-cache --no-build-cache --no-scan --max-workers=4 -Pkotlin.compiler.execution.strategy=in-process classes \
+        :spring-core-test:test --tests org.springframework.core.test.tools.TestCompilerTests)
+      rm -rf /tmp/hsperfdata_ubuntu
+      test "$(find /home/ubuntu/.gradle/wrapper/dists -mindepth 2 -maxdepth 2 -type d | wc -l)" -eq 1 ;;
     *)
       echo "unknown PRODUCT '$PRODUCT'" >&2
       exit 2 ;;

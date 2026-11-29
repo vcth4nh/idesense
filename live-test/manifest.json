@@ -71,6 +71,15 @@
       "src_sha256": "59f02b4f23fd8d7193a3cb17ea192255ccf02f1109783d7988521334891d27ae",
       "rustfmt_sha256": "810f7dcfe64bdaf3e10cbe942274f76cdab2ffca813bfafc75e9d86a6809f039",
       "clippy_sha256": "66f93a616bc84939e116e960599b3bc122be7b51f6562bad71011a64a9293dc3"
+    },
+    "jdk25": {
+      "version": "25.0.5.1+2",
+      "sha256": "760f91b22c3efc9bd1b64ff950598231be82928cc807e30691a0e7a2995a62c0"
+    },
+    "gradle": {
+      "version": "9.7.0",
+      "sha256": "84fbba45c7f4c64abc77460e1c00f541e9f960e3c7ed2538f1ede19eacd873ae",
+      "dist_folder": "d4tj7w02tcgubx9zk9hbippn6"
     }
   },
   "models": [
