@@ -172,8 +172,10 @@ EOF
 # the link node_modules/webpack -> .., as `yarn link webpack` of the lint job of the webpack CI and setup/setup.js make
 # it. Two example configs of the type check require webpack. The install runs no prepare script, so husky sets no git
 # hooks path; the branch checks it. jitsi-videobridge: the dependencies and plugins of the three modules
-# (`dependency:go-offline`, the command of the setup), then one compile of the main code, so that ~/.m2 has each
-# artifact of the offline check. Maven runs one job. The .gitignore of the tree names target/. lychee: the locked
+# (`dependency:go-offline`, the command of the setup), then one compile of the main code, then one small test of each
+# module, so that ~/.m2 has each artifact of the offline check. Surefire gets its test provider only when a test runs,
+# and `dependency:go-offline` does not get it. Then the branch removes the logs of the Kotlin daemon and the JVM
+# files that the build left in /tmp. Maven runs one job. The .gitignore of the tree names target/. lychee: the locked
 # composer packages with no script of the product and no composer plugin, then the locked npm packages with no script.
 # composer checks the PHP and the extensions of the image, and it skips only imagick. The .gitignore of the tree names
 # /vendor and node_modules. A branch reads a setup file at /tmp/setup/<name>. The function
@@ -207,7 +209,9 @@ for t in */*/; do
       test -z "$(git -C "$t" config --get core.hooksPath)"
       remove_instruction_files "$t/node_modules" ;;
     jitsi-videobridge)
-      (cd "$t" && mvn -B -ntp dependency:go-offline && mvn -B -ntp compile) ;;
+      (cd "$t" && mvn -B -ntp dependency:go-offline && mvn -B -ntp compile \
+        && mvn -B -ntp test -Dtest=ByteBufferUtilsKtTest,RtpExtensionTypeTest,JvbLastNKtTest)
+      rm -rf /tmp/kotlin-daemon.* /tmp/hsperfdata_ubuntu ;;
     lychee)
       (cd "$t" && composer install --no-scripts --no-plugins --no-interaction --no-progress --ignore-platform-req=ext-imagick \
         && npm ci --ignore-scripts --no-audit --no-fund)

@@ -496,6 +496,8 @@ LYCHEE_CHECK = ("composer check-platform-reqs --no-dev && php -r '"
                 r'|| exit(1); $n++; } } echo "$n classes of app/ load\n"; $n > 0 || exit(1);' "'"
                 " && vendor/bin/phpunit --no-coverage tests/Unit/Rules/StringRuleTest.php")
 # The PHP code has no single quote; in products.json the value is this text (JSON writes "\n" as "\\n").
+# One small test of each module of jitsi-videobridge: rtp, jitsi-media-transform, jvb.
+JITSI_TESTS = "ByteBufferUtilsKtTest,RtpExtensionTypeTest,JvbLastNKtTest"
 
 
 class RecipeTest(unittest.TestCase):
@@ -533,14 +535,19 @@ class RecipeTest(unittest.TestCase):
         self.assertEqual({"versions": {"java_version": "java -XshowSettings:properties -version 2>&1 "
                                                        "| sed -n 's/^ *java.version = //p'",
                                        "maven_version": "mvn -B -v | head -1 | cut -d' ' -f3"},
-                          "check": "mvn -B -ntp -o compile", "setup": []},
+                          "check": f"mvn -B -ntp -o test -Dtest={JITSI_TESTS}", "setup": []},
                          benchproducts.PRODUCTS["jitsi-videobridge"]["image"])
         stage = stage_text("jitsi-videobridge")
         self.assertEqual("FROM base AS jitsi-videobridge-tools", stage.splitlines()[0])
         for part in ('sha256sum -c', 'sha512sum -c', "ENV JAVA_HOME=/opt/jdk", "MAVEN_OPTS=-Xmx3g",
                      "https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/${MAVEN_VERSION}/"):
             self.assertIn(part, stage)
-        self.assertIn("mvn -B -ntp dependency:go-offline && mvn -B -ntp compile", warm_text("jitsi-videobridge"))
+        warm = warm_text("jitsi-videobridge")
+        # Surefire gets its test provider only when a test runs: one small test of each module.
+        self.assertIn("mvn -B -ntp dependency:go-offline && mvn -B -ntp compile \\\n"
+                      f"        && mvn -B -ntp test -Dtest={JITSI_TESTS})", warm)
+        self.assertNotIn("failIfNoSpecifiedTests", warm + benchproducts.PRODUCTS["jitsi-videobridge"]["image"]["check"])
+        self.assertTrue(warm.endswith("\n      rm -rf /tmp/kotlin-daemon.* /tmp/hsperfdata_ubuntu ;;"), warm)
 
     def test_the_lychee_recipe(self):
         self.assertEqual({"versions": {"php_version": "php -r 'echo PHP_VERSION, PHP_EOL;'",
