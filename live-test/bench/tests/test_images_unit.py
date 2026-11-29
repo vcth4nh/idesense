@@ -392,6 +392,18 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(["lib/.idea/keep.xml", "lib/CLAUDE.md", "node_modules/f/README.md"], files_below(tree))
         self.assertTrue(os.path.islink(os.path.join(tree, "node_modules", "webpack")))
 
+    def test_the_removal_of_the_instruction_files_refuses_a_call_with_no_folder(self):
+        # With no folder, `find` searches the current folder.
+        line = next(l.strip() for l in dockerfile_code() if l.strip().startswith("remove_instruction_files() {"))
+        tree = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tree)
+        write(tree, "CLAUDE.md", "text of CLAUDE.md\n")
+
+        r = subprocess.run(["sh", "-c", line + "\nremove_instruction_files"], cwd=tree)
+
+        self.assertNotEqual(0, r.returncode)
+        self.assertEqual(["CLAUDE.md"], files_below(tree))
+
     def test_the_usage_takes_the_products_of_the_table(self):
         code, err = main_with_stderr(["gate", "other"])
         self.assertEqual(2, code)

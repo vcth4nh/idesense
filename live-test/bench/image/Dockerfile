@@ -94,11 +94,11 @@ EOF
 # tree (a failed test does not stop the build; the gate checks the tests). beets: the locked
 # environment with the system Python 3.12. A branch reads a setup file at /tmp/setup/<name>. The function
 # remove_instruction_files removes the agent instruction files below the installed dependency folders that a branch
-# gives it; `find` follows no link. After each branch, the step checks that git status of the tree is clean, and that
-# each file below /home/ubuntu and the tree belongs to `ubuntu`.
+# gives it; `find` follows no link. A call with no folder fails and removes nothing. After each branch, the step
+# checks that git status of the tree is clean, and that each file below /home/ubuntu and the tree belongs to `ubuntu`.
 RUN --mount=type=bind,source=setup,target=/tmp/setup <<'EOF'
 set -eu
-remove_instruction_files() { find "$@" \( -name CLAUDE.md -o -name AGENTS.md -o -name GEMINI.md -o -name .cursorrules -o -name .claude -o -name .cursor -o -name .idea \) -prune -exec rm -rf {} +; }
+remove_instruction_files() { [ "$#" -gt 0 ] || return 1; find "$@" \( -name CLAUDE.md -o -name AGENTS.md -o -name GEMINI.md -o -name .cursorrules -o -name .claude -o -name .cursor -o -name .idea \) -prune -exec rm -rf {} +; }
 for t in */*/; do
   t="${t%/}"
   case "$PRODUCT" in
