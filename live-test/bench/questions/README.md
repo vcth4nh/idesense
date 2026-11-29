@@ -41,7 +41,9 @@ answer is relative to the root of the checkout, and each line number starts at 1
 A question of the wide set has five paragraphs: the first sentence, the task, the conventions
 paragraph, one answer sentence and the answer format. The conventions paragraph is the same in
 each question of the wide set. It says what counts as a part of the answer and how to read the
-task. The answer sentence says which line of each place counts. The task names no mechanism.
+task. The answer sentence says which line the answer gives for each thing of the list, for
+example the line that holds the name of a function, or the line of a call. The task names no
+mechanism.
 
 ## A key
 
@@ -183,13 +185,14 @@ planted tree have the paths and the line numbers of the checkout at the pin.
 
 A maintainer can change a key or the text of a question, in a commit that a maintainer reviews.
 The question keeps its name. A batch is a set of runs of the benchmark by the maintainers. The
-summaries of the batches are in `live-test/bench/ledger/`. Each batch records the SHA-256 of the
-question file and of the key file of each question. `bench qfiles rescore` scores the stored
-answers again with the present keys. After a change of a question text, the maintainers answer
-the new text one time with the control arm: an agent with no plugin tools. They review each line
-where this answer and the key differ. After this review, a batch can use the text. A batch before
-the change and a batch after it do not compare for this question. To compare a score with a batch
-of the maintainers, use the files of the same commit.
+summaries of the batches are in `live-test/bench/ledger/`. To compare a score with a batch of the
+maintainers, use the question and key files of the same commit.
+
+**For the maintainers.** Each batch records the SHA-256 of the question file and of the key file
+of each question. A batch before a change and a batch after it do not compare for that question.
+After a change of a question text, the maintainers answer the new text one time with the control
+arm (arm `C`: an agent with no plugin tools). They review each line where this answer and the key
+differ. After this review, a batch can use the text.
 
 ## More
 
