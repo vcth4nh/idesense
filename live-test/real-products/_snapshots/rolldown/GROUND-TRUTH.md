@@ -10,13 +10,16 @@ These results look wrong, but the IDE returns the same. Do not change the probe 
   at the same line: `TestPlugin` (2 blocks, line 10), `Test` (2 blocks, line 11) and
   `EmitChunkPlugin` (3 blocks, line 17). The popup shows one row
   `EmitChunkPlugin (in mod.rs[16])` for the 3 blocks.
+- **rolldown: `explain-Plugin-rust-qualified-name` resolves the printed qualified name of the
+  trait.** The printed `qualifiedName` of the trait, `rolldown_plugin::plugin::Plugin`,
+  resolves to the trait `Plugin` (`crates/rolldown_plugin/src/plugin.rs`, line 32). Each of its
+  10 `implementations` is a row of `impls-Plugin-trait`.
 - **rolldown: parked rows.** Each of these rows shows an open defect (see "Parked rows" in
   `live-test/CONVENTIONS.md`).
 
   | Row | Issue | Defect |
   |---|---|---|
   | `explain-Plugin-ambiguous`, `usage-Chunk-bysymbol` | #269 | a name that a Rust item and a TypeScript declaration share resolves to the TypeScript declaration with no `candidates` (`Plugin`: an interface and a trait; `Chunk`: a type alias and 3 structs) |
-  | `explain-Plugin-rust-qualified-name` | #273 | the printed `qualifiedName` of the trait, `rolldown_plugin::plugin::Plugin`, gives "Ambiguous symbol" with 2 candidates |
   | `find-class-ModuleIdx-macro` | #188 | the struct `ModuleIdx` of `oxc_index::define_index_type!` is absent; Go to Class of RustRover lists it and opens `module_idx.rs:3:16` |
   | `def-ModuleIdx-via-reexport-macro`, `def-HookUsage-generated`, `def-HookUsage.Transform-bitflags` | #188 | the position is correct, but an item that a macro call makes gets the `kind` `SYMBOL`; the Structure tool window shows `HookUsage` as a struct |
   | `file-structure-hook_usage.rs-generated` | #190 | the default outline says "File is empty or has no parseable structure."; the Structure tool window and the File Structure popup show `HookUsage` and `null: ()` |

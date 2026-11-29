@@ -13,7 +13,8 @@ the pin check and the build context.
 `aids/` (the skill folder of the plugin, and `rule.txt` for a product with a server name), `setup/` and
 `ws/<slot id>/<product>/` for each tree of the product (`tree_names`), at its slot path of `trees.load_slots()`
 (below `trees.SLOTS_ROOT`). `setup/` has a copy of each file of `setup` of the recipe, from
-live-test/real-products/_setup/<product>/ (SETUP_SRC). An absent setup file stops `build` before the docker call.
+live-test/real-products/_setup/<product>/ (SETUP_SRC). An absent setup file stops `build` before the build context,
+with one line (`bench/products.json: the setup file <path> of the product <product> is absent`) and exit 2.
 A context tree has the files of the master manifest BENCH/trees/<tree>.manifest minus the
 agent instruction files of the product and minus `.idea`, `.venv` and `.git` (see `left_out`), and each copied file
 has the hash of the manifest. Then it builds the image idesense-bench-<product>:p2 (image/Dockerfile makes a new
@@ -35,10 +36,15 @@ FAIL for each check. It exits 0 only when each check passes. The check `claude -
 agent version of `live-test/manifest.json`. A product of TEST_COMMANDS runs its test baseline in each tree, and the
 output goes to BENCH/scratch/image-gate/<product>/<tree>-tests.log. Another product runs the `check` command of its
 recipe in each tree, with no network and the bound CHECK_LIMIT, and the output goes to
-BENCH/scratch/image-gate/<product>/<tree>-check.log. This check passes with exit 0. The check `no language server`
+BENCH/scratch/image-gate/<product>/<tree>-check.log. This check passes with exit 0. The repository of each tree is
+as a new clone: each object is in one pack, the ref of the branch is a file, and `.git` has no `gc.pid` and no
+`gc.log*` file (the check `git packed`). The check `no language server`
 looks on PATH and in `.venv/bin` of each tree for each name of LANGUAGE_SERVERS, the language servers of the
-languages of the table. The check of the instruction files also looks for each `left_out` path of the product. The
-names check looks for a folder name with a word of LEAK_WORDS. It skips the tree and the package caches CACHE_DIRS,
+languages of the table. The check of the instruction files looks in each tree, with the dependency folders inside
+the tree (`.venv`, `node_modules`, `vendor`), for each name of INSTRUCTION_NAMES, for
+`.github/copilot-instructions.md` and for each `left_out` path of the product. The image cleans the tree and each
+dependency folder inside the tree. A package cache in the home folder (for example the yarn cache) keeps its content
+as the package manager wrote it, and the check does not look in it. The names check looks for a folder name with a word of LEAK_WORDS. It skips the tree and the package caches CACHE_DIRS,
 because a third-party package can have such a folder name (for example `benches`). A product with no server name gets
 no check of the aid `rule`.
 
@@ -72,7 +78,7 @@ GO_MODULE_CACHE = "/home/ubuntu/go/pkg/mod"
 # The package caches of the languages. The names check of the gate skips them.
 CACHE_DIRS = (GO_MODULE_CACHE, "/home/ubuntu/.cache/uv", "/home/ubuntu/.cargo", "/home/ubuntu/.m2",
               "/home/ubuntu/.gradle", "/home/ubuntu/.cache/yarn", "/home/ubuntu/.yarn", "/home/ubuntu/.npm",
-              "/home/ubuntu/.cache/composer", "/home/ubuntu/.cache/node")
+              "/home/ubuntu/.composer/cache", "/home/ubuntu/.cache/node")
 SETUP_SRC = os.path.join(trees.WT, "live-test", "real-products", "_setup")
 
 # McpToolWindowPanel.getAgentRuleText, with `serverName` of the IDE.
@@ -146,7 +152,7 @@ def tree_names(product: str) -> list[str]:
 
 
 class RecipeError(Exception):
-    """The product has no image recipe in bench/products.json."""
+    """The product has no image recipe in bench/products.json, or a setup file of its recipe is absent."""
 
 
 def _recipe(product: str) -> dict:
@@ -219,7 +225,13 @@ def make_context(product: str, ctx: str | None = None, trees_root: str = trees.T
                  slots: dict | None = None) -> str:
     """Make the build context of the product (a new folder) and return its path. Each tree goes to
     ws/<slot id>/<product>/, from the master tree and the master manifest below trees_root. Each setup file of the
-    recipe goes to setup/, from SETUP_SRC/<product>/; an absent file raises FileNotFoundError."""
+    recipe goes to setup/, from SETUP_SRC/<product>/; an absent file raises RecipeError before the first write."""
+    recipe = benchproducts.PRODUCTS[product]["image"]
+    names = recipe["setup"] if recipe else []
+    for name in names:
+        if not os.path.isfile(os.path.join(SETUP_SRC, product, name)):
+            raise RecipeError(f"bench/products.json: the setup file live-test/real-products/_setup/{product}/{name} "
+                              f"of the product {product} is absent")
     ctx = ctx or os.path.join(CTX_ROOT, product)
     if os.path.lexists(ctx):
         shutil.rmtree(ctx)
@@ -229,8 +241,7 @@ def make_context(product: str, ctx: str | None = None, trees_root: str = trees.T
     write_aids(os.path.join(ctx, "aids"), benchproducts.server_name(product))
     setup = os.path.join(ctx, "setup")
     os.makedirs(setup)
-    recipe = benchproducts.PRODUCTS[product]["image"]
-    for name in recipe["setup"] if recipe else []:
+    for name in names:
         shutil.copy2(os.path.join(SETUP_SRC, product, name), setup)
     for tree, entry in image_slots(product, slots).items():
         copy_context_tree(os.path.join(trees_root, tree), os.path.join(trees_root, tree + ".manifest"),
@@ -283,6 +294,7 @@ PIN_ARGS = {"BASE_IMAGE": ("image", "base"), "NODE_VERSION": ("image", "node", "
             "MAVEN_VERSION": ("image", "maven", "version"), "MAVEN_SHA512": ("image", "maven", "sha512"),
             "PHP_VERSION": ("image", "php", "version"), "PHP_SHA256": ("image", "php", "sha256"),
             "COMPOSER_VERSION": ("image", "composer", "version"), "COMPOSER_SHA256": ("image", "composer", "sha256"),
+            "IMAGICK_VERSION": ("image", "imagick", "version"), "IMAGICK_SHA256": ("image", "imagick", "sha256"),
             "VITESS_GO_VERSION": ("image", "vitess_go", "version"),
             "VITESS_GO_SHA256": ("image", "vitess_go", "sha256"),
             "RUST_VERSION": ("image", "rust", "version"), "RUSTC_SHA256": ("image", "rust", "rustc_sha256"),
@@ -453,6 +465,34 @@ def pytest_failed(out: str) -> list[str]:
     return [line[len("FAILED "):].split(" - ", 1)[0] for line in out.splitlines() if line.startswith("FAILED ")]
 
 
+def git_packed_script(path: str) -> str:
+    """The script of the gate check `git packed` in the tree at path; `git_packed_result` reads its output."""
+    return f"""cd {shlex.quote(path)} || exit 1
+ref="$(git symbolic-ref HEAD)" || exit 1
+if [ -f ".git/$ref" ]; then echo "ref $ref file"; else echo "ref $ref none"; fi
+git count-objects -v | sed -n 's/^count: /loose /p'
+for f in .git/gc.pid .git/gc.log*; do if [ -e "$f" ]; then echo "gc $f"; fi; done
+"""
+
+
+def git_packed_result(out: str, returncode: int) -> tuple[bool, str]:
+    """(PASS?, detail) for the output of `git_packed_script`: PASS with exit 0, 0 loose objects, the ref of the branch
+    as a file and no gc.pid or gc.log* file in .git."""
+    ref, loose, gc = "", None, []
+    for line in out.splitlines():
+        kind, _, rest = line.partition(" ")
+        if kind == "ref":
+            ref = rest
+        elif kind == "loose":
+            loose = rest
+        elif kind == "gc":
+            gc.append(rest)
+    name, _, form = ref.partition(" ")
+    ok = returncode == 0 and loose == "0" and form == "file" and not gc
+    return ok, (f"exit {returncode}, loose objects {loose or 'unknown'}, branch ref {name or 'unknown'} "
+                f"{'is a file' if form == 'file' else 'is no file'}, gc files {gc or 'none'}")
+
+
 def _skill_listing(prefix: str) -> list[str]:
     """`sha256sum` lines for the files of the skill folder, below prefix, sorted by path."""
     lines = []
@@ -548,7 +588,7 @@ def gate(product: str) -> int:
                        f"if [ -e {path}/.github/copilot-instructions.md ]; then echo {path}/.github/copilot-instructions.md; fi"
                        + "".join(f"; if [ -e {q} ]; then echo {q}; fi"
                                  for q in (shlex.quote(f"{path}/{p}") for p in product_left_out)))
-        check(f"no instruction file {tree}", r.returncode == 0 and not r.stdout.strip(),
+        check(f"no instruction file in the tree {tree}", r.returncode == 0 and not r.stdout.strip(),
               f"found: {r.stdout.split() or 'none'}")
 
     for tree in tree_names(product):
@@ -558,6 +598,10 @@ def gate(product: str) -> int:
         commits, commit, status = lines[0:1], lines[1:2], lines[2:]
         check(f"git {tree}", r.returncode == 0 and commits == ["1"] and commit == [COMMIT] and not status,
               f"commits {commits}, {commit}, git status lines {len(status)}")
+
+    for tree in tree_names(product):
+        r = bash(name, git_packed_script(slots[tree]["path"]))
+        check(f"git packed {tree}", *git_packed_result(r.stdout, r.returncode))
 
     aid_files = {"none": [], "skill": _skill_listing(".claude/skills/idesense")}
     server = benchproducts.server_name(product)

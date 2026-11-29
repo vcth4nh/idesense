@@ -161,9 +161,20 @@ class ContextTest(TmpTestCase):
             with open(os.path.join(ctx, "setup", "constraints.txt"), encoding="utf-8") as f:
                 self.assertEqual("a==1\n", f.read())
 
+            text = ("bench/products.json: the setup file live-test/real-products/_setup/django/absent.txt of the "
+                    "product django is absent")
             with mock.patch.dict(benchproducts.PRODUCTS, django(["absent.txt"])):
-                with self.assertRaises(FileNotFoundError):
+                with self.assertRaisesRegex(image.RecipeError, "^" + re.escape(text) + "$"):
                     image.make_context("django", ctx2, masters, slots)
+                self.assertFalse(os.path.lexists(ctx2), "no write before the check of the setup files")
+
+                # `build` prints one line and exits 2, with no docker call.
+                calls = []
+                with mock.patch.object(image, "CTX_ROOT", os.path.join(self.tmp, "ctx-root")), \
+                        mock.patch.object(image, "image_slots", lambda product: slots), \
+                        mock.patch.object(image.subprocess, "run", lambda cmd, **kw: calls.append(cmd)):
+                    self.assertEqual((2, text + "\n"), main_with_stderr(["build", "django"]))
+                self.assertEqual([], calls)
 
     def test_context_holds_no_tracked_question_and_no_tracked_key(self):
         key_files = set(os.listdir(qfiles.KEYS))
@@ -276,6 +287,7 @@ class BuildTest(unittest.TestCase):
                 f"MAVEN_VERSION={tools['maven']['version']}", f"MAVEN_SHA512={tools['maven']['sha512']}",
                 f"PHP_VERSION={tools['php']['version']}", f"PHP_SHA256={tools['php']['sha256']}",
                 f"COMPOSER_VERSION={tools['composer']['version']}", f"COMPOSER_SHA256={tools['composer']['sha256']}",
+                f"IMAGICK_VERSION={tools['imagick']['version']}", f"IMAGICK_SHA256={tools['imagick']['sha256']}",
                 f"VITESS_GO_VERSION={tools['vitess_go']['version']}", f"VITESS_GO_SHA256={tools['vitess_go']['sha256']}",
                 f"RUST_VERSION={tools['rust']['version']}", f"RUSTC_SHA256={tools['rust']['rustc_sha256']}",
                 f"CARGO_SHA256={tools['rust']['cargo_sha256']}", f"RUST_STD_SHA256={tools['rust']['std_sha256']}",
@@ -378,6 +390,53 @@ class BuildTest(unittest.TestCase):
         code = dockerfile_code()
         self.assertIn('  git -C "$t" add -A -f', code)
         self.assertNotIn('  git -C "$t" add -A', code)
+
+    def git_env(self, home):
+        return {**os.environ, "HOME": home, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+
+    def test_the_git_step_packs_the_repository_and_leaves_no_gc_file(self):
+        # For a large tree, a commit starts `git gc --auto` in the background, and the end of the RUN step stops it.
+        code = dockerfile_code()
+        # The git step is the first heredoc of the product stage: a tools stage can have a heredoc too.
+        at = code.index("RUN <<'EOF'", code.index("FROM ${PRODUCT}-tools AS product"))
+        step = "\n".join(code[at + 1:code.index("EOF", at)])
+        self.assertIn('  git -C "$t" -c gc.auto=0 commit -q -m "Initial commit"', step.splitlines())
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        tree = os.path.join(root, "0aaa", "demo")
+        for rel in ("main.go", "sub/a.txt", "build/out.bin"):
+            write(tree, rel, f"text of {rel}\n")
+        write(tree, ".gitignore", "build/\n")
+        env = self.git_env(root)
+
+        subprocess.run(["sh", "-c", step], cwd=root, env=env, check=True, capture_output=True)
+
+        r = subprocess.run(["bash", "-c", image.git_packed_script(tree)], env=env, capture_output=True, text=True)
+        self.assertEqual((True, "exit 0, loose objects 0, branch ref refs/heads/master is a file, gc files none"),
+                         image.git_packed_result(r.stdout, r.returncode))
+        self.assertFalse(os.path.exists(os.path.join(tree, ".git", "packed-refs")))
+        self.assertFalse(os.path.exists(os.path.join(tree, ".git", "info", "refs")), "no file for a dumb server")
+        counts = dict(line.split(": ") for line in git(tree, "count-objects", "-v").splitlines())
+        self.assertEqual(("8", "1"), (counts["in-pack"], counts["packs"]), "4 files, 3 trees and 1 commit in one pack")
+
+    def test_the_git_packed_check_finds_the_files_of_a_stopped_gc(self):
+        repo = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, repo)
+        write(repo, "a.txt", "alpha\n")
+        env = self.git_env(repo)
+        for args in (["init", "-q"], ["add", "a.txt"], ["-c", "user.name=x", "-c", "user.email=x@x", "-c", "gc.auto=0",
+                                                         "commit", "-q", "-m", "m"], ["pack-refs", "--all"]):
+            subprocess.run(["git", "-C", repo, *args], env=env, check=True, capture_output=True)
+        write(repo, ".git/gc.pid", "1 host\n")
+        write(repo, ".git/gc.log.lock", "")
+
+        r = subprocess.run(["bash", "-c", image.git_packed_script(repo)], env=env, capture_output=True, text=True)
+
+        self.assertEqual((False, "exit 0, loose objects 3, branch ref refs/heads/master is no file, "
+                                 "gc files ['.git/gc.pid', '.git/gc.log.lock']"),
+                         image.git_packed_result(r.stdout, r.returncode))
+        self.assertEqual((False, "exit 1, loose objects unknown, branch ref unknown is no file, gc files none"),
+                         image.git_packed_result("", 1))
 
     def test_the_warm_step_mounts_the_setup_folder_and_checks_each_tree(self):
         code = dockerfile_code()
@@ -489,12 +548,15 @@ class BuildTest(unittest.TestCase):
             self.assertIn("\nARG SLOTS_ROOT\n", stage, stage.splitlines()[0])
 
 
-LYCHEE_CHECK = ("composer check-platform-reqs --no-dev && php -r '"
+LYCHEE_CHECK = ("composer check-platform-reqs && php -r '"
                 r'$map = require "vendor/composer/autoload_classmap.php"; require "vendor/autoload.php"; $n = 0; '
                 r'foreach ($map as $class => $file) { if (str_starts_with($file, getcwd() . "/app/")) { '
                 r'class_exists($class) || interface_exists($class) || trait_exists($class) || enum_exists($class) '
-                r'|| exit(1); $n++; } } echo "$n classes of app/ load\n"; $n > 0 || exit(1);' "'")
+                r'|| exit(1); $n++; } } echo "$n classes of app/ load\n"; $n > 0 || exit(1);' "'"
+                " && vendor/bin/phpunit --no-coverage tests/Unit/Rules/StringRuleTest.php")
 # The PHP code has no single quote; in products.json the value is this text (JSON writes "\n" as "\\n").
+# One small test of each module of jitsi-videobridge: rtp, jitsi-media-transform, jvb.
+JITSI_TESTS = "ByteBufferUtilsKtTest,RtpExtensionTypeTest,JvbLastNKtTest"
 SPRING_TEST = ":spring-core-test:test --tests org.springframework.core.test.tools.TestCompilerTests"
 SPRING_GRADLE = ("./gradlew --offline --no-daemon --no-configuration-cache --no-scan --max-workers=4 "
                  f"-Pkotlin.compiler.execution.strategy=in-process classes {SPRING_TEST} --rerun")
@@ -545,14 +607,19 @@ class RecipeTest(unittest.TestCase):
         self.assertEqual({"versions": {"java_version": "java -XshowSettings:properties -version 2>&1 "
                                                        "| sed -n 's/^ *java.version = //p'",
                                        "maven_version": "mvn -B -v | head -1 | cut -d' ' -f3"},
-                          "check": "mvn -B -ntp -o compile", "setup": []},
+                          "check": f"mvn -B -ntp -o test -Dtest={JITSI_TESTS}", "setup": []},
                          benchproducts.PRODUCTS["jitsi-videobridge"]["image"])
         stage = stage_text("jitsi-videobridge")
         self.assertEqual("FROM base AS jitsi-videobridge-tools", stage.splitlines()[0])
         for part in ('sha256sum -c', 'sha512sum -c', "ENV JAVA_HOME=/opt/jdk", "MAVEN_OPTS=-Xmx3g",
                      "https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/${MAVEN_VERSION}/"):
             self.assertIn(part, stage)
-        self.assertIn("mvn -B -ntp dependency:go-offline && mvn -B -ntp compile", warm_text("jitsi-videobridge"))
+        warm = warm_text("jitsi-videobridge")
+        # Surefire gets its test provider only when a test runs: one small test of each module.
+        self.assertIn("mvn -B -ntp dependency:go-offline && mvn -B -ntp compile \\\n"
+                      f"        && mvn -B -ntp test -Dtest={JITSI_TESTS})", warm)
+        self.assertNotIn("failIfNoSpecifiedTests", warm + benchproducts.PRODUCTS["jitsi-videobridge"]["image"]["check"])
+        self.assertTrue(warm.endswith("\n      rm -rf /tmp/kotlin-daemon.* /tmp/hsperfdata_ubuntu ;;"), warm)
 
     def test_the_lychee_recipe(self):
         self.assertEqual({"versions": {"php_version": "php -r 'echo PHP_VERSION, PHP_EOL;'",
@@ -561,17 +628,28 @@ class RecipeTest(unittest.TestCase):
                           "check": LYCHEE_CHECK, "setup": []}, benchproducts.PRODUCTS["lychee"]["image"])
         stage = stage_text("lychee")
         self.assertEqual("FROM base AS lychee-tools", stage.splitlines()[0])
-        for flag in ("--enable-option-checking=fatal", "--disable-cgi", "--disable-phpdbg",
+        for flag in ("--enable-option-checking=fatal", "--disable-cgi",
                      "--with-libdir=lib/x86_64-linux-gnu", "--enable-bcmath", "--enable-exif", "--enable-gd",
                      "--with-jpeg", "--with-webp", "--with-freetype", "--enable-mbstring", "--with-openssl",
-                     "--with-curl", "--with-zlib", "--with-ldap", "--with-sodium", "--with-zip", "make -j4",
-                     "https://www.php.net/distributions/php-${PHP_VERSION}.tar.gz",
-                     "https://getcomposer.org/download/${COMPOSER_VERSION}/composer.phar"):
+                     "--with-curl", "--with-zlib", "--with-ldap", "--with-sodium", "--with-zip", "--enable-intl",
+                     "--enable-pcntl", "--with-pdo-mysql", "--with-pdo-pgsql", "--with-pgsql", " libicu-dev ",
+                     " libpq-dev ", "make -j4", "https://www.php.net/distributions/php-${PHP_VERSION}.tar.gz",
+                     "https://getcomposer.org/download/${COMPOSER_VERSION}/composer.phar",
+                     "--with-config-file-scan-dir=/usr/local/etc/php/conf.d"):
             self.assertIn(flag, stage)
+        # imagick: the PECL archive of the pinned release, its SHA-256 checked, built with phpize; one file of the
+        # scan folder loads it.
+        for part in (" autoconf ", " libmagickwand-dev ", "ARG IMAGICK_VERSION", "ARG IMAGICK_SHA256",
+                     'curl -fsSLo /tmp/imagick.tgz "https://pecl.php.net/get/imagick-${IMAGICK_VERSION}.tgz"',
+                     'echo "${IMAGICK_SHA256}  /tmp/imagick.tgz" | sha256sum -c -', " && phpize \\\n",
+                     'echo "extension=imagick" > /usr/local/etc/php/conf.d/imagick.ini'):
+            self.assertIn(part, stage)
+        # The image keeps phpdbg, the debugger of PHP.
+        self.assertNotIn("--disable-phpdbg", stage)
         warm = warm_text("lychee")
-        self.assertIn("composer install --no-scripts --no-plugins --no-interaction --no-progress "
-                      "--ignore-platform-req=ext-imagick", warm)
-        self.assertNotIn("--ignore-platform-reqs", warm)
+        # composer checks each platform requirement of the lock, imagick too.
+        self.assertIn("composer install --no-scripts --no-plugins --no-interaction --no-progress \\\n", warm)
+        self.assertNotIn("--ignore-platform-req", warm)
         self.assertIn("npm ci --ignore-scripts --no-audit --no-fund", warm)
         self.assertIn('remove_instruction_files "$t/vendor" "$t/node_modules"', warm)
 
@@ -694,6 +772,8 @@ class GateTest(TmpTestCase):
                 return done(0, "6d51\n")
             if script.startswith(f"cd {path} && git rev-list "):
                 return done(0, f"1\n{image.COMMIT}\n")
+            if script == image.git_packed_script(path):
+                return done(0, "ref refs/heads/master file\nloose 0\n")
             return done()
 
         def after_entry(name, slot, aid):
@@ -725,6 +805,10 @@ class GateTest(TmpTestCase):
         self.assertIn("PASS  check vitess  exit 0 (bound 300 s, no network)", out)
         self.assertTrue(os.path.isfile(os.path.join(self.tmp, "image-gate", "vitess", "vitess-check.log")))
         self.assertTrue(any(f"{path}/.agents" in c.script for c in bash_calls), "the left-out path of the product")
+        # The check looks in the tree only (not in a package cache of the home folder), and its name says so.
+        self.assertIn("PASS  no instruction file in the tree vitess  found: none", out)
+        self.assertIn("PASS  git packed vitess  exit 0, loose objects 0, branch ref refs/heads/master is a file, "
+                      "gc files none", out)
         self.assertEqual(["none", "skill"], sorted({aid for _, _, aid in after_entry_calls}))
         self.assertEqual(0, code, out)
 
@@ -770,7 +854,7 @@ class GateTest(TmpTestCase):
     def test_the_names_check_skips_the_package_caches(self):
         self.assertEqual((image.GO_MODULE_CACHE, "/home/ubuntu/.cache/uv", "/home/ubuntu/.cargo", "/home/ubuntu/.m2",
                           "/home/ubuntu/.gradle", "/home/ubuntu/.cache/yarn", "/home/ubuntu/.yarn", "/home/ubuntu/.npm",
-                          "/home/ubuntu/.cache/composer", "/home/ubuntu/.cache/node"), image.CACHE_DIRS)
+                          "/home/ubuntu/.composer/cache", "/home/ubuntu/.cache/node"), image.CACHE_DIRS)
         names = image.STAND_IN.split("== names")[1].split("== aid")[0]
         self.assertIn('find /home /opt /tmp \\( -path "$(pwd -P)" -o -path ', names)
         for path in image.CACHE_DIRS:

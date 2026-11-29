@@ -45,9 +45,16 @@ These results look wrong, but the IDE returns the same. Do not change the probe 
   `search-text-OFFSET-comments` and `search-text-OFFSET-strings` give the same lines. The 4
   lines of `search-text-OFFSET-code` are text in two Markdown files and in two HTML pages below
   `docs/api/`.
+- **exposed: `impls-IColumnType` has an object expression with the name `IdTable.kt`.** The
+  tool gives 71 implementations: the 71 entries of Go to Implementation ("Choose
+  Implementation of IColumnType (71 found)", IntelliJ IDEA IU-263.7307.200). Each name is equal
+  to the left text of its entry. The object expression in `CompositeIdTable`
+  (`exposed-core/src/main/kotlin/org/jetbrains/exposed/v1/core/dao/id/IdTable.kt`, line 163)
+  has the name `IdTable.kt`, the kind `OBJECT` and no `qualifiedName`. The list shows it as
+  `IdTable.kt` with the location "(in placeholder)".
 - **exposed: parked rows.** Each of these rows shows an open defect (see "Parked rows" in
   `live-test/CONVENTIONS.md`).
 
   | Row | Issue | Defect |
   |---|---|---|
-  | `impls-IColumnType`, `impls-Expression-paged` | #277 | each object expression drops out: 70 of the 71 implementations that Go to Implementation lists for `IColumnType`, 160 of the 189 subtypes of `Expression` |
+  | `impls-Expression-paged` | #388 | the tool gives 189 implementations (100 on the first page). The popup of Go to Implementation says "Choose Implementation of Expression (186 found)", and the Find tool window of the same action says "189 results". The popup shows one row for two entries with equal text, location and module: 3 pairs of object expressions in `exposed-r2dbc-tests`. The owner of the repository decides which count the tool gives |

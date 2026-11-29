@@ -6,10 +6,10 @@
 # `--build-arg SLOTS_ROOT=<the slots root of the host>` and a `--build-arg` for each pin of
 # live-test/manifest.json (BASE_IMAGE and the versions and checksums below). setup/ has the files of
 # `image.setup` of the recipe, from live-test/real-products/_setup/<product>/. The warm step mounts setup/, and no
-# layer keeps it. The trees come from their
-# master manifests, with no agent instruction file of the product, no .idea, no .venv and no .git. In the image
-# each tree is at its slot path SLOTS_ROOT/<slot id>/<product>, as on the host. The image runs as `ubuntu`, the
-# default user of the base image; /home/ubuntu is the home of that user in the image.
+# layer keeps it. The trees come from their master manifests, with no agent instruction file of the product, no
+# .idea, no .venv and no .git. In the image each tree is at its slot path SLOTS_ROOT/<slot id>/<product>, as on the
+# host. The image runs as `ubuntu`, the default user of the base image; /home/ubuntu is the home of that user in the
+# image.
 # PRODUCT, BASE_IMAGE, SLOTS_ROOT and the pins have no default on purpose (so the check above is off): a build without
 # them fails. An empty CLAUDE_CODE_VERSION fails too (`test -n`); else npm installs the latest version. `bench.images
 # build` checks each pin before the build.
@@ -101,22 +101,34 @@ RUN curl -fsSLo /tmp/maven.tar.gz "https://repo.maven.apache.org/maven2/org/apac
  && rm /tmp/maven.tar.gz
 ENV JAVA_HOME=/opt/jdk PATH=/opt/jdk/bin:/opt/maven/bin:$PATH MAVEN_OPTS=-Xmx3g
 
-# lychee: PHP from the source archive of php.net, and composer from getcomposer.org. php.net gives no binary of PHP
-# 8.4, and Ubuntu 24.04 has PHP 8.3. The SHA-256 of PHP is that of the .tar.gz file in
-# https://www.php.net/releases/index.php?json&version=8.4. The SHA-256 of composer is that of
-# https://getcomposer.org/download/<COMPOSER_VERSION>/composer.phar.sha256sum. The flags give each extension of the
-# lock of lychee except imagick, and the default extensions of PHP 8.4 give the rest. Only the dev requirements of
-# lychee name imagick, and it needs ImageMagick. --with-libdir names the multiarch folder of the libraries: the ldap
-# check of PHP looks for its library in <dir>/<libdir>. PHP goes to /usr/local, the default prefix.
+# lychee: PHP from the source archive of php.net, imagick from PECL, and composer from getcomposer.org. php.net gives
+# no binary of PHP 8.4, and Ubuntu 24.04 has PHP 8.3. The SHA-256 of PHP is that of the .tar.gz file in
+# https://www.php.net/releases/index.php?json&version=8.4. PECL publishes no checksum: the SHA-256 of
+# https://pecl.php.net/get/imagick-<IMAGICK_VERSION>.tgz is that of a first download. The files of that archive are
+# the files of the tag <IMAGICK_VERSION> of https://github.com/Imagick/imagick, and php_imagick.h has the version in
+# place of @PACKAGE_VERSION@. The SHA-256 of composer is that of
+# https://getcomposer.org/download/<COMPOSER_VERSION>/composer.phar.sha256sum. The image has each extension of the
+# lock of lychee, each extension of the CI test list (the PHP setup step of .github/workflows/php_tests.yml), and each
+# extension that the tests of lychee need and the PHP of the CI has by default. The default extensions of PHP 8.4
+# give a part of them. The tests need intl (symfony/string), and the setup-php action of the CI loads it by default. Of
+# the extensions of the Dockerfile of lychee, the image does not have redis (a PECL build), and no ini file loads
+# opcache (a shared module of PHP 8.4). intl needs libicu-dev; pgsql and pdo_pgsql need libpq-dev; imagick needs the
+# ImageMagick development package, and phpize needs autoconf. The file imagick.ini of the scan folder
+# /usr/local/etc/php/conf.d loads imagick; the image has no php.ini. pdo_mysql, pdo_pgsql and pgsql connect only to a
+# database server: the image has none, and the tests of lychee use SQLite. The image keeps phpdbg, the debugger of
+# PHP. --with-libdir names the multiarch folder of the libraries: the ldap check of PHP looks for its library in
+# <dir>/<libdir>. PHP goes to /usr/local, the default prefix.
 FROM base AS lychee-tools
 ARG PHP_VERSION
 ARG PHP_SHA256
+ARG IMAGICK_VERSION
+ARG IMAGICK_SHA256
 ARG COMPOSER_VERSION
 ARG COMPOSER_SHA256
 RUN apt-get update \
  && apt-get install -y --no-install-recommends pkg-config libxml2-dev libsqlite3-dev libssl-dev libcurl4-openssl-dev \
       zlib1g-dev libonig-dev libsodium-dev libzip-dev libldap-dev libpng-dev libjpeg-turbo8-dev libwebp-dev \
-      libfreetype-dev \
+      libfreetype-dev libicu-dev libpq-dev autoconf libmagickwand-dev \
  && rm -rf /var/lib/apt/lists/*
 RUN curl -fsSLo /tmp/php.tar.gz "https://www.php.net/distributions/php-${PHP_VERSION}.tar.gz" \
  && echo "${PHP_SHA256}  /tmp/php.tar.gz" | sha256sum -c - \
@@ -124,13 +136,29 @@ RUN curl -fsSLo /tmp/php.tar.gz "https://www.php.net/distributions/php-${PHP_VER
  && tar -xzf /tmp/php.tar.gz -C /tmp/php --strip-components=1 --no-same-owner \
  && rm /tmp/php.tar.gz \
  && cd /tmp/php \
- && ./configure --enable-option-checking=fatal --disable-cgi --disable-phpdbg --with-libdir=lib/x86_64-linux-gnu \
+ && ./configure --enable-option-checking=fatal --disable-cgi --with-libdir=lib/x86_64-linux-gnu \
+      --with-config-file-scan-dir=/usr/local/etc/php/conf.d \
       --enable-bcmath --enable-exif --enable-gd --with-jpeg --with-webp --with-freetype --enable-mbstring \
-      --with-openssl --with-curl --with-zlib --with-ldap --with-sodium --with-zip \
+      --with-openssl --with-curl --with-zlib --with-ldap --with-sodium --with-zip --enable-intl --enable-pcntl \
+      --with-pdo-mysql --with-pdo-pgsql --with-pgsql \
  && make -j4 \
  && make install \
  && cd / \
  && rm -rf /tmp/php
+RUN curl -fsSLo /tmp/imagick.tgz "https://pecl.php.net/get/imagick-${IMAGICK_VERSION}.tgz" \
+ && echo "${IMAGICK_SHA256}  /tmp/imagick.tgz" | sha256sum -c - \
+ && mkdir /tmp/imagick \
+ && tar -xzf /tmp/imagick.tgz -C /tmp/imagick --strip-components=1 --no-same-owner "imagick-${IMAGICK_VERSION}" \
+ && rm /tmp/imagick.tgz \
+ && cd /tmp/imagick \
+ && phpize \
+ && ./configure --with-imagick \
+ && make -j4 \
+ && make install \
+ && mkdir -p /usr/local/etc/php/conf.d \
+ && echo "extension=imagick" > /usr/local/etc/php/conf.d/imagick.ini \
+ && cd / \
+ && rm -rf /tmp/imagick
 RUN curl -fsSLo /usr/local/bin/composer "https://getcomposer.org/download/${COMPOSER_VERSION}/composer.phar" \
  && echo "${COMPOSER_SHA256}  /usr/local/bin/composer" | sha256sum -c - \
  && chmod 755 /usr/local/bin/composer
@@ -223,7 +251,10 @@ USER ubuntu
 WORKDIR ${SLOTS_ROOT}
 
 # Each tree: a new repository with one commit of all its files. `add -f` also commits a file that a `.gitignore` of
-# the tree names.
+# the tree names. The commit runs no automatic gc: for a large tree, the commit starts `git gc --auto` in the
+# background, and the end of the RUN step stops it, with gc.pid and gc.log.lock left in .git, the objects loose and
+# the refs packed. Then `repack -a -d` puts each object into one pack and packs no ref, as in a new clone; `-n` writes
+# no file for a dumb server.
 RUN <<'EOF'
 set -eu
 export GIT_AUTHOR_NAME=dev GIT_AUTHOR_EMAIL=dev@localhost GIT_AUTHOR_DATE=2026-01-01T00:00:00Z
@@ -232,7 +263,8 @@ for t in */*/; do
   t="${t%/}"
   git -C "$t" init -q
   git -C "$t" add -A -f
-  git -C "$t" commit -q -m "Initial commit"
+  git -C "$t" -c gc.auto=0 commit -q -m "Initial commit"
+  git -C "$t" repack -a -d -n -q --threads=4
   printf '.venv/\n.claude/\nCLAUDE.md\n' >> "$t/.git/info/exclude"
   # No file of the tree is untracked or ignored: the commit has each file.
   test -z "$(git -C "$t" status --porcelain --ignored)"
@@ -247,10 +279,12 @@ EOF
 # the link node_modules/webpack -> .., as `yarn link webpack` of the lint job of the webpack CI and setup/setup.js make
 # it. Two example configs of the type check require webpack. The install runs no prepare script, so husky sets no git
 # hooks path; the branch checks it. jitsi-videobridge: the dependencies and plugins of the three modules
-# (`dependency:go-offline`, the command of the setup), then one compile of the main code, so that ~/.m2 has each
-# artifact of the offline check. Maven runs one job. The .gitignore of the tree names target/. lychee: the locked
+# (`dependency:go-offline`, the command of the setup), then one compile of the main code, then one small test of each
+# module, so that ~/.m2 has each artifact of the offline check. Surefire gets its test provider only when a test runs,
+# and `dependency:go-offline` does not get it. Then the branch removes the logs of the Kotlin daemon and the JVM
+# files that the build left in /tmp. Maven runs one job. The .gitignore of the tree names target/. lychee: the locked
 # composer packages with no script of the product and no composer plugin, then the locked npm packages with no script.
-# composer checks the PHP and the extensions of the image, and it skips only imagick. The .gitignore of the tree names
+# composer checks the PHP and each extension of the lock in the image. The .gitignore of the tree names
 # /vendor and node_modules. vitess: as caddy, the module cache and the build cache of one build of each package, with
 # no test run; the go command runs 4 jobs (-p 4). The tree has no vendor folder; both caches are below /home/ubuntu.
 # ruff: each crate of the lock in the registry below /home/ubuntu (`cargo fetch` also gets the crates of the tests and
@@ -270,8 +304,10 @@ EOF
 # node_modules folder of the tree to remove_instruction_files as one argument, also a path with a space; `find` follows
 # no workspace link. The .gitignore of the tree names node_modules/ and **/.yarn/*.
 # A branch reads a setup file at /tmp/setup/<name>. The function
-# remove_instruction_files removes the agent instruction files below the installed dependency folders that a branch
-# gives it; `find` follows no link. A call with no folder fails and removes nothing. After each branch, the step checks
+# remove_instruction_files removes the agent instruction files below each dependency folder in the tree that a branch
+# gives it; `find` follows no link. A call with no folder fails and removes nothing. A package cache in the home
+# folder (for example the yarn cache of webpack) keeps its content as the package manager wrote it, and the gate
+# looks for the instruction files only in the tree. After each branch, the step checks
 # that git status of the tree is clean, and that each file below /home/ubuntu and the tree belongs to `ubuntu`.
 RUN --mount=type=bind,source=setup,target=/tmp/setup <<'EOF'
 set -eu
@@ -298,9 +334,11 @@ for t in */*/; do
       test -z "$(git -C "$t" config --get core.hooksPath)"
       remove_instruction_files "$t/node_modules" ;;
     jitsi-videobridge)
-      (cd "$t" && mvn -B -ntp dependency:go-offline && mvn -B -ntp compile) ;;
+      (cd "$t" && mvn -B -ntp dependency:go-offline && mvn -B -ntp compile \
+        && mvn -B -ntp test -Dtest=ByteBufferUtilsKtTest,RtpExtensionTypeTest,JvbLastNKtTest)
+      rm -rf /tmp/kotlin-daemon.* /tmp/hsperfdata_ubuntu ;;
     lychee)
-      (cd "$t" && composer install --no-scripts --no-plugins --no-interaction --no-progress --ignore-platform-req=ext-imagick \
+      (cd "$t" && composer install --no-scripts --no-plugins --no-interaction --no-progress \
         && npm ci --ignore-scripts --no-audit --no-fund)
       remove_instruction_files "$t/vendor" "$t/node_modules" ;;
     vitess)
