@@ -498,6 +498,16 @@ LYCHEE_CHECK = ("composer check-platform-reqs --no-dev && php -r '"
 SPRING_TEST = ":spring-core-test:test --tests org.springframework.core.test.tools.TestCompilerTests"
 SPRING_GRADLE = ("./gradlew --offline --no-daemon --no-configuration-cache --no-scan --max-workers=4 "
                  f"-Pkotlin.compiler.execution.strategy=in-process classes {SPRING_TEST} --rerun")
+BACKSTAGE_TEST = ("CI=1 YARN_ENABLE_NETWORK=0 COREPACK_ENABLE_NETWORK=0 "
+                  "yarn test packages/cli-common/src/isChildPath.test.ts")
+BACKSTAGE_CHECK = ("echo '{\"extends\": \"./tsconfig.json\", \"include\": [\"packages/backend/src\"], "
+                   "\"compilerOptions\": {\"noEmit\": true, \"emitDeclarationOnly\": false, \"incremental\": false}}' "
+                   "> tsconfig.backend-check.json && "
+                   "node --max-old-space-size=4096 node_modules/typescript/bin/tsc -p tsconfig.backend-check.json && "
+                   f"{BACKSTAGE_TEST}")
+# Each path that find prints is one argument of the function, also a path with a space.
+BACKSTAGE_REMOVAL = ('find "$t" -name .git -prune -o -type d -name node_modules -prune -print '
+                     '| while IFS= read -r d; do remove_instruction_files "$d"; done')
 
 
 class RecipeTest(unittest.TestCase):
@@ -625,6 +635,44 @@ class RecipeTest(unittest.TestCase):
             folder = digits[r] + folder
         self.assertEqual(folder, gradle["dist_folder"])
         self.assertEqual("d4tj7w02tcgubx9zk9hbippn6", folder)
+
+    def test_the_backstage_recipe(self):
+        self.assertEqual({"versions": {"node_version": "node --version | sed 's/^v//'"}, "check": BACKSTAGE_CHECK,
+                          "setup": []}, benchproducts.PRODUCTS["backstage"]["image"])
+        stage = stage_text("backstage")
+        self.assertEqual("FROM base AS backstage-tools", stage.splitlines()[0])
+        self.assertIn("RUN corepack enable", stage)
+        self.assertIn("ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0 COREPACK_ENABLE_AUTO_PIN=0", stage)
+        # yarn 4 stops at each YARN_ variable that it does not know, such as YARN_DISABLE_SELF_UPDATE_CHECK of yarn 1.
+        self.assertNotIn("YARN_", stage)
+        warm = warm_text("backstage")
+        for part in ("YARN_ENABLE_TELEMETRY=0 YARN_ENABLE_SCRIPTS=false YARN_ENABLE_PROGRESS_BARS=false "
+                     "YARN_TASK_POOL_CONCURRENCY=4",
+                     "yarn install --immutable --mode=skip-build",
+                     'cmp /home/ubuntu/.cache/node/corepack/v1/yarn/4.8.1/yarn.js "$t/.yarn/releases/yarn-4.8.1.cjs"',
+                     'test -z "$(git -C "$t" config --get core.hooksPath)"', 'test ! -e "$t/.husky/_"',
+                     BACKSTAGE_REMOVAL):
+            self.assertIn(part, warm)
+
+    def test_the_backstage_removal_takes_each_dependency_folder_as_one_argument(self):
+        function = next(l.strip() for l in dockerfile_code() if l.strip().startswith("remove_instruction_files() {"))
+        self.assertEqual([BACKSTAGE_REMOVAL + " ;;"],
+                         [l.strip() for l in warm_text("backstage").splitlines() if "remove_instruction_files" in l])
+        tree = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tree)
+        for rel in ("node_modules/a/CLAUDE.md", "node_modules/a/node_modules/b/.idea/x.xml",
+                    "plugins/with space/node_modules/c/AGENTS.md", "plugins/with space/src/CLAUDE.md",
+                    "node_modules/d/README.md", ".git/node_modules/e/CLAUDE.md"):
+            write(tree, rel, f"text of {rel}\n")
+        # The link of a workspace: `find` does not follow it, so the files of the workspace source stay.
+        os.makedirs(os.path.join(tree, "node_modules", "@backstage"))
+        os.symlink("../../plugins/with space", os.path.join(tree, "node_modules", "@backstage", "p"))
+
+        subprocess.run(["sh", "-c", f'set -eu\n{function}\nt="$1"\n{BACKSTAGE_REMOVAL}', "sh", tree], check=True)
+
+        self.assertEqual([".git/node_modules/e/CLAUDE.md", "node_modules/d/README.md",
+                          "plugins/with space/src/CLAUDE.md"], files_below(tree))
+        self.assertTrue(os.path.islink(os.path.join(tree, "node_modules", "@backstage", "p")))
 
 
 class GateTest(TmpTestCase):
