@@ -12,7 +12,8 @@ each instrument.
   checks the output against the IDE. Its rule is "mirror the IDE" (the rule "Mimic the IDE" in the root
   [AGENTS.md](../AGENTS.md)). The fixture suite and the product suite use snapshots.
 - **Key.** An answer that no IDE and no plugin made. It comes from the Go compiler library, from
-  a Python scan, from reflection in the interpreter of the product, or from a run-time trace.
+  a Python scan, from reflection in the interpreter of the product, from a run-time trace, or from
+  the derivation by hand of a maker, for one question of the wide set (section 3.5).
   Each key source has a proof by a second method (section 3). The audit and the agent batch use
   keys.
 
@@ -56,6 +57,7 @@ tracked command is made by hand when the key is made.
 | Python callers | `callkeys pycalls`: the uses of the unique-name keys, with the outermost `def` that holds each use (from the syntax tree) | `callkeys tracecheck`: each call site that a trace of the test suite logs for the target and for its direct callers must be in a function of the key. |
 | Go callers through an interface value | `callkeys dynmake`: the static callers, and the callers that a run-time trace of the test suite logs (`gokeys trace` makes a copy of the tree in which each target logs its call stack; no line of a file moves) | Each traced caller must be a static caller, or it must hold a call site of an interface method that the target implements. A target that breaks this rule gets no key. |
 | Go call traces | `gokeys graph`: the call graph of the Linux build from the Go compiler library (`go/types`), with the calls through an embedded field and the calls through an interface of the tree. `tracekeys make` makes the trace key of a target from it. | Three proofs (section 3.4): `gokeys graph -check` compares the graph with the SSA form of the same build; each call that a run-time trace of the test suite logs into a function of the key must be a step of the graph or no step by the rule (for a key of the complete form, a step of the graph must also be a step of the key), and a reader checks the listed lines of the verdicts `key-line`, `package-level` and `dynamic` in the source (section 3.4); for four targets, a second, independent derivation of the keys gives the same lines (section 3.4). |
+| Wide set: the lines of one question | A maker derives the key by hand for one question, with a program on a copy of the tree at the pin (section 3.5) | A second, independent method where the machine permits it, a check of the form, a blind answer and a referee (section 3.5). Made by hand when the key was made; no tracked command. |
 
 A planted tree exists because a Python method with a common name has no key that a scan can prove.
 The plant makes a common name whose key is known. In such a tree a text search finds the uses of
@@ -207,6 +209,64 @@ compile. A step line wins over a `dnc` line.
   ([keygen/README.md](keygen/README.md), "The key files"). For a new product, a maintainer takes
   two targets of each form and derives their keys in a second, independent way.
 
+### 3.5 Keys of the wide set: a closed case by hand
+
+A key of the wide set (section 5.1) is a closed case: it gives the answer of one question, and no
+tracked program makes it again. The kind `trace` of the wide set is a question of an agent with a
+key of this section, not a trace key of section 3.4.
+
+**The truth of a key** is the real behaviour of the language, its run time, the libraries and the
+configuration of the checkout. The conventions (section 5.1) tell how to read it. It is not a
+private rule of the maker.
+
+**The line classes.** Such a key uses the classes of section 3.1 in this way:
+
+- `required`: a line that is in the answer for certain, by the real behaviour.
+- `forbidden`: a near miss that is wrong for certain, never a line that a careful reader can
+  defend.
+- `not_counted`: a line that the text and the conventions do not decide.
+
+A key has at most one quarter as many `not_counted` lines as `required` lines. One key has more
+(Java `wrapper`): most of its `not_counted` lines are code that runs only to load a class, and the
+conventions say that such code does not count. A key has 10 to 80 required lines in 3 files or
+more, and fewer lines or files only where the kind cannot give more on the product. Each line of
+the three lists has a chain (the field `chains`): one sentence that says why the line has its
+class.
+
+**The proof.** Each key comes from these six steps:
+
+1. A maker (an agent) picks the target and writes the task. It derives the key with a program on
+   a copy of the tree at the pin.
+2. A second, independent method checks the key where the machine permits it. In most cases it is
+   a run-time witness that runs the real code path. A witness must not reach the network.
+   `source` of the key names both methods and the count of required lines that the second method
+   saw.
+3. `qfiles check` checks the tracked form of each question and each key (the module text of
+   [`bench/wide.py`](bench/wide.py)).
+4. A blind answer: an agent with the small model of the plans gets only the text and the tree,
+   with a shell and the toolchains. For a new or changed text, the blind answer is one run of arm
+   `C` (section 6). The blind answers of the first version ran outside the harness, with the same
+   means.
+5. A referee (an agent of a maintainer) decides each line where the blind answer and the key
+   differ: an error of the agent, an error of the key, or open. The referee reads the source. The
+   key and the notes of the maker are evidence, not authority.
+6. An open line goes back to the maker. A rule in the task text never repairs an unclear case. The
+   line becomes `not_counted`, or the task gets a plainer text, or the target changes, or the
+   conventions change for all questions. A changed text gets a new blind answer (step 4).
+
+The blind answer and the referee can find an error that two derivations of one maker share.
+
+**The known weak points of the proof.**
+
+- The maker, the blind solver and the referee are models of one provider. They can share an
+  error.
+- Rust has no compiler proof on the real code. Its second method is a raw-text scan or a witness
+  with the released ruff 0.16.0, and the pin is 0.16.3.
+- Some witnesses are partial: they saw only a part of the required lines (`source` gives the
+  count). The Rust `taint` key has a witness only for the lines of `ruff_server`.
+- Some required lines count only by the convention "A thing counts when the code permits it", and
+  no real run reaches them. Some PHP witnesses run the real framework with a fake database.
+
 ## 4. The audit
 
 The audit asks: what do the tools of the plugin answer for each symbol of a key file, with no
@@ -269,8 +329,17 @@ scores each answer against a key. [bench/README.md](bench/README.md) has the com
 
 ### 5.1 Questions
 
-Each question is a closed list question about one symbol of a tree. The agent answers with the
-JSON object `{"sites": ["<path>:<line>", ...]}`.
+Each question is a closed list question about the tree of a product at its pin. The agent answers
+with the JSON object `{"sites": ["<path>:<line>", ...]}`. The questions form two sets: the first
+set and the wide set.
+
+A plan (`bench/plans/<name>.json`) names the questions, the arms, the models and the runs of each
+cell of a batch. It has a `rule` sentence of its own, which says how the questions of the plan
+were chosen (it is not the `pick.rule` of a key). Each tracked plan names the questions of one set
+(the plan table of [bench/README.md](bench/README.md)).
+
+**The first set.** Each question is about one symbol of a tree of the product caddy (Go) or beets
+(Python). Its family says what it asks for:
 
 | Family | The answer lines |
 |---|---|
@@ -280,17 +349,54 @@ JSON object `{"sites": ["<path>:<line>", ...]}`.
 | `callers` | The declaration line of each function that calls the function, and of each function that calls one of these callers |
 | `dyncallers` | The declaration line of each function that calls the method, directly or through an interface value |
 
-A program chooses the questions by fixed rules and a seed (the set makers of
-[`bench/sets.py`](bench/sets.py)). A question has a `hard`, `random` or `control` pick, and the
-key holds the rule of its pick (`pick.rule`). A hard pick has a class, and its rule is written
+The set makers of [`bench/sets.py`](bench/sets.py) chose the questions by fixed rules and a seed.
+A question has a `hard`, `random` or `control` pick, and the key holds the rule of its pick
+(`pick.rule`). A hard pick has a class, and its rule is written
 before the first run. A random pick and a control pick are seeded choices among the records that
 fit a size condition, and the rule gives the seed and the number of candidates. Examples of classes: types that get a method from an embedded type, many
 lines with the same name, lines in a file that the build of the machine does not compile, a planted
 name, a long list, a call inside a function literal, a property.
 
-A plan (`bench/plans/<name>.json`) names the questions, the arms, the models and the runs of each
-cell of a batch. It has a `rule` sentence of its own, which says how the questions of the plan
-were chosen (it is not the `pick.rule` of a key).
+**The wide set.** It has one product for each of eight languages: the products of
+[`bench/products.json`](bench/products.json) other than caddy and beets. It has one question for
+each language and each kind, so 64 questions. The kind is the field `family` of the key:
+
+| Kind | The subject of the question |
+|---|---|
+| `trace` | What runs: one method call on an object of exactly one concrete type, through its inheritance chain or the nearest thing of the language, at each depth. |
+| `overrides` | Which implementation runs: one method name that many types define, and the objects that one place of the program handles. The code (a registration, a construction, a default) gives the types. |
+| `writers` | Where a field gets its value: one field or property of one type and its subtypes. A field with the same name in another type is the near miss. |
+| `origins` | Where a value comes from (a backward data flow): one parameter or field, backward through calls, fields, containers and defaults, as far as the code goes. |
+| `wrapper` | A function value: a call or a value that passes through a function that the code passes on or keeps and calls later (a closure, a callback, a decorator, a function in a field). |
+| `dispatch` | A target that the code selects at run time: a name in a string, an entry of a table of functions, a registry that other code fills, or reflection with a name from a finite set. |
+| `taint` | A forward data flow from an input: the calls that its value reaches, through at least one store that outlives a function call and at least three variables or fields. |
+| `config` | Code that a configuration names: code that runs, or that the application selects, because a file that is no program code or a declarative table of the framework names it. The agent must read the configuration. |
+
+In `wrapper` the code passes on or keeps a function value; in `dispatch` a name or a key selects
+the target from a table.
+
+A question text of the wide set has five paragraphs: the first sentence, the task, the conventions
+paragraph, one answer sentence and the answer format. The task asks for one list, in plain
+sentences, with at most `MAX_TASK_WORDS` words (`bench/wide.py`). The task names no mechanism: no
+word says that a configuration file, a name in a string, a table, a registry, reflection, an
+override, a closure, a callback, a store or a cache is on the way. It names a file or a line only
+for a subject with no other unique name. It has no rule for a particular construct, no count, no
+hint of the answer and no source text.
+
+**The test of the form.** A reader of the task cannot tell from the text which analysis the
+question needs. A text search for the names of the task must miss required lines or give
+forbidden lines. So must a plain Find Usages or call hierarchy of the named subject. The key
+records what they give (`naive`) and the mechanism that the text does not name (`hidden`).
+
+**The conventions.** The conventions paragraph is the same in each question of the wide set: its
+rules say what counts as a part of the answer and how to read the task. An answer sentence says
+which line the answer gives for each thing of the list. The paragraph and the answer sentences are
+the file [`bench/wide-conventions.txt`](bench/wide-conventions.txt), with a version. `qfiles check`
+checks each question against this file, word for word, and the field `conventions` of each key
+against its version.
+
+A maker chose each target by hand (section 3.5): `pick.sample` of the key is `hand`, and
+`pick.rule` says in one sentence what makes the question hard.
 
 ### 5.2 Arms
 
@@ -325,8 +431,14 @@ Apart from the content of its arm (section 5.2), the agent gets only the task an
 - **Proxy.** The container reaches the IDE only through a filter proxy. The proxy passes a fixed
   list of tools: no rename, no file move, no plugin install, no restart.
 - **Limits.** A wall-clock limit of 30 minutes (`WALL_LIMIT` in `bench/runner.py`) for each run.
-  The runner applies it from outside the container, and no text tells the agent of it. A run
-  has no cost limit: Claude Code tells the model of such a limit, and with it the small model
+  The runner applies it from outside the container, and no text tells the agent of it. The
+  container has 6 GB of memory, 4 CPUs and 1,024 processes (`CONTAINER_FLAGS` in
+  `bench/runner.py`), the same for each product. Docker gives the container as much swap as its
+  memory when the machine has swap (the option `--memory` with no `--memory-swap`), so a run can
+  use more than 6 GB before the kernel ends a process of the container. The swap of the machine
+  bounds this. `oom_killed` of `run.json` shows a run that reached the memory limit, and the report
+  of the batch (`summary.md`) counts such runs for each product in its section "Memory limit". A
+  run has no cost limit: Claude Code tells the model of such a limit, and with it the small model
   stopped long tasks after some seconds. The cost of a run is a result (section 5.4). The agent
   version and the effort are fixed.
 - **Record.** Each run keeps its transcript, the log of its IDE calls, its cost, its answer and its
@@ -349,6 +461,11 @@ Apart from the content of its arm (section 5.2), the agent gets only the task an
 - **Comparison.** The paired difference of two arms for each question: each plugin arm against
   `C`, and each test arm against `PF`. The batch gives the mean of the differences over the
   questions, with a 95 % bootstrap interval (`bootstrap` in [`bench/triage.py`](bench/triage.py)).
+- **Tables by language and by kind.** The report also groups the questions of each set by the
+  language and by the kind of their key (the fields `lang` and `family`; in the first set, the
+  kind is the family), for each model and arm. The value of a group is the mean over its
+  questions. A paired difference of a group has its bootstrap interval over the questions of the
+  group.
 - **Adoption.** For each plugin arm, the share of the runs that call an IDE tool in their first
   five tool calls.
 - **Excluded runs.** A run with the outcome `invalid`, `api_error` or `key_leak` is no
@@ -359,9 +476,13 @@ Apart from the content of its arm (section 5.2), the agent gets only the task an
 - **Memory probe.** The question runs in arm `C` with no tools. A question for which a model gives
   more than half of the required lines from memory is replaced.
 - **Audit.** The audit (section 4) shows what the IDE returns before an agent reads it, and each
-  difference has a cause.
-- **Smoke batch.** The plan `smoke` runs first. It proves the chain (image, proxy, IDE, agent,
-  score) at a low cost. Read one of its transcripts before a larger batch.
+  difference has a cause. The wide set has no audit.
+- **Review of the differences (the wide set).** After a batch of the wide set, a referee decides
+  each difference between an answer and the key that has no verdict (section 6).
+- **Smoke batch.** A smoke plan runs first: `smoke` for the first set; the plan table of
+  [bench/README.md](bench/README.md) names the smoke plans of the wide set. It proves the chain of
+  the arms of its plan (image, proxy, IDE, agent, score) at a low cost. Read one of its
+  transcripts before a larger batch.
 - **Plugin version.** The runner reads the version of the plugin at the start and at the end of
   each run of a plugin arm. A run whose version differs, or whose IDE left smart mode, is
   `invalid`. A run of arm `C` calls no IDE, and its record holds no plugin version. A batch reads
@@ -423,14 +544,46 @@ commit that a maintainer reviews, and the question keeps its name. The recorded 
 then show that a later batch used another key. `bench qfiles rescore` scores the stored answers
 again with the present keys.
 
+A question text can change in the same way: in a commit that a maintainer reviews, and the
+question keeps its name. A changed text of the wide set gets a new blind answer (section 3.5,
+step 4) before a batch uses it. A batch before the change and a batch after it do not compare for
+this question. The report of a batch leaves out each run whose question file changed after the run
+(`question_sha256` of `run.json`), and it names the question.
+
+**The review of the differences (the wide set).** The wide set has no audit. Each key of the wide
+set had one blind answer, of a small model with no IDE (section 3.5, step 4). So a key error that
+this solver shares stays in the key, and it counts against a correct answer of another arm. The
+review has five steps:
+
+1. Before the report of a batch of the wide set, `triage diffs` lists each distinct difference of
+   each question: a required line that an answer lacks, a forbidden line that an answer has, or an
+   answer line in no class of the key. For each difference, the list gives the count of the runs
+   and the arms that have it, and the chain of the line when the key holds the line.
+2. A referee decides each difference that has no verdict of the present key, with the method of
+   section 3.5, step 5. The verdict file `bench/keys/verdicts/<name>.jsonl` keeps each verdict
+   with the SHA-256 of the key file that the verdict judged, so that a later batch does not ask
+   again. A verdict of another state of the key is old, and the referee decides again.
+3. After a key error, the key changes as above, and the report uses the present keys
+   (`triage report -rescore`).
+4. After an open line, the rule for an unclear case applies (section 3.5, step 6).
+5. A new blind answer is one run of arm `C` with the small model of the plans, in a batch of its
+   own, which no report uses.
+
+The review judges a key, not an arm: the batch still reports and does not judge. The commands are
+in "After a batch of the wide set" of [bench/README.md](bench/README.md).
+
 ## 7. Limits
 
 - An arm with a sentence in the task (`PF`) does not measure adoption. The arm `P` does.
-- The intervals are wide: a plan has few questions of each family, and a cell has few runs.
-- The batch has a Go product (caddy) and a Python product (beets). A result for a language comes
-  from one product.
+- The intervals are wide: a plan has few questions of each family, and a cell has few runs. A row
+  of a table by language or by kind has few questions. The few runs of a plan give a coarse exact
+  rate for one question, so a claim is for a language, a kind or the set.
+- The first set has a Go product (caddy) and a Python product (beets). The wide set has one product
+  for each of eight languages, so Go and Python have a second product there. A result for a
+  language of a set comes from one product at one pin.
 - Each run is one closed question in print mode. The batch has no bug correction and no long task.
-- A Python key covers only a unique name. A common name has a key only in a planted tree.
+- A Python key of the first set covers only a unique name. A common name has a key only in a
+  planted tree.
 - A caller key covers only chains of calls that are certain (section 3.2), or one level of calls
   through an interface value that the tests run (section 3.3). A call through a function value or
   by a computed name has no key.
@@ -439,6 +592,21 @@ again with the present keys.
   are the controls.
 - The suites pass an error that the IDE and the tool share (section 2). The audit passes a changed
   field or error text (section 4).
+- The targets of the wide set are no sample: no program and no seed picked them. A maker picked
+  each target so that its key is exact. A result does not tell how often such a question comes up
+  in real work.
+- A key of the wide set is a closed case by hand (section 3.5). The makers, the blind solvers and
+  the referees are models, and a key can hold an error that each of them shares. The review of the
+  differences finds such an error only where an answer differs from the key (section 6).
+- A kind can have more than one answer sentence: for example, the questions of the kind `origins`
+  use three of the answer sentences.
+- Three questions have a weaker form of their kind. Rust `dispatch` is a `match` on a closed
+  enumeration. Python `config` and JavaScript `config` rest on declarative tables in program code,
+  not on a file that is no program code.
+- The memory limit is the same for each product (section 5.3).
+- The network of a run container is open, so an agent can install a package or a tool or read the
+  web. A dependency can hold a language server (for example `tsserver` of the package
+  `typescript`), while the gate of an image looks for a language server only on the path.
 
 ## 8. What a result can claim
 
@@ -452,6 +620,11 @@ again with the present keys.
   questions of its plan, its models and its recorded versions. A difference whose interval holds 0
   shows no difference. A result does not extend to other questions, other products or other
   agents.
+- **A batch of the wide set:** the measures of each arm for each language and each kind, and the
+  paired differences with their intervals over the questions of a language or a kind, for the
+  questions of its plan, at the pins of its products. A question with one correct answer is
+  narrower than open work on a code base. Before the review of the differences, a difference can
+  be an error of the key (section 6).
 - **A gain needs room.** When the control is already exact, a plugin arm cannot show a gain. In
   the batch `calls2` (`bench/ledger/2026-11-20-calls2.md`), arm `C` has the mean exact 1.000 for
   both models.
