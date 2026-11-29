@@ -726,8 +726,10 @@ class RecipeTest(unittest.TestCase):
         self.assertIn('remove_instruction_files "$t/vendor" "$t/node_modules"', warm)
 
     def test_the_vitess_recipe(self):
-        self.assertEqual({"versions": {"go_version": "go env GOVERSION | sed 's/^go//'"}, "check": "go build ./...",
-                          "setup": []}, benchproducts.PRODUCTS["vitess"]["image"])
+        # The tests of one small package (go/sqlescape; its tests import testify) run with no network.
+        self.assertEqual({"versions": {"go_version": "go env GOVERSION | sed 's/^go//'"},
+                          "check": "go build ./... && go test -count=1 ./go/sqlescape/", "setup": []},
+                         benchproducts.PRODUCTS["vitess"]["image"])
         stage = stage_text("vitess")
         self.assertEqual("FROM base AS vitess-tools", stage.splitlines()[0])
         self.assertIn('https://go.dev/dl/go${VITESS_GO_VERSION}.linux-amd64.tar.gz', stage)
