@@ -270,7 +270,9 @@ class BuildTest(unittest.TestCase):
                 f"NODE_VERSION={tools['node']['version']}", f"NODE_SHA256={tools['node']['sha256']}",
                 f"CLAUDE_CODE_VERSION={pins['agent']['version']}",
                 f"GO_VERSION={tools['go']['version']}", f"GO_SHA256={tools['go']['sha256']}",
-                f"UV_VERSION={tools['uv']['version']}", f"UV_SHA256={tools['uv']['sha256']}"]
+                f"UV_VERSION={tools['uv']['version']}", f"UV_SHA256={tools['uv']['sha256']}",
+                f"JDK17_VERSION={tools['jdk17']['version']}", f"JDK17_SHA256={tools['jdk17']['sha256']}",
+                f"MAVEN_VERSION={tools['maven']['version']}", f"MAVEN_SHA512={tools['maven']['sha512']}"]
         self.assertEqual(["docker", "build", "--progress=plain"]
                          + [part for arg in args for part in ("--build-arg", arg)]
                          + ["-t", "idesense-bench-caddy:p2", "/ctx"], self.build_command())
@@ -504,6 +506,19 @@ class RecipeTest(unittest.TestCase):
                      'test -z "$(git -C "$t" config --get core.hooksPath)"',
                      'remove_instruction_files "$t/node_modules"'):
             self.assertIn(part, warm)
+
+    def test_the_jitsi_videobridge_recipe(self):
+        self.assertEqual({"versions": {"java_version": "java -XshowSettings:properties -version 2>&1 "
+                                                       "| sed -n 's/^ *java.version = //p'",
+                                       "maven_version": "mvn -B -v | head -1 | cut -d' ' -f3"},
+                          "check": "mvn -B -ntp -o compile", "setup": []},
+                         benchproducts.PRODUCTS["jitsi-videobridge"]["image"])
+        stage = stage_text("jitsi-videobridge")
+        self.assertEqual("FROM base AS jitsi-videobridge-tools", stage.splitlines()[0])
+        for part in ('sha256sum -c', 'sha512sum -c', "ENV JAVA_HOME=/opt/jdk", "MAVEN_OPTS=-Xmx3g",
+                     "https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/${MAVEN_VERSION}/"):
+            self.assertIn(part, stage)
+        self.assertIn("mvn -B -ntp dependency:go-offline && mvn -B -ntp compile", warm_text("jitsi-videobridge"))
 
 
 class GateTest(TmpTestCase):

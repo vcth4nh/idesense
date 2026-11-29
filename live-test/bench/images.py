@@ -24,7 +24,7 @@ table), `server_name` (null for a product with no benchmark IDE), `trees` and `s
 its command in a container of the image. A command with an exit code that is not 0, or with an empty first output
 line, stops `build`. The build
 arguments are the product, the slots root and the pins of `live-test/manifest.json` (`common.manifest`): the
-base image, the versions and SHA-256 values of Node, Go and uv, and the version of Claude Code. The Dockerfile
+base image, the version and the checksum of each tool archive, and the version of Claude Code. The Dockerfile
 has no version default. A pin that is absent or empty stops `build` before the build context, with one line
 (`live-test/manifest.json: image.uv.sha256 is absent or empty`) and exit 2. An absent file or a file that is no
 JSON object stops `build` in the same way (`live-test/manifest.json: no manifest (...)`). `claude_version` is the
@@ -278,7 +278,9 @@ def _first_line(text: str) -> str:
 PIN_ARGS = {"BASE_IMAGE": ("image", "base"), "NODE_VERSION": ("image", "node", "version"),
             "NODE_SHA256": ("image", "node", "sha256"), "CLAUDE_CODE_VERSION": ("agent", "version"),
             "GO_VERSION": ("image", "go", "version"), "GO_SHA256": ("image", "go", "sha256"),
-            "UV_VERSION": ("image", "uv", "version"), "UV_SHA256": ("image", "uv", "sha256")}
+            "UV_VERSION": ("image", "uv", "version"), "UV_SHA256": ("image", "uv", "sha256"),
+            "JDK17_VERSION": ("image", "jdk17", "version"), "JDK17_SHA256": ("image", "jdk17", "sha256"),
+            "MAVEN_VERSION": ("image", "maven", "version"), "MAVEN_SHA512": ("image", "maven", "sha512")}
 
 
 class PinError(Exception):

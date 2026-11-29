@@ -4,7 +4,7 @@
 # `python3 -m bench.images build <product>` makes the build context (this file, entry.sh, aids/, setup/,
 # ws/<slot id>/<product>/) and builds with `--build-arg PRODUCT=<a product of bench/products.json>`,
 # `--build-arg SLOTS_ROOT=<the slots root of the host>` and a `--build-arg` for each pin of
-# live-test/manifest.json (BASE_IMAGE and the versions and SHA-256 values below). setup/ has the files of
+# live-test/manifest.json (BASE_IMAGE and the versions and checksums below). setup/ has the files of
 # `image.setup` of the recipe, from live-test/real-products/_setup/<product>/. The warm step mounts setup/, and no
 # layer keeps it. The trees come from their
 # master manifests, with no agent instruction file of the product, no .idea, no .venv and no .git. In the image
@@ -77,6 +77,30 @@ FROM base AS webpack-tools
 RUN corepack enable
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0 COREPACK_ENABLE_AUTO_PIN=0 YARN_DISABLE_SELF_UPDATE_CHECK=true
 
+# jitsi-videobridge: Temurin JDK 17 from the Adoptium release on GitHub, and Maven from Maven Central. The SHA-256 of
+# the JDK is that of the release file <archive>.sha256.txt and of
+# https://api.adoptium.net/v3/assets/feature_releases/17/ga. The SHA-512 of Maven is that of <archive>.sha512 on Maven
+# Central, the same value as on https://dlcdn.apache.org/maven/maven-3/<MAVEN_VERSION>/binaries/. Apache publishes no
+# SHA-256 of Maven. The file name of the JDK has the version with _ in place of +. The warm step, the gate check and a
+# run get the same Maven heap of 3 GB; the default heap of a JVM in a 6 GB container is 1.5 GB.
+FROM base AS jitsi-videobridge-tools
+ARG JDK17_VERSION
+ARG JDK17_SHA256
+ARG MAVEN_VERSION
+ARG MAVEN_SHA512
+RUN file="OpenJDK17U-jdk_x64_linux_hotspot_$(echo "${JDK17_VERSION}" | tr + _).tar.gz" \
+ && curl -fsSLo /tmp/jdk.tar.gz "https://github.com/adoptium/temurin17-binaries/releases/download/jdk-${JDK17_VERSION}/${file}" \
+ && echo "${JDK17_SHA256}  /tmp/jdk.tar.gz" | sha256sum -c - \
+ && mkdir /opt/jdk \
+ && tar -xzf /tmp/jdk.tar.gz -C /opt/jdk --strip-components=1 --no-same-owner \
+ && rm /tmp/jdk.tar.gz
+RUN curl -fsSLo /tmp/maven.tar.gz "https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/${MAVEN_VERSION}/apache-maven-${MAVEN_VERSION}-bin.tar.gz" \
+ && echo "${MAVEN_SHA512}  /tmp/maven.tar.gz" | sha512sum -c - \
+ && mkdir /opt/maven \
+ && tar -xzf /tmp/maven.tar.gz -C /opt/maven --strip-components=1 --no-same-owner \
+ && rm /tmp/maven.tar.gz
+ENV JAVA_HOME=/opt/jdk PATH=/opt/jdk/bin:/opt/maven/bin:$PATH MAVEN_OPTS=-Xmx3g
+
 FROM ${PRODUCT}-tools AS product
 ARG PRODUCT
 ARG SLOTS_ROOT
@@ -108,7 +132,10 @@ EOF
 # (tests/runtests.py imports django). webpack: the locked packages with no script of the product or of a package, then
 # the link node_modules/webpack -> .., as `yarn link webpack` of the lint job of the webpack CI and setup/setup.js make
 # it. Two example configs of the type check require webpack. The install runs no prepare script, so husky sets no git
-# hooks path; the branch checks it. A branch reads a setup file at /tmp/setup/<name>. The function
+# hooks path; the branch checks it. jitsi-videobridge: the dependencies and plugins of the three modules
+# (`dependency:go-offline`, the command of the setup), then one compile of the main code, so that ~/.m2 has each
+# artifact of the offline check. Maven runs one job. The .gitignore of the tree names target/. A branch reads a setup
+# file at /tmp/setup/<name>. The function
 # remove_instruction_files removes the agent instruction files below the installed dependency folders that a branch
 # gives it; `find` follows no link. A call with no folder fails and removes nothing. After each branch, the step checks
 # that git status of the tree is clean, and that each file below /home/ubuntu and the tree belongs to `ubuntu`.
@@ -136,6 +163,8 @@ for t in */*/; do
         && ln -s .. node_modules/webpack)
       test -z "$(git -C "$t" config --get core.hooksPath)"
       remove_instruction_files "$t/node_modules" ;;
+    jitsi-videobridge)
+      (cd "$t" && mvn -B -ntp dependency:go-offline && mvn -B -ntp compile) ;;
     *)
       echo "unknown PRODUCT '$PRODUCT'" >&2
       exit 2 ;;
