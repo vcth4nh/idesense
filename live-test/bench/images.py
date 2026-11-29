@@ -37,16 +37,16 @@ agent version of `live-test/manifest.json`. A product of TEST_COMMANDS runs its 
 output goes to BENCH/scratch/image-gate/<product>/<tree>-tests.log. Another product runs the `check` command of its
 recipe in each tree, with no network and the bound CHECK_LIMIT, and the output goes to
 BENCH/scratch/image-gate/<product>/<tree>-check.log. This check passes with exit 0. The repository of each tree is
-as a new clone: each object is in one pack, the ref of the branch is a file, and `.git` has no `gc.pid` and no
+as a new clone: each object is in a pack, the ref of the branch is a file, and `.git` has no `gc.pid` and no
 `gc.log*` file (the check `git packed`). The check `no language server`
 looks on PATH and in `.venv/bin` of each tree for each name of LANGUAGE_SERVERS, the language servers of the
 languages of the table. The check of the instruction files looks in each tree, with the dependency folders inside
 the tree (`.venv`, `node_modules`, `vendor`), for each name of INSTRUCTION_NAMES, for
 `.github/copilot-instructions.md` and for each `left_out` path of the product. The image cleans the tree and each
 dependency folder inside the tree. A package cache in the home folder (for example the yarn cache) keeps its content
-as the package manager wrote it, and the check does not look in it. The names check looks for a folder name with a word of LEAK_WORDS. It skips the tree and the package caches CACHE_DIRS,
-because a third-party package can have such a folder name (for example `benches`). A product with no server name gets
-no check of the aid `rule`.
+as the package manager wrote it, and the check does not look in it. The names check looks for a folder name with a
+word of LEAK_WORDS. It skips the tree and the package caches CACHE_DIRS, because a third-party package can have such
+a folder name (for example `benches`). A product with no server name gets no check of the aid `rule`.
 
 `files` prints the paths of the files of the tree of the product as the image holds them (`image_files`), one path
 for each line, in sorted order. It reads the checkout live-test/real-products/<product>, and needs no tree, no slot

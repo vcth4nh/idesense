@@ -140,7 +140,9 @@ Requirements:
    package manager wrote it, so it can hold an instruction file of another project.
 
    One build and one gate of each image of the wide set, on the machine of the maintainers. The
-   values are a guide: another machine or another day can differ. Each build time is with the
+   values are a guide: another machine or another day can differ. The times depend on the machine
+   and on the network, and they show only the order of size. The products of the wide set with no
+   row yet get their recipe in a later change. Each build time is with the
    base stage in the build cache. "Image" is the disk use that `docker image ls` shows. The check
    command of each product is `image.check` in [`products.json`](products.json).
 
@@ -148,7 +150,7 @@ Requirements:
    |---|---|---|---|---|
    | django | the virtual environment has a consistent set of the pinned packages, and Django runs one test package from the tree | 1 min | 1.93GB | 3 s |
    | webpack | the type check of the project (lib, bin, tooling, setup, examples, declarations) passes with the installed packages | 3 min | 3.7GB | 44 s |
-   | jitsi-videobridge | the main and test code (Java and Kotlin) of the three modules compiles from the local Maven repository, and one small test of each module passes | 8 min | 3.3GB | 100 s |
+   | jitsi-videobridge | the main and test code (Java and Kotlin) of the three modules (`rtp`, `jitsi-media-transform` and `jvb`) compiles from the local Maven repository, and one small test of each module passes | 8 min | 3.3GB | 100 s |
    | lychee | PHP has each extension of the lock (also of the dev packages), each class below app/ loads from vendor, and one PHPUnit test passes (its setup boots the app and migrates a new SQLite database) | 11 min | 4GB | 4 s |
 
    In the webpack image, `yarn lint` and `yarn test` stop at their first step `lint:agents`: that
@@ -161,7 +163,7 @@ Requirements:
 
    - The apt packages of the base stage and of the stage `lychee-tools`: `apt-get update` takes
      the package lists of the day of the build.
-   - The wheels of django: `constraints.txt` pins each version with `==`, and it has no hash. PyPI
+   - The wheels of django: `live-test/real-products/_setup/django/constraints.txt` pins each version with `==`, and it has no hash. PyPI
      can add a new wheel file to an old version.
    - The composer packages of lychee: the lock has an empty `dist.shasum` for each package. Only
      the commit reference of a package fixes its content.
