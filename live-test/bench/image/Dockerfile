@@ -4,9 +4,9 @@
 # `python3 -m bench.images build <product>` makes the build context (this file, entry.sh, aids/, setup/,
 # ws/<slot id>/<product>/) and builds with `--build-arg PRODUCT=<a product of bench/products.json>`,
 # `--build-arg SLOTS_ROOT=<the slots root of the host>` and a `--build-arg` for each pin of
-# live-test/manifest.json (BASE_IMAGE and the versions and checksums below). setup/ has the files of
-# `image.setup` of the recipe, from live-test/real-products/_setup/<product>/. The warm step mounts setup/, and no
-# layer keeps it. The trees come from their master manifests, with no agent instruction file of the product, no
+# live-test/manifest.json (BASE_IMAGE and the versions and checksums below). setup/ has the warm script of the product
+# (warm/<product>.sh, as warm.sh) and the files of `image.setup` of the recipe, from
+# live-test/real-products/_setup/<product>/. The warm step mounts setup/, and no layer keeps it. The trees come from their master manifests, with no agent instruction file of the product, no
 # .idea, no .venv and no .git. In the image each tree is at its slot path SLOTS_ROOT/<slot id>/<product>, as on the
 # host. The image runs as `ubuntu`, the default user of the base image; /home/ubuntu is the home of that user in the
 # image.
@@ -163,8 +163,87 @@ RUN curl -fsSLo /usr/local/bin/composer "https://getcomposer.org/download/${COMP
  && echo "${COMPOSER_SHA256}  /usr/local/bin/composer" | sha256sum -c - \
  && chmod 755 /usr/local/bin/composer
 
+# vitess: Go from the official archive, as caddy, at the version of the go line of the go.mod of vitess. The Go of
+# caddy is older, and an older go command downloads the toolchain of the go line at its first call. The SHA-256 is
+# that of https://go.dev/dl/?mode=json&include=all.
+FROM base AS vitess-tools
+ARG VITESS_GO_VERSION
+ARG VITESS_GO_SHA256
+RUN curl -fsSLo /tmp/go.tar.gz "https://go.dev/dl/go${VITESS_GO_VERSION}.linux-amd64.tar.gz" \
+ && echo "${VITESS_GO_SHA256}  /tmp/go.tar.gz" | sha256sum -c - \
+ && tar -xzf /tmp/go.tar.gz -C /usr/local --no-same-owner \
+ && rm /tmp/go.tar.gz
+ENV PATH=/usr/local/go/bin:/home/ubuntu/go/bin:$PATH
+
+# ruff: Rust from the component archives of the release on static.rust-lang.org, with no rustup. The components are
+# rustc, cargo and rust-std (the "minimal" profile of rustup), rust-src, rustfmt and clippy. A default install of Rust
+# has rustfmt and clippy, and the scripts of ruff call them. The SHA-256 of each archive is that of the channel
+# manifest https://static.rust-lang.org/dist/channel-rust-<RUST_VERSION>.toml, the same value as <archive>.sha256.
+# With no rustup, no proxy rust-analyzer is on the path, and cargo reads no rust-toolchain.toml. Each install.sh
+# installs below /usr/local.
+FROM base AS ruff-tools
+ARG RUST_VERSION
+ARG RUSTC_SHA256
+ARG CARGO_SHA256
+ARG RUST_STD_SHA256
+ARG RUST_SRC_SHA256
+ARG RUSTFMT_SHA256
+ARG CLIPPY_SHA256
+RUN <<'EOF'
+set -eu
+install_component() {
+  curl -fsSLo "/tmp/rust/$1.tar.gz" "https://static.rust-lang.org/dist/$1.tar.gz"
+  echo "$2  /tmp/rust/$1.tar.gz" | sha256sum -c -
+  tar -xzf "/tmp/rust/$1.tar.gz" -C /tmp/rust --no-same-owner
+  "/tmp/rust/$1/install.sh" --prefix=/usr/local --disable-ldconfig
+}
+mkdir /tmp/rust
+install_component "rustc-${RUST_VERSION}-x86_64-unknown-linux-gnu" "${RUSTC_SHA256}"
+install_component "cargo-${RUST_VERSION}-x86_64-unknown-linux-gnu" "${CARGO_SHA256}"
+install_component "rust-std-${RUST_VERSION}-x86_64-unknown-linux-gnu" "${RUST_STD_SHA256}"
+install_component "rust-src-${RUST_VERSION}" "${RUST_SRC_SHA256}"
+install_component "rustfmt-${RUST_VERSION}-x86_64-unknown-linux-gnu" "${RUSTFMT_SHA256}"
+install_component "clippy-${RUST_VERSION}-x86_64-unknown-linux-gnu" "${CLIPPY_SHA256}"
+rm -rf /tmp/rust
+EOF
+
+# spring-framework: Temurin JDK 25 from the Adoptium release on GitHub, as the JDK 17 of jitsi-videobridge, and the
+# Gradle distribution that the wrapper of the tree names. The SHA-256 of the JDK is that of the release file
+# <archive>.sha256.txt and of https://api.adoptium.net/v3/assets/feature_releases/25/ga. The SHA-256 of Gradle is that
+# of https://services.gradle.org/distributions/gradle-<GRADLE_VERSION>-bin.zip.sha256. The wrapper of the tree has no
+# distributionSha256Sum. So the stage puts the checked archive into the wrapper folder of its URL (GRADLE_DIST, the
+# base 36 of the MD5 of the URL), and the wrapper unpacks this archive and downloads nothing. Gradle runs on this JDK,
+# and the toolchain of the build (language version 25) takes it: the build has no toolchain resolver.
+FROM base AS spring-framework-tools
+ARG JDK25_VERSION
+ARG JDK25_SHA256
+ARG GRADLE_VERSION
+ARG GRADLE_SHA256
+ARG GRADLE_DIST
+RUN file="OpenJDK25U-jdk_x64_linux_hotspot_$(echo "${JDK25_VERSION}" | tr + _).tar.gz" \
+ && curl -fsSLo /tmp/jdk.tar.gz "https://github.com/adoptium/temurin25-binaries/releases/download/jdk-${JDK25_VERSION}/${file}" \
+ && echo "${JDK25_SHA256}  /tmp/jdk.tar.gz" | sha256sum -c - \
+ && mkdir /opt/jdk \
+ && tar -xzf /tmp/jdk.tar.gz -C /opt/jdk --strip-components=1 --no-same-owner \
+ && rm /tmp/jdk.tar.gz
+RUN dist="/home/ubuntu/.gradle/wrapper/dists/gradle-${GRADLE_VERSION}-bin/${GRADLE_DIST}" \
+ && mkdir -p "${dist}" \
+ && curl -fsSLo "${dist}/gradle-${GRADLE_VERSION}-bin.zip" "https://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip" \
+ && echo "${GRADLE_SHA256}  ${dist}/gradle-${GRADLE_VERSION}-bin.zip" | sha256sum -c - \
+ && chown -R ubuntu:ubuntu /home/ubuntu/.gradle
+ENV JAVA_HOME=/opt/jdk PATH=/opt/jdk/bin:$PATH
+
+# backstage: yarn through corepack of the Node of the base, as webpack, with the environment of the webpack stage less
+# YARN_DISABLE_SELF_UPDATE_CHECK. That variable is a setting of yarn 1, and yarn 4 stops at each YARN_ variable that it
+# does not know, also with an empty value. The packageManager field of the tree names yarn@4.8.1 with no checksum, so
+# corepack downloads that yarn from repo.yarnpkg.com with no check. The warm step checks that the download equals the
+# release file of the tree, .yarn/releases/yarn-4.8.1.cjs. The yarnPath of .yarnrc.yml names that file, and yarn runs
+# it.
+FROM base AS backstage-tools
+RUN corepack enable
+ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0 COREPACK_ENABLE_AUTO_PIN=0
+
 FROM ${PRODUCT}-tools AS product
-ARG PRODUCT
 ARG SLOTS_ROOT
 COPY --chown=ubuntu:ubuntu ws/ ${SLOTS_ROOT}/
 USER ubuntu
@@ -191,62 +270,24 @@ for t in */*/; do
 done
 EOF
 
-# Warm caches. caddy: module cache, build cache, and one run of the baseline test command in each
-# tree (a failed test does not stop the build; the gate checks the tests). beets: the locked
-# environment with the system Python 3.12. django: an environment with the system Python 3.12, the packages of
-# constraints.txt from wheels only, and Django as an editable install, as the setup of Django for its own tests
-# (tests/runtests.py imports django). webpack: the locked packages with no script of the product or of a package, then
-# the link node_modules/webpack -> .., as `yarn link webpack` of the lint job of the webpack CI and setup/setup.js make
-# it. Two example configs of the type check require webpack. The install runs no prepare script, so husky sets no git
-# hooks path; the branch checks it. jitsi-videobridge: the dependencies and plugins of the three modules
-# (`dependency:go-offline`, the command of the setup), then one compile of the main code, then one small test of each
-# module, so that ~/.m2 has each artifact of the offline check. Surefire gets its test provider only when a test runs,
-# and `dependency:go-offline` does not get it. Then the branch removes the logs of the Kotlin daemon and the JVM
-# files that the build left in /tmp. Maven runs one job. The .gitignore of the tree names target/. lychee: the locked
-# composer packages with no script of the product and no composer plugin, then the locked npm packages with no script.
-# composer checks the PHP and each extension of the lock in the image. The .gitignore of the tree names
-# /vendor and node_modules. A branch reads a setup file at /tmp/setup/<name>. The function
-# remove_instruction_files removes the agent instruction files below each dependency folder in the tree that a branch
-# gives it; `find` follows no link. A call with no folder fails and removes nothing. A package cache in the home
-# folder (for example the yarn cache of webpack) keeps its content as the package manager wrote it, and the gate
-# looks for the instruction files only in the tree. After each branch, the step checks
-# that git status of the tree is clean, and that each file below /home/ubuntu and the tree belongs to `ubuntu`.
+# Warm caches. For each tree, the step runs the warm script of the product: warm/<product>.sh of the repository, which
+# only the build context of that product has (setup/warm.sh). The step reads the script through the mount of setup/,
+# and the content of a mounted file is a part of the cache key of the step. So a change of the warm script of one
+# product changes the cache key of the warm step of that product only, and this text names no product. The script runs
+# as `ubuntu` with `set -eu`, and reads a setup file at /tmp/setup/<name>. The function remove_instruction_files
+# removes the agent instruction files below each dependency folder in the tree that a script gives it; `find` follows
+# no link. A call with no folder fails and removes nothing. A package cache in the home folder (for example the yarn
+# cache of webpack) keeps its content as the package manager wrote it, and the gate looks for the instruction files
+# only in the tree. After the script of each tree, the step removes each file that the script left in /tmp (the files
+# of the base stage there belong to root), checks that git status of the tree is clean, and checks that each file
+# below /home/ubuntu and the tree belongs to `ubuntu`.
 RUN --mount=type=bind,source=setup,target=/tmp/setup <<'EOF'
 set -eu
 remove_instruction_files() { [ "$#" -gt 0 ] || return 1; find "$@" \( -name CLAUDE.md -o -name AGENTS.md -o -name GEMINI.md -o -name .cursorrules -o -name .claude -o -name .cursor -o -name .idea \) -prune -exec rm -rf {} +; }
 for t in */*/; do
   t="${t%/}"
-  case "$PRODUCT" in
-    caddy)
-      (cd "$t" && go mod download && go build ./...)
-      if (cd "$t" && XDG_CONFIG_HOME=/tmp/xdg/config XDG_DATA_HOME=/tmp/xdg/data \
-            go test -count=1 -p 1 ./... > /tmp/warm.log 2>&1); then rc=0; else rc=$?; fi
-      echo "warm test $t: exit $rc, $(grep -c '^ok' /tmp/warm.log) ok, $(grep -c '^FAIL' /tmp/warm.log) FAIL"
-      rm -rf /tmp/xdg /tmp/warm.log ;;
-    beets)
-      (cd "$t" && UV_PYTHON_DOWNLOADS=never uv sync --locked --python 3.12) ;;
-    django)
-      (cd "$t" && UV_PYTHON_DOWNLOADS=never uv venv --python 3.12 .venv \
-        && uv pip sync --python .venv/bin/python --only-binary :all: /tmp/setup/constraints.txt \
-        && uv pip install --python .venv/bin/python --no-deps -e .)
-      remove_instruction_files "$t/.venv" ;;
-    webpack)
-      (cd "$t" && yarn install --frozen-lockfile --ignore-scripts --non-interactive --no-progress \
-        && ln -s .. node_modules/webpack)
-      test -z "$(git -C "$t" config --get core.hooksPath)"
-      remove_instruction_files "$t/node_modules" ;;
-    jitsi-videobridge)
-      (cd "$t" && mvn -B -ntp dependency:go-offline && mvn -B -ntp compile \
-        && mvn -B -ntp test -Dtest=ByteBufferUtilsKtTest,RtpExtensionTypeTest,JvbLastNKtTest)
-      rm -rf /tmp/kotlin-daemon.* /tmp/hsperfdata_ubuntu ;;
-    lychee)
-      (cd "$t" && composer install --no-scripts --no-plugins --no-interaction --no-progress \
-        && npm ci --ignore-scripts --no-audit --no-fund)
-      remove_instruction_files "$t/vendor" "$t/node_modules" ;;
-    *)
-      echo "unknown PRODUCT '$PRODUCT'" >&2
-      exit 2 ;;
-  esac
+  . /tmp/setup/warm.sh
+  find /tmp -mindepth 1 -maxdepth 1 -user ubuntu -exec rm -rf {} +
   s="$(git -C "$t" status --porcelain)"
   if [ -n "$s" ]; then printf '%s\n' "$s" >&2; exit 1; fi
   o="$(find /home/ubuntu "$t" ! -user ubuntu -print -quit)"

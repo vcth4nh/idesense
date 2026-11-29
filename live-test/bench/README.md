@@ -30,7 +30,7 @@ B="${BENCH_ROOT:-$HOME/dev/idesense-bench}"
 | `runner.py` | One run, a batch of runs, the connection check |
 | `claude_code.py` | The code that is specific to Claude Code: arguments, transcript parser, secret, MCP configuration |
 | `proxy.py` | The filter proxy between a run container and a benchmark IDE |
-| `images.py`, `image/Dockerfile`, `image/entry.sh` | The product images, their build and their gate |
+| `images.py`, `image/Dockerfile`, `image/entry.sh`, `image/warm/<product>.sh` | The product images, their build, the warm script of each product, and their gate |
 | `build.py`, `ide/bench-ide.sh` | The plugin build under test, and the start, stop and status of a benchmark IDE |
 | `triage.py`, `ledger/` | The report of a batch, and one tracked summary for each batch |
 | `verdicts.py`, `keys/verdicts/<name>.jsonl` | The verdicts of a referee on the differences between the answers of a batch and a key, and their check (format: the module text of `verdicts.py`) |
@@ -137,25 +137,49 @@ Requirements:
    file or a pin is absent. `gate` prints one line with PASS or FAIL for each check, and exits 0
    only when each check passes. The gate looks for the agent instruction files only in each tree,
    with its dependency folders. A package cache in the home folder keeps its content as the
-   package manager wrote it, so it can hold an instruction file of another project.
+   package manager wrote it, so it can hold an instruction file of another project. Each of the
+   ten images was examined. The package caches of beets, django, jitsi-videobridge, lychee,
+   spring-framework and backstage hold no such path. These package caches hold such paths:
+
+   - caddy, the Go module cache (6 paths): `AGENTS.md` of `github.com/alecthomas/chroma/v2@v2.27.0`,
+     `github.com/cloudflare/circl@v1.6.5` and `go.opentelemetry.io/otel@v1.46.0`; `CLAUDE.md` of
+     `github.com/jackc/pgx/v5@v5.11.0` and `go.opentelemetry.io/otel@v1.46.0`;
+     `.github/copilot-instructions.md` of `go.opentelemetry.io/otel@v1.46.0`.
+   - vitess, the Go module cache (5 paths): `AGENTS.md` of `github.com/aws/smithy-go@v1.24.3`,
+     `github.com/clipperhouse/displaywidth@v0.11.0`, `github.com/clipperhouse/uax29/v2@v2.7.0` and
+     `github.com/pelletier/go-toml/v2@v2.3.0`; `.claude/` of `github.com/DataDog/dd-trace-go/v2@v2.7.2`.
+   - webpack, the yarn cache (6 paths): `AGENTS.md` and `CLAUDE.md` of `ts-loader@9.6.2`;
+     `CLAUDE.md` of `comment-parser@1.4.7`; `.claude/` of `resolve@1.22.12` and `selfsigned@5.5.0`;
+     `.idea/` of `iconv-lite@0.6.3`.
+   - ruff, the cargo registry (2 paths): `instrument-hooks/AGENTS.md` and
+     `instrument-hooks/CLAUDE.md` of `codspeed@5.0.1`.
 
    One build and one gate of each image of the wide set, on the machine of the maintainers. The
    values are a guide: another machine or another day can differ. The times depend on the machine
-   and on the network, and they show only the order of size. The products of the wide set with no
-   row yet get their recipe in a later change. Each build time is with the
+   and on the network, and they show only the order of size. Each build time is with the
    base stage in the build cache. "Image" is the disk use that `docker image ls` shows. The check
    command of each product is `image.check` in [`products.json`](products.json).
 
    | Product | The check proves, with no network | Build | Image | Check |
    |---|---|---|---|---|
-   | django | the virtual environment has a consistent set of the pinned packages, and Django runs one test package from the tree | 1 min | 1.93GB | 3 s |
-   | webpack | the type check of the project (lib, bin, tooling, setup, examples, declarations) passes with the installed packages | 3 min | 3.7GB | 44 s |
-   | jitsi-videobridge | the main and test code (Java and Kotlin) of the three modules (`rtp`, `jitsi-media-transform` and `jvb`) compiles from the local Maven repository, and one small test of each module passes | 8 min | 3.3GB | 100 s |
+   | django | the virtual environment has a consistent set of the pinned packages, and Django runs one test package from the tree | 1 min | 1.93GB | 2 s |
+   | webpack | the type check of the project (lib, bin, tooling, setup, examples, declarations) passes with the installed packages | 3 min | 3.7GB | 42 s |
+   | jitsi-videobridge | the main and test code (Java and Kotlin) of the three modules (`rtp`, `jitsi-media-transform` and `jvb`) compiles from the local Maven repository, and one small test of each module passes | 9 min | 3.3GB | 93 s |
    | lychee | PHP has each extension of the lock (also of the dev packages), each class below app/ loads from vendor, and one PHPUnit test passes (its setup boots the app and migrates a new SQLite database) | 11 min | 4GB | 4 s |
+   | vitess | the module cache has each module of the build, the code compiles, and the tests of one small package (`go/sqlescape`) pass | 7 min | 6.12GB | 101 s |
+   | ruff | the cargo registry in the home folder of the image has each crate of the check (`cargo check --frozen` needs no download), the workspace type-checks, and the tests of one small crate pass | 11 min | 7.06GB | 12 s |
+   | spring-framework | Gradle, its plugins and the dependencies of each module, main and test, come from the Gradle home (`~/.gradle`), each main source set is up to date, and one test class of `spring-core-test` and one of `spring-core` (with the test fixtures of `spring-core`) pass | 9 min | 5.15GB | 26 s |
+   | backstage | the type check of the example backend (`packages/backend/src`) and of each workspace package that its code imports passes, and two jest test files pass through `yarn test`: one of `packages/cli-common`, and one of `plugins/catalog-backend` with a SQLite test database | 6 min | 6.38GB | 37 s |
+
+   Each image has the toolchain and the test runner of its product, and the formatter and the
+   linter that come with the toolchain or with the locked packages of the product. An image has no
+   debugger that is not a part of its toolchain, and no golangci-lint, the linter of the CI of caddy
+   and vitess.
 
    In the webpack image, `yarn lint` and `yarn test` stop at their first step `lint:agents`: that
    script reads `AGENTS.md`, and the image leaves that file out. `yarn test:base` and a direct
-   call of jest work.
+   call of jest work. In the backstage image, `yarn lint` stops: it needs the ref `origin/master`,
+   which the repository of the tree does not have. `yarn lint` in the folder of one package works.
 
    **What can change between two builds.** The base image has a digest pin, and each tool archive
    has a version pin and a checksum. These inputs have no pin, no checksum, or no checksum of the
@@ -172,6 +196,34 @@ Requirements:
    - The jitsi Maven repository of jitsi-videobridge: it is the `master` branch of a GitHub
      repository. Maven checks the checksums with the policy `warn`, also for Maven Central: a
      file with no checksum or with a bad checksum gives only a warning line.
+   - The yarn of backstage: the `packageManager` field of the tree names `yarn@4.8.1` with no
+     checksum, so corepack downloads that yarn from repo.yarnpkg.com with no check. The warm step is the
+     step of the image build that runs the warm script of the product in the tree (the install of
+     the dependencies, the first compile). It runs at the build of an image, not in a run. The warm step
+     compares the download with the release file of the tree, `.yarn/releases/yarn-4.8.1.cjs`,
+     and another file stops the build.
+   - The platform packages of backstage: `yarn.lock` has no `checksum` for 164 of its 3,884 npm
+     entries, and yarn checks a checksum only for an entry that has one. Yarn fetches 9 of these
+     entries on Linux x64: `@swc/core-linux-x64-gnu`, `@esbuild/linux-x64` (two versions),
+     `@rollup/rollup-linux-x64-gnu`, `@rspack/binding-linux-x64-gnu`,
+     `@oxc-parser/binding-linux-x64-gnu`, `@oxc-resolver/binding-linux-x64-gnu`,
+     `@unrs/resolver-binding-linux-x64-gnu` and `@embedded-postgres/linux-x64`.
+   - The prebuilt addons of backstage: the build scripts of `better-sqlite3` and `keytar` run
+     prebuild-install, which downloads the addon from the GitHub release of the package and checks
+     no checksum. When prebuild-install finds no addon, node-gyp builds the addon of
+     `better-sqlite3` from the source of the package, with the headers of the Node of the image.
+     `keytar` is optional: with no prebuilt addon its build fails, and yarn gives only a warning.
+   - The Gradle plugins and the dependencies of spring-framework: the tree has no
+     `gradle/verification-metadata.xml`, so Gradle 9.7.0 checks no checksum and no signature of a
+     download. The downloads come from Maven Central, the Gradle Plugin Portal and
+     `https://repo.spring.io/release`. The warm step checks that each module of
+     `live-test/real-products/_setup/spring-framework/dependencies.lock` is in the Gradle home, but
+     it checks no content.
+
+   The Gradle wrapper of spring-framework names no checksum of its distribution. The stage `spring-framework-tools` of
+   `image/Dockerfile` puts the Gradle archive, with its pin and the checksum of the publisher, into the wrapper folder, so
+   the wrapper downloads nothing. The build of spring-framework downloads no JDK: its toolchain
+   takes the JDK 25 of the image, which has the checksum of the Adoptium release file.
 
 7. **Benchmark IDEs.** Build the plugin and start the benchmark IDEs with it:
    `./live-test/run.py bench build -start` (see "The plugin build under test").

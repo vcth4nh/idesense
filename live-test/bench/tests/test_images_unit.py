@@ -1,4 +1,5 @@
 import contextlib
+import hashlib
 import io
 import json
 import os
@@ -135,7 +136,7 @@ class ContextTest(TmpTestCase):
         for n, tree in enumerate(image.tree_names("caddy")):
             self.assertEqual(["main.go"], files_below(os.path.join(ctx, "ws", f"{n}0aa", "caddy")), tree)
         self.assertEqual(["Dockerfile", "aids", "entry.sh", "setup", "ws"], sorted(os.listdir(ctx)))
-        self.assertEqual([], os.listdir(os.path.join(ctx, "setup")))
+        self.assertEqual(["warm.sh"], os.listdir(os.path.join(ctx, "setup")))
         self.assertEqual({tree: {"slot": e["slot"], "path": e["path"]} for tree, e in slots.items()},
                          image.image_slots("caddy", slots))
 
@@ -156,7 +157,7 @@ class ContextTest(TmpTestCase):
         with mock.patch.object(image, "SETUP_SRC", setup):
             with mock.patch.dict(benchproducts.PRODUCTS, django(["constraints.txt"])):
                 image.make_context("django", ctx, masters, slots)
-            self.assertEqual(["constraints.txt"], os.listdir(os.path.join(ctx, "setup")))
+            self.assertEqual(["constraints.txt", "warm.sh"], sorted(os.listdir(os.path.join(ctx, "setup"))))
             with open(os.path.join(ctx, "setup", "constraints.txt"), encoding="utf-8") as f:
                 self.assertEqual("a==1\n", f.read())
 
@@ -175,10 +176,38 @@ class ContextTest(TmpTestCase):
                     self.assertEqual((2, text + "\n"), main_with_stderr(["build", "django"]))
                 self.assertEqual([], calls)
 
+    def test_the_context_of_a_product_holds_no_warm_script_and_no_setup_file_of_another_product(self):
+        def read(path):
+            with open(path, "rb") as f:
+                return f.read()
+
+        recipes = [p for p, e in benchproducts.PRODUCTS.items() if e["image"] is not None]
+        for product in recipes:
+            with self.subTest(product):
+                masters, slots = os.path.join(self.tmp, product, "masters"), {}
+                for n, tree in enumerate(image.tree_names(product)):
+                    write(masters, f"{tree}/main.txt", f"text of {tree}\n")
+                    trees.write_manifest(os.path.join(masters, tree), ["main.txt"],
+                                         os.path.join(masters, tree + ".manifest"))
+                    slots[tree] = {"slot": f"{n}0aa", "path": f"{trees.SLOTS_ROOT}/{n}0aa/{product}",
+                                   "product": product}
+                ctx = os.path.join(self.tmp, product, "ctx")
+
+                image.make_context(product, ctx, masters, slots)
+
+                names = benchproducts.PRODUCTS[product]["image"]["setup"]
+                self.assertEqual(sorted(names + ["warm.sh"]), sorted(os.listdir(os.path.join(ctx, "setup"))))
+                self.assertEqual(read(os.path.join(image.WARM_SRC, product + ".sh")),
+                                 read(os.path.join(ctx, "setup", "warm.sh")))
+                others = {read(os.path.join(image.WARM_SRC, p + ".sh")) for p in recipes if p != product}
+                others |= {read(os.path.join(image.SETUP_SRC, p, name)) for p in recipes if p != product
+                           for name in benchproducts.PRODUCTS[p]["image"]["setup"]}
+                self.assertEqual([], [rel for rel in files_below(ctx) if read(os.path.join(ctx, rel)) in others])
+
     def test_context_holds_no_tracked_question_and_no_tracked_key(self):
         key_files = set(os.listdir(qfiles.KEYS))
         self.assertTrue(key_files, "the tracked keys exist")
-        for product in ("caddy", "beets"):
+        for product in [p for p, e in benchproducts.PRODUCTS.items() if e["image"] is not None]:
             masters, slots = os.path.join(self.tmp, product, "masters"), {}
             for n, tree in enumerate(image.tree_names(product)):
                 write(masters, f"{tree}/main.go", f"package main // {tree}\n")
@@ -250,11 +279,21 @@ def stage_text(product):
 
 
 def warm_text(product):
-    """The warm branch of the product: from its `    <product>)` line to the next line that ends with `;;`."""
+    """The code of the warm script of the product (image/warm/<product>.sh), with no comment line."""
+    with open(os.path.join(image.WARM_SRC, product + ".sh"), encoding="utf-8") as f:
+        return "\n".join(line for line in f.read().splitlines() if not line.startswith("#"))
+
+
+def warm_step():
+    """The lines of the warm step of the Dockerfile: from its `RUN --mount=` line to the end of its heredoc."""
     code = dockerfile_code()
-    start = code.index(f"    {product})")
-    end = next(i for i in range(start + 1, len(code)) if code[i].endswith(";;"))
-    return "\n".join(code[start:end + 1])
+    at = code.index("RUN --mount=type=bind,source=setup,target=/tmp/setup <<'EOF'")
+    return code[at:code.index("EOF", at)]
+
+
+# The warm step removes each file that the warm script of a tree left in /tmp. The step runs as `ubuntu`, and the
+# files of the base stage in /tmp belong to root.
+TMP_REMOVAL = "  find /tmp -mindepth 1 -maxdepth 1 -user ubuntu -exec rm -rf {} +"
 
 
 class BuildTest(unittest.TestCase):
@@ -286,8 +325,17 @@ class BuildTest(unittest.TestCase):
                 f"MAVEN_VERSION={tools['maven']['version']}", f"MAVEN_SHA512={tools['maven']['sha512']}",
                 f"PHP_VERSION={tools['php']['version']}", f"PHP_SHA256={tools['php']['sha256']}",
                 f"COMPOSER_VERSION={tools['composer']['version']}", f"COMPOSER_SHA256={tools['composer']['sha256']}",
-                f"IMAGICK_VERSION={tools['imagick']['version']}", f"IMAGICK_SHA256={tools['imagick']['sha256']}"]
-        self.assertEqual(["docker", "build", "--progress=plain"]
+                f"IMAGICK_VERSION={tools['imagick']['version']}", f"IMAGICK_SHA256={tools['imagick']['sha256']}",
+                f"VITESS_GO_VERSION={tools['vitess_go']['version']}", f"VITESS_GO_SHA256={tools['vitess_go']['sha256']}",
+                f"RUST_VERSION={tools['rust']['version']}", f"RUSTC_SHA256={tools['rust']['rustc_sha256']}",
+                f"CARGO_SHA256={tools['rust']['cargo_sha256']}", f"RUST_STD_SHA256={tools['rust']['std_sha256']}",
+                f"RUST_SRC_SHA256={tools['rust']['src_sha256']}", f"RUSTFMT_SHA256={tools['rust']['rustfmt_sha256']}",
+                f"CLIPPY_SHA256={tools['rust']['clippy_sha256']}",
+                f"JDK25_VERSION={tools['jdk25']['version']}", f"JDK25_SHA256={tools['jdk25']['sha256']}",
+                f"GRADLE_VERSION={tools['gradle']['version']}", f"GRADLE_SHA256={tools['gradle']['sha256']}",
+                f"GRADLE_DIST={tools['gradle']['dist_folder']}"]
+        # No provenance attestation: it holds the time of the build, so it would give a new image id at each build.
+        self.assertEqual(["docker", "build", "--progress=plain", "--provenance=false"]
                          + [part for arg in args for part in ("--build-arg", arg)]
                          + ["-t", "idesense-bench-caddy:p2", "/ctx"], self.build_command())
         self.assertIn("--build-arg CLAUDE_CODE_VERSION=2.1.326", " ".join(self.build_command()))
@@ -357,23 +405,26 @@ class BuildTest(unittest.TestCase):
             raise AssertionError("a call before the check of the recipe")
 
         text = "bench/products.json: the product vitess has no image recipe (image is null)"
-        with mock.patch.object(image.subprocess, "run", stop), mock.patch.object(image, "make_context", stop), \
+        vitess = dict(benchproducts.PRODUCTS["vitess"], image=None)
+        with mock.patch.dict(benchproducts.PRODUCTS, {"vitess": vitess}), \
+                mock.patch.object(image.subprocess, "run", stop), mock.patch.object(image, "make_context", stop), \
                 mock.patch.object(image, "build_pins", stop), mock.patch.object(image, "image_slots", stop):
             with self.assertRaisesRegex(image.RecipeError, "vitess has no image recipe"):
                 image.build("vitess")
             self.assertEqual((2, text + "\n"), main_with_stderr(["build", "vitess"]))
             self.assertEqual((2, text + "\n"), main_with_stderr(["gate", "vitess"]))
 
-    def test_each_image_recipe_has_a_tools_stage_and_a_warm_branch(self):
+    def test_each_image_recipe_has_a_tools_stage_and_a_warm_script(self):
         code = dockerfile_code()
-        for product, entry in benchproducts.PRODUCTS.items():
-            if entry["image"] is None:
-                continue
+        recipes = [product for product, entry in benchproducts.PRODUCTS.items() if entry["image"] is not None]
+        for product in recipes:
             with self.subTest(product):
                 self.assertTrue(any(line.startswith("FROM ") and line.endswith(f" AS {product}-tools")
                                     for line in code))
-                self.assertIn(f"    {product})", code)
-                self.assertTrue(product in image.TEST_COMMANDS or entry["image"]["check"], product)
+                self.assertTrue(os.path.isfile(os.path.join(image.WARM_SRC, product + ".sh")), product)
+                self.assertTrue(product in image.TEST_COMMANDS or benchproducts.PRODUCTS[product]["image"]["check"])
+        self.assertEqual(sorted(p + ".sh" for p in recipes), sorted(os.listdir(image.WARM_SRC)),
+                         "each warm script is the script of a product with a recipe")
 
     def test_the_dockerfile_commits_each_file_of_a_tree(self):
         code = dockerfile_code()
@@ -386,9 +437,10 @@ class BuildTest(unittest.TestCase):
     def test_the_git_step_packs_the_repository_and_leaves_no_gc_file(self):
         # For a large tree, a commit starts `git gc --auto` in the background, and the end of the RUN step stops it.
         code = dockerfile_code()
-        self.assertIn('  git -C "$t" -c gc.auto=0 commit -q -m "Initial commit"', code)
-        at = code.index("RUN <<'EOF'")
+        # The git step is the first heredoc of the product stage: a tools stage can have a heredoc too.
+        at = code.index("RUN <<'EOF'", code.index("FROM ${PRODUCT}-tools AS product"))
         step = "\n".join(code[at + 1:code.index("EOF", at)])
+        self.assertIn('  git -C "$t" -c gc.auto=0 commit -q -m "Initial commit"', step.splitlines())
         root = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, root)
         tree = os.path.join(root, "0aaa", "demo")
@@ -428,13 +480,27 @@ class BuildTest(unittest.TestCase):
 
     def test_the_warm_step_mounts_the_setup_folder_and_checks_each_tree(self):
         code = dockerfile_code()
-        at = code.index("RUN --mount=type=bind,source=setup,target=/tmp/setup <<'EOF'")
-        warm = code[at:code.index("EOF", at)]
-        self.assertIn('  case "$PRODUCT" in', warm)
+        warm = warm_step()
         self.assertEqual(1, sum(line.startswith("RUN --mount=") for line in code))
         self.assertEqual([], [line for line in code if line.startswith(("COPY", "ADD")) and "setup" in line])
-        self.assertIn('  s="$(git -C "$t" status --porcelain)"', warm)
-        self.assertIn('  o="$(find /home/ubuntu "$t" ! -user ubuntu -print -quit)"', warm)
+        # The warm script of the product comes through the mount; then the shared checks of each tree.
+        at = warm.index('  . /tmp/setup/warm.sh')
+        self.assertEqual([TMP_REMOVAL, '  s="$(git -C "$t" status --porcelain)"',
+                          '  if [ -n "$s" ]; then printf \'%s\\n\' "$s" >&2; exit 1; fi',
+                          '  o="$(find /home/ubuntu "$t" ! -user ubuntu -print -quit)"',
+                          '  if [ -n "$o" ]; then echo "not owned by ubuntu: $o" >&2; exit 1; fi', "done"],
+                         warm[at + 1:])
+        self.assertEqual(["set -eu"], [line for line in warm if line.startswith("set ")])
+
+    def test_the_warm_step_names_no_product(self):
+        # The text of a RUN is a part of its cache key: a text with no product keeps the key of each other product
+        # when the warm script of one product changes.
+        warm = "\n".join(warm_step())
+        self.assertNotIn("PRODUCT", warm)
+        for product in benchproducts.PRODUCTS:
+            self.assertNotIn(product, warm)
+        product_stage = "\n".join(dockerfile_code()).split("FROM ${PRODUCT}-tools AS product\n", 1)[1]
+        self.assertNotIn("ARG PRODUCT", product_stage)
 
     def test_the_warm_step_removes_the_instruction_files_of_a_dependency_folder(self):
         line = next(l.strip() for l in dockerfile_code() if l.strip().startswith("remove_instruction_files() {"))
@@ -545,9 +611,84 @@ LYCHEE_CHECK = ("composer check-platform-reqs && php -r '"
 # The PHP code has no single quote; in products.json the value is this text (JSON writes "\n" as "\\n").
 # One small test of each module of jitsi-videobridge: rtp, jitsi-media-transform, jvb.
 JITSI_TESTS = "ByteBufferUtilsKtTest,RtpExtensionTypeTest,JvbLastNKtTest"
+SPRING_TEST = ":spring-core-test:test --tests org.springframework.core.test.tools.TestCompilerTests"
+# A test class of spring-core: its compile needs the test fixtures of spring-core and their dependencies.
+SPRING_CORE_TEST = ":spring-core:test --tests org.springframework.util.StringUtilsTests"
+SPRING_GRADLE = ("./gradlew --offline --no-daemon --no-configuration-cache --no-scan --max-workers=4 "
+                 f"-Pkotlin.compiler.execution.strategy=out-of-process classes {SPRING_TEST} --rerun "
+                 f"{SPRING_CORE_TEST} --rerun")
+# Each module of the lock of the setup must be in the Gradle home.
+SPRING_LOCK_CHECK = (
+    'missing="$(while IFS=: read -r g m v; do [ -d "/home/ubuntu/.gradle/caches/modules-2/files-2.1/$g/$m/$v" ] '
+    '|| echo "$g:$m:$v"; done < /tmp/setup/dependencies.lock)"\n'
+    'if [ -n "$missing" ]; then echo "modules of dependencies.lock that are not in the Gradle home:" >&2; '
+    'echo "$missing" >&2; exit 1; fi')
+BACKSTAGE_TEST = ("CI=1 YARN_ENABLE_NETWORK=0 COREPACK_ENABLE_NETWORK=0 "
+                  "yarn test packages/cli-common/src/isChildPath.test.ts")
+# A test of the SQLite test databases (the addon of better-sqlite3). With CI, the test databases are also MySQL and
+# PostgreSQL, and the image has no database server; with no CI, `--watchAll=false` stops the watch mode of jest.
+BACKSTAGE_DB_TEST = ("YARN_ENABLE_NETWORK=0 COREPACK_ENABLE_NETWORK=0 "
+                     "yarn test plugins/catalog-backend/src/database/DefaultCatalogDatabase.test.ts --watchAll=false")
+BACKSTAGE_CHECK = ("echo '{\"extends\": \"./tsconfig.json\", \"include\": [\"packages/backend/src\"], "
+                   "\"compilerOptions\": {\"noEmit\": true, \"emitDeclarationOnly\": false, \"incremental\": false}}' "
+                   "> tsconfig.backend-check.json && "
+                   "node --max-old-space-size=4096 node_modules/typescript/bin/tsc -p tsconfig.backend-check.json && "
+                   f"{BACKSTAGE_TEST} && {BACKSTAGE_DB_TEST}")
+# The environment of each yarn call of the warm script: husky sets no git hooks path, @scarf/scarf sends no report,
+# node-gyp takes the headers of the Node of the image.
+BACKSTAGE_YARN_ENV = ('yarn_env="HUSKY=0 SCARF_ANALYTICS=false npm_config_nodedir=/opt/node YARN_ENABLE_TELEMETRY=0 '
+                      'YARN_ENABLE_PROGRESS_BARS=false YARN_TASK_POOL_CONCURRENCY=4"')
+# Each path that find prints is one argument of the function, also a path with a space.
+BACKSTAGE_REMOVAL = ('find "$t" -name .git -prune -o -type d -name node_modules -prune -print '
+                     '| while IFS= read -r d; do remove_instruction_files "$d"; done')
+
+
+# The checksum check of each tool archive, by stage: a check that fails stops the build.
+ARCHIVE_CHECKS = {
+    "base": [' && echo "${NODE_SHA256}  /tmp/node.tar.gz" | sha256sum -c - \\'],
+    "caddy": [' && echo "${GO_SHA256}  /tmp/go.tar.gz" | sha256sum -c - \\'],
+    "beets": [' && echo "${UV_SHA256}  /tmp/uv.tar.gz" | sha256sum -c - \\'],
+    "jitsi-videobridge": [' && echo "${JDK17_SHA256}  /tmp/jdk.tar.gz" | sha256sum -c - \\',
+                          ' && echo "${MAVEN_SHA512}  /tmp/maven.tar.gz" | sha512sum -c - \\'],
+    "lychee": [' && echo "${PHP_SHA256}  /tmp/php.tar.gz" | sha256sum -c - \\',
+               ' && echo "${IMAGICK_SHA256}  /tmp/imagick.tgz" | sha256sum -c - \\',
+               ' && echo "${COMPOSER_SHA256}  /usr/local/bin/composer" | sha256sum -c - \\'],
+    "vitess": [' && echo "${VITESS_GO_SHA256}  /tmp/go.tar.gz" | sha256sum -c - \\'],
+    "ruff": ['  echo "$2  /tmp/rust/$1.tar.gz" | sha256sum -c -',
+             'install_component "rustc-${RUST_VERSION}-x86_64-unknown-linux-gnu" "${RUSTC_SHA256}"',
+             'install_component "cargo-${RUST_VERSION}-x86_64-unknown-linux-gnu" "${CARGO_SHA256}"',
+             'install_component "rust-std-${RUST_VERSION}-x86_64-unknown-linux-gnu" "${RUST_STD_SHA256}"',
+             'install_component "rust-src-${RUST_VERSION}" "${RUST_SRC_SHA256}"',
+             'install_component "rustfmt-${RUST_VERSION}-x86_64-unknown-linux-gnu" "${RUSTFMT_SHA256}"',
+             'install_component "clippy-${RUST_VERSION}-x86_64-unknown-linux-gnu" "${CLIPPY_SHA256}"'],
+    "spring-framework": [' && echo "${JDK25_SHA256}  /tmp/jdk.tar.gz" | sha256sum -c - \\',
+                         ' && echo "${GRADLE_SHA256}  ${dist}/gradle-${GRADLE_VERSION}-bin.zip" | sha256sum -c - \\'],
+}
 
 
 class RecipeTest(unittest.TestCase):
+    def test_each_tool_archive_is_checked_against_its_pin(self):
+        code = dockerfile_code()
+        at = code.index("FROM ${BASE_IMAGE} AS base")
+        base = code[at:next(i for i in range(at + 1, len(code)) if code[i].startswith("FROM "))]
+        for stage, lines in ARCHIVE_CHECKS.items():
+            text = base if stage == "base" else stage_text(stage).splitlines()
+            for line in lines:
+                self.assertIn(line, text, stage)
+        # Each checksum pin has its check line.
+        named = set(re.findall(r"\$\{([A-Z0-9_]+_SHA(?:256|512))\}", "\n".join(sum(ARCHIVE_CHECKS.values(), []))))
+        self.assertEqual({arg for arg in image.PIN_ARGS if arg.endswith(("_SHA256", "_SHA512"))}, named)
+
+    def test_the_caddy_and_beets_warm_scripts(self):
+        # The build runs 4 jobs, as vitess; the test baseline keeps one package at a time.
+        caddy = warm_text("caddy")
+        self.assertIn("(cd \"$t\" && go mod download && go build -p 4 ./...)", caddy)
+        self.assertIn("go test -count=1 -p 1 ./... > /tmp/warm.log 2>&1", caddy)
+        self.assertEqual(image.TEST_COMMANDS["caddy"], f"{image.XDG} go test -count=1 -p 1 ./...")
+        # The environment is a dependency folder in the tree, as for django.
+        self.assertEqual(['(cd "$t" && UV_PYTHON_DOWNLOADS=never uv sync --locked --python 3.12)',
+                          'remove_instruction_files "$t/.venv"'], warm_text("beets").splitlines())
+
     def test_the_django_recipe(self):
         self.assertEqual({"versions": {"python_version": "python3 --version | cut -d' ' -f2",
                                        "uv_version": "uv --version | cut -d' ' -f2"},
@@ -592,9 +733,11 @@ class RecipeTest(unittest.TestCase):
         warm = warm_text("jitsi-videobridge")
         # Surefire gets its test provider only when a test runs: one small test of each module.
         self.assertIn("mvn -B -ntp dependency:go-offline && mvn -B -ntp compile \\\n"
-                      f"        && mvn -B -ntp test -Dtest={JITSI_TESTS})", warm)
+                      f"  && mvn -B -ntp test -Dtest={JITSI_TESTS})", warm)
         self.assertNotIn("failIfNoSpecifiedTests", warm + benchproducts.PRODUCTS["jitsi-videobridge"]["image"]["check"])
-        self.assertTrue(warm.endswith("\n      rm -rf /tmp/kotlin-daemon.* /tmp/hsperfdata_ubuntu ;;"), warm)
+        # The logs of the Kotlin daemon (/tmp/kotlin-daemon.*) and the JVM files (/tmp/hsperfdata_ubuntu): the warm
+        # step removes each file that the script leaves in /tmp.
+        self.assertIn(TMP_REMOVAL, warm_step())
 
     def test_the_lychee_recipe(self):
         self.assertEqual({"versions": {"php_version": "php -r 'echo PHP_VERSION, PHP_EOL;'",
@@ -627,6 +770,158 @@ class RecipeTest(unittest.TestCase):
         self.assertNotIn("--ignore-platform-req", warm)
         self.assertIn("npm ci --ignore-scripts --no-audit --no-fund", warm)
         self.assertIn('remove_instruction_files "$t/vendor" "$t/node_modules"', warm)
+
+    def test_the_vitess_recipe(self):
+        # The tests of one small package (go/sqlescape; its tests import testify) run with no network.
+        self.assertEqual({"versions": {"go_version": "go env GOVERSION | sed 's/^go//'"},
+                          "check": "go build ./... && go test -count=1 ./go/sqlescape/", "setup": []},
+                         benchproducts.PRODUCTS["vitess"]["image"])
+        stage = stage_text("vitess")
+        self.assertEqual("FROM base AS vitess-tools", stage.splitlines()[0])
+        self.assertIn('https://go.dev/dl/go${VITESS_GO_VERSION}.linux-amd64.tar.gz', stage)
+        self.assertIn("ENV PATH=/usr/local/go/bin:/home/ubuntu/go/bin:$PATH", stage)
+        self.assertIn("go mod download && go build -p 4 ./...", warm_text("vitess"))
+
+    def test_the_ruff_recipe(self):
+        self.assertEqual({"versions": {"rust_version": "rustc --version | cut -d' ' -f2"},
+                          "check": "cargo check --workspace --frozen && "
+                                   "cargo test -p ruff_python_trivia_integration_tests --frozen",
+                          "setup": []},
+                         benchproducts.PRODUCTS["ruff"]["image"])
+        stage = stage_text("ruff")
+        self.assertEqual("FROM base AS ruff-tools", stage.splitlines()[0])
+        for part in ("rustc-${RUST_VERSION}-x86_64-unknown-linux-gnu", "cargo-${RUST_VERSION}-x86_64-unknown-linux-gnu",
+                     "rust-std-${RUST_VERSION}-x86_64-unknown-linux-gnu", "rust-src-${RUST_VERSION}",
+                     "rustfmt-${RUST_VERSION}-x86_64-unknown-linux-gnu",
+                     "clippy-${RUST_VERSION}-x86_64-unknown-linux-gnu", "sha256sum -c",
+                     "https://static.rust-lang.org/dist/", "--prefix=/usr/local --disable-ldconfig"):
+            self.assertIn(part, stage)
+        self.assertNotIn("rustup", "\n".join(dockerfile_code()))
+        self.assertNotIn("rust-analyzer", stage)
+        warm = warm_text("ruff")
+        self.assertIn("cargo fetch --locked && cargo check --workspace --locked -j 4", warm)
+        self.assertIn("cargo test -p ruff_python_trivia_integration_tests --locked -j 4 --no-run", warm)
+
+    def test_the_spring_framework_recipe(self):
+        self.assertEqual({"versions": {"java_version": "java -XshowSettings:properties -version 2>&1 "
+                                                       "| sed -n 's/^ *java.version = //p'",
+                                       "gradle_version": "ls /home/ubuntu/.gradle/wrapper/dists "
+                                                         r"| sed -n 's/^gradle-\(.*\)-bin$/\1/p'"},
+                          "check": SPRING_GRADLE, "setup": ["resolve-dependencies.init.gradle", "dependencies.lock"]},
+                         benchproducts.PRODUCTS["spring-framework"]["image"])
+        stage = stage_text("spring-framework")
+        self.assertEqual("FROM base AS spring-framework-tools", stage.splitlines()[0])
+        for part in ("/home/ubuntu/.gradle/wrapper/dists/gradle-${GRADLE_VERSION}-bin/${GRADLE_DIST}",
+                     "https://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip",
+                     "https://github.com/adoptium/temurin25-binaries/releases/download/jdk-${JDK25_VERSION}/",
+                     "sha256sum -c", "chown -R ubuntu:ubuntu /home/ubuntu/.gradle",
+                     "ENV JAVA_HOME=/opt/jdk PATH=/opt/jdk/bin:$PATH"):
+            self.assertIn(part, stage)
+        warm = warm_text("spring-framework")
+        # The init script of the setup resolves the compile and runtime classpaths of each source set of each module,
+        # main and test; xjc generates the JAXB classes of the tests of spring-oxm with its own tool classpath.
+        self.assertIn("./gradlew --no-daemon --no-configuration-cache --no-build-cache --no-scan --max-workers=4 "
+                      "-Pkotlin.compiler.execution.strategy=out-of-process \\\n"
+                      "  -I /tmp/setup/resolve-dependencies.init.gradle resolveDependenciesForIde classes :spring-oxm:xjc "
+                      f"\\\n  {SPRING_TEST} \\\n  {SPRING_CORE_TEST})", warm)
+        self.assertNotIn("in-process", warm)
+        # The test code of spring-core only: no testClasses of each module.
+        self.assertNotIn("testClasses", warm)
+        self.assertIn(SPRING_LOCK_CHECK, warm)
+        self.assertIn(TMP_REMOVAL, warm_step(), "the warm step removes /tmp/hsperfdata_ubuntu")
+        self.assertIn("test \"$(find /home/ubuntu/.gradle/wrapper/dists -mindepth 2 -maxdepth 2 -type d | wc -l)\" -eq 1",
+                      warm)
+        # The files of the build in the Gradle home that are no cache: the stored build scan, the logs of the daemon,
+        # the Kotlin build statistics and the temporary files.
+        self.assertTrue(warm.endswith(
+            "\nrm -rf /home/ubuntu/.gradle/build-scan-data /home/ubuntu/.gradle/kotlin-profile /home/ubuntu/.gradle/.tmp"
+            "\nrm -f /home/ubuntu/.gradle/daemon/*/daemon-*.out.log"), warm)
+
+    def test_the_spring_framework_lock_check_stops_at_a_module_of_the_lock_that_is_absent(self):
+        # The test runs the text of the check (a loop of `test -d`) on a temporary folder, not the warm script.
+        self.assertIn(SPRING_LOCK_CHECK, warm_text("spring-framework"))
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp)
+        files = os.path.join(tmp, "files-2.1")
+        write(tmp, "dependencies.lock", "org.a:core:1.0\ntools.b.c:d-e:2.1.3\n")
+        os.makedirs(os.path.join(files, "org.a", "core", "1.0", "abc123"))
+        check = (SPRING_LOCK_CHECK.replace("/home/ubuntu/.gradle/caches/modules-2/files-2.1", files)
+                 .replace("/tmp/setup/dependencies.lock", os.path.join(tmp, "dependencies.lock")))
+        self.assertNotEqual(SPRING_LOCK_CHECK, check)
+
+        def run():
+            r = subprocess.run(["sh", "-c", "set -eu\n" + check], capture_output=True, text=True, timeout=30)
+            return r.returncode, r.stdout, r.stderr
+
+        self.assertEqual((1, "", "modules of dependencies.lock that are not in the Gradle home:\ntools.b.c:d-e:2.1.3\n"),
+                         run())
+        os.makedirs(os.path.join(files, "tools.b.c", "d-e", "2.1.3"))
+        self.assertEqual((0, "", ""), run())
+
+    def test_the_gradle_folder_is_the_wrapper_folder_of_the_pinned_distribution(self):
+        gradle = manifest.load()["image"]["gradle"]
+        url = f"https://services.gradle.org/distributions/gradle-{gradle['version']}-bin.zip"
+        n, digits, folder = int(hashlib.md5(url.encode()).hexdigest(), 16), "0123456789abcdefghijklmnopqrstuvwxyz", ""
+        while n:
+            n, r = divmod(n, 36)
+            folder = digits[r] + folder
+        self.assertEqual(folder, gradle["dist_folder"])
+        self.assertEqual("d4tj7w02tcgubx9zk9hbippn6", folder)
+
+    def test_the_gradle_version_comes_from_the_folder_of_the_distribution(self):
+        # Gradle writes CACHEDIR.TAG into wrapper/dists, and the record takes the first output line.
+        command = benchproducts.PRODUCTS["spring-framework"]["image"]["versions"]["gradle_version"]
+        with tempfile.TemporaryDirectory() as tmp:
+            os.makedirs(os.path.join(tmp, "gradle-9.7.0-bin", "d4tj7w02tcgubx9zk9hbippn6"))
+            open(os.path.join(tmp, "CACHEDIR.TAG"), "w").close()
+            r = subprocess.run(["bash", "-c", command.replace("/home/ubuntu/.gradle/wrapper/dists", tmp)],
+                               capture_output=True, text=True)
+        self.assertEqual((0, "9.7.0\n"), (r.returncode, r.stdout))
+
+    def test_the_backstage_recipe(self):
+        self.assertEqual({"versions": {"node_version": "node --version | sed 's/^v//'"}, "check": BACKSTAGE_CHECK,
+                          "setup": []}, benchproducts.PRODUCTS["backstage"]["image"])
+        stage = stage_text("backstage")
+        self.assertEqual("FROM base AS backstage-tools", stage.splitlines()[0])
+        self.assertIn("RUN corepack enable", stage)
+        self.assertIn("ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0 COREPACK_ENABLE_AUTO_PIN=0", stage)
+        # yarn 4 stops at each YARN_ variable that it does not know, such as YARN_DISABLE_SELF_UPDATE_CHECK of yarn 1.
+        self.assertNotIn("YARN_", stage)
+        warm = warm_text("backstage").splitlines()
+        # The install of a developer, with the build scripts of the packages. The other form is one line:
+        # `mode=--mode=skip-build` (no build script; the addon of better-sqlite3 is built from its source).
+        self.assertEqual(["mode=", BACKSTAGE_YARN_ENV,
+                          '(cd "$t" && env $yarn_env yarn install --immutable $mode)',
+                          'if [ -n "$mode" ]; then (cd "$t" && env $yarn_env npm_config_build_from_source=true '
+                          'yarn rebuild better-sqlite3); fi',
+                          'cmp /home/ubuntu/.cache/node/corepack/v1/yarn/4.8.1/yarn.js "$t/.yarn/releases/yarn-4.8.1.cjs"',
+                          BACKSTAGE_REMOVAL,
+                          # With no network of yarn and corepack, the install of an agent in the image must pass.
+                          '(cd "$t" && env $yarn_env YARN_ENABLE_NETWORK=0 COREPACK_ENABLE_NETWORK=0 '
+                          'yarn install --immutable $mode)',
+                          'test -z "$(git -C "$t" config --get core.hooksPath)"', 'test ! -e "$t/.husky/_"'], warm)
+        self.assertNotIn("YARN_ENABLE_SCRIPTS", "\n".join(warm))
+        self.assertNotIn("skip-build", "\n".join(warm))
+
+    def test_the_backstage_removal_takes_each_dependency_folder_as_one_argument(self):
+        function = next(l.strip() for l in dockerfile_code() if l.strip().startswith("remove_instruction_files() {"))
+        self.assertEqual([BACKSTAGE_REMOVAL],
+                         [l.strip() for l in warm_text("backstage").splitlines() if "remove_instruction_files" in l])
+        tree = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tree)
+        for rel in ("node_modules/a/CLAUDE.md", "node_modules/a/node_modules/b/.idea/x.xml",
+                    "plugins/with space/node_modules/c/AGENTS.md", "plugins/with space/src/CLAUDE.md",
+                    "node_modules/d/README.md", ".git/node_modules/e/CLAUDE.md"):
+            write(tree, rel, f"text of {rel}\n")
+        # The link of a workspace: `find` does not follow it, so the files of the workspace source stay.
+        os.makedirs(os.path.join(tree, "node_modules", "@backstage"))
+        os.symlink("../../plugins/with space", os.path.join(tree, "node_modules", "@backstage", "p"))
+
+        subprocess.run(["sh", "-c", f'set -eu\n{function}\nt="$1"\n{BACKSTAGE_REMOVAL}', "sh", tree], check=True)
+
+        self.assertEqual([".git/node_modules/e/CLAUDE.md", "node_modules/d/README.md",
+                          "plugins/with space/src/CLAUDE.md"], files_below(tree))
+        self.assertTrue(os.path.islink(os.path.join(tree, "node_modules", "@backstage", "p")))
 
 
 class GateTest(TmpTestCase):

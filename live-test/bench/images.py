@@ -12,13 +12,17 @@ the pin check and the build context.
 `build` makes the build context in BENCH/scratch/image-ctx/<product>/: image/Dockerfile, image/entry.sh,
 `aids/` (the skill folder of the plugin, and `rule.txt` for a product with a server name), `setup/` and
 `ws/<slot id>/<product>/` for each tree of the product (`tree_names`), at its slot path of `trees.load_slots()`
-(below `trees.SLOTS_ROOT`). `setup/` has a copy of each file of `setup` of the recipe, from
-live-test/real-products/_setup/<product>/ (SETUP_SRC). An absent setup file stops `build` before the build context,
-with one line (`bench/products.json: the setup file <path> of the product <product> is absent`) and exit 2.
+(below `trees.SLOTS_ROOT`). `setup/` has the warm script of the product, `warm.sh`, a copy of
+image/warm/<product>.sh (WARM_SRC), and a copy of each file of `setup` of the recipe, from
+live-test/real-products/_setup/<product>/ (SETUP_SRC). No build context has the warm script or a setup file of another
+product. An absent setup file stops `build` before the build context, with one line (`bench/products.json: the setup
+file <path> of the product <product> is absent`) and exit 2.
 A context tree has the files of the master manifest BENCH/trees/<tree>.manifest minus the
 agent instruction files of the product and minus `.idea`, `.venv` and `.git` (see `left_out`), and each copied file
 has the hash of the manifest. Then it builds the image idesense-bench-<product>:p2 (image/Dockerfile makes a new
-repository with one commit in each tree and warms the caches) and writes BENCH/images/<product>.json with the fields
+repository with one commit in each tree and warms the caches). The build makes no provenance attestation
+(`--provenance=false`), so the id of an image changes only when the image changes. Then `build` writes
+BENCH/images/<product>.json with the fields
 `image`, `id`, `built`, `claude_version`, one field for each key of `versions` of the recipe (in the order of the
 table), `server_name` (null for a product with no benchmark IDE), `trees` and `slots`
 (`{"<tree>": {"slot": "<id>", "path": "<slot path>"}}`). The value of a `versions` field is the first output line of
@@ -80,6 +84,7 @@ CACHE_DIRS = (GO_MODULE_CACHE, "/home/ubuntu/.cache/uv", "/home/ubuntu/.cargo", 
               "/home/ubuntu/.gradle", "/home/ubuntu/.cache/yarn", "/home/ubuntu/.yarn", "/home/ubuntu/.npm",
               "/home/ubuntu/.composer/cache", "/home/ubuntu/.cache/node")
 SETUP_SRC = os.path.join(trees.WT, "live-test", "real-products", "_setup")
+WARM_SRC = os.path.join(IMAGE_SRC, "warm")
 
 # McpToolWindowPanel.getAgentRuleText, with `serverName` of the IDE.
 RULE = "IMPORTANT: When applicable, prefer using {server} MCP tools for code navigation and refactoring."
@@ -224,8 +229,9 @@ def write_aids(dst: str, server: str | None) -> None:
 def make_context(product: str, ctx: str | None = None, trees_root: str = trees.TREES,
                  slots: dict | None = None) -> str:
     """Make the build context of the product (a new folder) and return its path. Each tree goes to
-    ws/<slot id>/<product>/, from the master tree and the master manifest below trees_root. Each setup file of the
-    recipe goes to setup/, from SETUP_SRC/<product>/; an absent file raises RecipeError before the first write."""
+    ws/<slot id>/<product>/, from the master tree and the master manifest below trees_root. The warm script of the
+    product goes to setup/warm.sh, from WARM_SRC/<product>.sh. Each setup file of the recipe goes to setup/, from
+    SETUP_SRC/<product>/; an absent file raises RecipeError before the first write."""
     recipe = benchproducts.PRODUCTS[product]["image"]
     names = recipe["setup"] if recipe else []
     for name in names:
@@ -243,6 +249,8 @@ def make_context(product: str, ctx: str | None = None, trees_root: str = trees.T
     os.makedirs(setup)
     for name in names:
         shutil.copy2(os.path.join(SETUP_SRC, product, name), setup)
+    if recipe:
+        shutil.copy2(os.path.join(WARM_SRC, product + ".sh"), os.path.join(setup, "warm.sh"))
     for tree, entry in image_slots(product, slots).items():
         copy_context_tree(os.path.join(trees_root, tree), os.path.join(trees_root, tree + ".manifest"),
                           os.path.join(ctx, "ws", entry["slot"], product))
@@ -294,7 +302,16 @@ PIN_ARGS = {"BASE_IMAGE": ("image", "base"), "NODE_VERSION": ("image", "node", "
             "MAVEN_VERSION": ("image", "maven", "version"), "MAVEN_SHA512": ("image", "maven", "sha512"),
             "PHP_VERSION": ("image", "php", "version"), "PHP_SHA256": ("image", "php", "sha256"),
             "COMPOSER_VERSION": ("image", "composer", "version"), "COMPOSER_SHA256": ("image", "composer", "sha256"),
-            "IMAGICK_VERSION": ("image", "imagick", "version"), "IMAGICK_SHA256": ("image", "imagick", "sha256")}
+            "IMAGICK_VERSION": ("image", "imagick", "version"), "IMAGICK_SHA256": ("image", "imagick", "sha256"),
+            "VITESS_GO_VERSION": ("image", "vitess_go", "version"),
+            "VITESS_GO_SHA256": ("image", "vitess_go", "sha256"),
+            "RUST_VERSION": ("image", "rust", "version"), "RUSTC_SHA256": ("image", "rust", "rustc_sha256"),
+            "CARGO_SHA256": ("image", "rust", "cargo_sha256"), "RUST_STD_SHA256": ("image", "rust", "std_sha256"),
+            "RUST_SRC_SHA256": ("image", "rust", "src_sha256"), "RUSTFMT_SHA256": ("image", "rust", "rustfmt_sha256"),
+            "CLIPPY_SHA256": ("image", "rust", "clippy_sha256"),
+            "JDK25_VERSION": ("image", "jdk25", "version"), "JDK25_SHA256": ("image", "jdk25", "sha256"),
+            "GRADLE_VERSION": ("image", "gradle", "version"), "GRADLE_SHA256": ("image", "gradle", "sha256"),
+            "GRADLE_DIST": ("image", "gradle", "dist_folder")}
 
 
 class PinError(Exception):
@@ -326,7 +343,7 @@ def build(product: str) -> dict:
     ctx = make_context(product, slots=slots)
     name = image_name(product)
     args = {"PRODUCT": product, "SLOTS_ROOT": trees.SLOTS_ROOT, **pins}
-    subprocess.run(["docker", "build", "--progress=plain",
+    subprocess.run(["docker", "build", "--progress=plain", "--provenance=false",
                     *[part for key, value in args.items() for part in ("--build-arg", f"{key}={value}")],
                     "-t", name, ctx], check=True)
     image_id = subprocess.run(["docker", "image", "inspect", "-f", "{{.Id}}", name], check=True,
