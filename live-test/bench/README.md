@@ -30,7 +30,7 @@ B="${BENCH_ROOT:-$HOME/dev/idesense-bench}"
 | `runner.py` | One run, a batch of runs, the connection check |
 | `claude_code.py` | The code that is specific to Claude Code: arguments, transcript parser, secret, MCP configuration |
 | `proxy.py` | The filter proxy between a run container and a benchmark IDE |
-| `images.py`, `image/Dockerfile`, `image/entry.sh` | The product images, their build and their gate |
+| `images.py`, `image/Dockerfile`, `image/entry.sh`, `image/warm/<product>.sh` | The product images, their build, the warm script of each product, and their gate |
 | `build.py`, `ide/bench-ide.sh` | The plugin build under test, and the start, stop and status of a benchmark IDE |
 | `triage.py`, `ledger/` | The report of a batch, and one tracked summary for each batch |
 | `verdicts.py`, `keys/verdicts/<name>.jsonl` | The verdicts of a referee on the differences between the answers of a batch and a key, and their check (format: the module text of `verdicts.py`) |

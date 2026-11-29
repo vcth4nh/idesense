@@ -136,7 +136,7 @@ class ContextTest(TmpTestCase):
         for n, tree in enumerate(image.tree_names("caddy")):
             self.assertEqual(["main.go"], files_below(os.path.join(ctx, "ws", f"{n}0aa", "caddy")), tree)
         self.assertEqual(["Dockerfile", "aids", "entry.sh", "setup", "ws"], sorted(os.listdir(ctx)))
-        self.assertEqual([], os.listdir(os.path.join(ctx, "setup")))
+        self.assertEqual(["warm.sh"], os.listdir(os.path.join(ctx, "setup")))
         self.assertEqual({tree: {"slot": e["slot"], "path": e["path"]} for tree, e in slots.items()},
                          image.image_slots("caddy", slots))
 
@@ -157,7 +157,7 @@ class ContextTest(TmpTestCase):
         with mock.patch.object(image, "SETUP_SRC", setup):
             with mock.patch.dict(benchproducts.PRODUCTS, django(["constraints.txt"])):
                 image.make_context("django", ctx, masters, slots)
-            self.assertEqual(["constraints.txt"], os.listdir(os.path.join(ctx, "setup")))
+            self.assertEqual(["constraints.txt", "warm.sh"], sorted(os.listdir(os.path.join(ctx, "setup"))))
             with open(os.path.join(ctx, "setup", "constraints.txt"), encoding="utf-8") as f:
                 self.assertEqual("a==1\n", f.read())
 
@@ -176,10 +176,38 @@ class ContextTest(TmpTestCase):
                     self.assertEqual((2, text + "\n"), main_with_stderr(["build", "django"]))
                 self.assertEqual([], calls)
 
+    def test_the_context_of_a_product_holds_no_warm_script_and_no_setup_file_of_another_product(self):
+        def read(path):
+            with open(path, "rb") as f:
+                return f.read()
+
+        recipes = [p for p, e in benchproducts.PRODUCTS.items() if e["image"] is not None]
+        for product in recipes:
+            with self.subTest(product):
+                masters, slots = os.path.join(self.tmp, product, "masters"), {}
+                for n, tree in enumerate(image.tree_names(product)):
+                    write(masters, f"{tree}/main.txt", f"text of {tree}\n")
+                    trees.write_manifest(os.path.join(masters, tree), ["main.txt"],
+                                         os.path.join(masters, tree + ".manifest"))
+                    slots[tree] = {"slot": f"{n}0aa", "path": f"{trees.SLOTS_ROOT}/{n}0aa/{product}",
+                                   "product": product}
+                ctx = os.path.join(self.tmp, product, "ctx")
+
+                image.make_context(product, ctx, masters, slots)
+
+                names = benchproducts.PRODUCTS[product]["image"]["setup"]
+                self.assertEqual(sorted(names + ["warm.sh"]), sorted(os.listdir(os.path.join(ctx, "setup"))))
+                self.assertEqual(read(os.path.join(image.WARM_SRC, product + ".sh")),
+                                 read(os.path.join(ctx, "setup", "warm.sh")))
+                others = {read(os.path.join(image.WARM_SRC, p + ".sh")) for p in recipes if p != product}
+                others |= {read(os.path.join(image.SETUP_SRC, p, name)) for p in recipes if p != product
+                           for name in benchproducts.PRODUCTS[p]["image"]["setup"]}
+                self.assertEqual([], [rel for rel in files_below(ctx) if read(os.path.join(ctx, rel)) in others])
+
     def test_context_holds_no_tracked_question_and_no_tracked_key(self):
         key_files = set(os.listdir(qfiles.KEYS))
         self.assertTrue(key_files, "the tracked keys exist")
-        for product in ("caddy", "beets"):
+        for product in [p for p, e in benchproducts.PRODUCTS.items() if e["image"] is not None]:
             masters, slots = os.path.join(self.tmp, product, "masters"), {}
             for n, tree in enumerate(image.tree_names(product)):
                 write(masters, f"{tree}/main.go", f"package main // {tree}\n")
@@ -251,11 +279,21 @@ def stage_text(product):
 
 
 def warm_text(product):
-    """The warm branch of the product: from its `    <product>)` line to the next line that ends with `;;`."""
+    """The code of the warm script of the product (image/warm/<product>.sh), with no comment line."""
+    with open(os.path.join(image.WARM_SRC, product + ".sh"), encoding="utf-8") as f:
+        return "\n".join(line for line in f.read().splitlines() if not line.startswith("#"))
+
+
+def warm_step():
+    """The lines of the warm step of the Dockerfile: from its `RUN --mount=` line to the end of its heredoc."""
     code = dockerfile_code()
-    start = code.index(f"    {product})")
-    end = next(i for i in range(start + 1, len(code)) if code[i].endswith(";;"))
-    return "\n".join(code[start:end + 1])
+    at = code.index("RUN --mount=type=bind,source=setup,target=/tmp/setup <<'EOF'")
+    return code[at:code.index("EOF", at)]
+
+
+# The warm step removes each file that the warm script of a tree left in /tmp. The step runs as `ubuntu`, and the
+# files of the base stage in /tmp belong to root.
+TMP_REMOVAL = "  find /tmp -mindepth 1 -maxdepth 1 -user ubuntu -exec rm -rf {} +"
 
 
 class BuildTest(unittest.TestCase):
@@ -375,16 +413,17 @@ class BuildTest(unittest.TestCase):
             self.assertEqual((2, text + "\n"), main_with_stderr(["build", "vitess"]))
             self.assertEqual((2, text + "\n"), main_with_stderr(["gate", "vitess"]))
 
-    def test_each_image_recipe_has_a_tools_stage_and_a_warm_branch(self):
+    def test_each_image_recipe_has_a_tools_stage_and_a_warm_script(self):
         code = dockerfile_code()
-        for product, entry in benchproducts.PRODUCTS.items():
-            if entry["image"] is None:
-                continue
+        recipes = [product for product, entry in benchproducts.PRODUCTS.items() if entry["image"] is not None]
+        for product in recipes:
             with self.subTest(product):
                 self.assertTrue(any(line.startswith("FROM ") and line.endswith(f" AS {product}-tools")
                                     for line in code))
-                self.assertIn(f"    {product})", code)
-                self.assertTrue(product in image.TEST_COMMANDS or entry["image"]["check"], product)
+                self.assertTrue(os.path.isfile(os.path.join(image.WARM_SRC, product + ".sh")), product)
+                self.assertTrue(product in image.TEST_COMMANDS or benchproducts.PRODUCTS[product]["image"]["check"])
+        self.assertEqual(sorted(p + ".sh" for p in recipes), sorted(os.listdir(image.WARM_SRC)),
+                         "each warm script is the script of a product with a recipe")
 
     def test_the_dockerfile_commits_each_file_of_a_tree(self):
         code = dockerfile_code()
@@ -440,13 +479,27 @@ class BuildTest(unittest.TestCase):
 
     def test_the_warm_step_mounts_the_setup_folder_and_checks_each_tree(self):
         code = dockerfile_code()
-        at = code.index("RUN --mount=type=bind,source=setup,target=/tmp/setup <<'EOF'")
-        warm = code[at:code.index("EOF", at)]
-        self.assertIn('  case "$PRODUCT" in', warm)
+        warm = warm_step()
         self.assertEqual(1, sum(line.startswith("RUN --mount=") for line in code))
         self.assertEqual([], [line for line in code if line.startswith(("COPY", "ADD")) and "setup" in line])
-        self.assertIn('  s="$(git -C "$t" status --porcelain)"', warm)
-        self.assertIn('  o="$(find /home/ubuntu "$t" ! -user ubuntu -print -quit)"', warm)
+        # The warm script of the product comes through the mount; then the shared checks of each tree.
+        at = warm.index('  . /tmp/setup/warm.sh')
+        self.assertEqual([TMP_REMOVAL, '  s="$(git -C "$t" status --porcelain)"',
+                          '  if [ -n "$s" ]; then printf \'%s\\n\' "$s" >&2; exit 1; fi',
+                          '  o="$(find /home/ubuntu "$t" ! -user ubuntu -print -quit)"',
+                          '  if [ -n "$o" ]; then echo "not owned by ubuntu: $o" >&2; exit 1; fi', "done"],
+                         warm[at + 1:])
+        self.assertEqual(["set -eu"], [line for line in warm if line.startswith("set ")])
+
+    def test_the_warm_step_names_no_product(self):
+        # The text of a RUN is a part of its cache key: a text with no product keeps the key of each other product
+        # when the warm script of one product changes.
+        warm = "\n".join(warm_step())
+        self.assertNotIn("PRODUCT", warm)
+        for product in benchproducts.PRODUCTS:
+            self.assertNotIn(product, warm)
+        product_stage = "\n".join(dockerfile_code()).split("FROM ${PRODUCT}-tools AS product\n", 1)[1]
+        self.assertNotIn("ARG PRODUCT", product_stage)
 
     def test_the_warm_step_removes_the_instruction_files_of_a_dependency_folder(self):
         line = next(l.strip() for l in dockerfile_code() if l.strip().startswith("remove_instruction_files() {"))
@@ -617,9 +670,11 @@ class RecipeTest(unittest.TestCase):
         warm = warm_text("jitsi-videobridge")
         # Surefire gets its test provider only when a test runs: one small test of each module.
         self.assertIn("mvn -B -ntp dependency:go-offline && mvn -B -ntp compile \\\n"
-                      f"        && mvn -B -ntp test -Dtest={JITSI_TESTS})", warm)
+                      f"  && mvn -B -ntp test -Dtest={JITSI_TESTS})", warm)
         self.assertNotIn("failIfNoSpecifiedTests", warm + benchproducts.PRODUCTS["jitsi-videobridge"]["image"]["check"])
-        self.assertTrue(warm.endswith("\n      rm -rf /tmp/kotlin-daemon.* /tmp/hsperfdata_ubuntu ;;"), warm)
+        # The logs of the Kotlin daemon (/tmp/kotlin-daemon.*) and the JVM files (/tmp/hsperfdata_ubuntu): the warm
+        # step removes each file that the script leaves in /tmp.
+        self.assertIn(TMP_REMOVAL, warm_step())
 
     def test_the_lychee_recipe(self):
         self.assertEqual({"versions": {"php_version": "php -r 'echo PHP_VERSION, PHP_EOL;'",
@@ -701,7 +756,7 @@ class RecipeTest(unittest.TestCase):
                       "-Pkotlin.compiler.execution.strategy=out-of-process classes", warm)
         self.assertNotIn("in-process", warm)
         self.assertIn(f"{SPRING_TEST})", warm)
-        self.assertIn("rm -rf /tmp/hsperfdata_ubuntu", warm)
+        self.assertIn(TMP_REMOVAL, warm_step(), "the warm step removes /tmp/hsperfdata_ubuntu")
         self.assertIn("test \"$(find /home/ubuntu/.gradle/wrapper/dists -mindepth 2 -maxdepth 2 -type d | wc -l)\" -eq 1",
                       warm)
 
@@ -745,7 +800,7 @@ class RecipeTest(unittest.TestCase):
 
     def test_the_backstage_removal_takes_each_dependency_folder_as_one_argument(self):
         function = next(l.strip() for l in dockerfile_code() if l.strip().startswith("remove_instruction_files() {"))
-        self.assertEqual([BACKSTAGE_REMOVAL + " ;;"],
+        self.assertEqual([BACKSTAGE_REMOVAL],
                          [l.strip() for l in warm_text("backstage").splitlines() if "remove_instruction_files" in l])
         tree = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, tree)

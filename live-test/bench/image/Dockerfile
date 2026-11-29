@@ -4,9 +4,9 @@
 # `python3 -m bench.images build <product>` makes the build context (this file, entry.sh, aids/, setup/,
 # ws/<slot id>/<product>/) and builds with `--build-arg PRODUCT=<a product of bench/products.json>`,
 # `--build-arg SLOTS_ROOT=<the slots root of the host>` and a `--build-arg` for each pin of
-# live-test/manifest.json (BASE_IMAGE and the versions and checksums below). setup/ has the files of
-# `image.setup` of the recipe, from live-test/real-products/_setup/<product>/. The warm step mounts setup/, and no
-# layer keeps it. The trees come from their master manifests, with no agent instruction file of the product, no
+# live-test/manifest.json (BASE_IMAGE and the versions and checksums below). setup/ has the warm script of the product
+# (warm/<product>.sh, as warm.sh) and the files of `image.setup` of the recipe, from
+# live-test/real-products/_setup/<product>/. The warm step mounts setup/, and no layer keeps it. The trees come from their master manifests, with no agent instruction file of the product, no
 # .idea, no .venv and no .git. In the image each tree is at its slot path SLOTS_ROOT/<slot id>/<product>, as on the
 # host. The image runs as `ubuntu`, the default user of the base image; /home/ubuntu is the home of that user in the
 # image.
@@ -244,7 +244,6 @@ RUN corepack enable
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0 COREPACK_ENABLE_AUTO_PIN=0
 
 FROM ${PRODUCT}-tools AS product
-ARG PRODUCT
 ARG SLOTS_ROOT
 COPY --chown=ubuntu:ubuntu ws/ ${SLOTS_ROOT}/
 USER ubuntu
@@ -271,99 +270,24 @@ for t in */*/; do
 done
 EOF
 
-# Warm caches. caddy: module cache, build cache, and one run of the baseline test command in each
-# tree (a failed test does not stop the build; the gate checks the tests). beets: the locked
-# environment with the system Python 3.12. django: an environment with the system Python 3.12, the packages of
-# constraints.txt from wheels only, and Django as an editable install, as the setup of Django for its own tests
-# (tests/runtests.py imports django). webpack: the locked packages with no script of the product or of a package, then
-# the link node_modules/webpack -> .., as `yarn link webpack` of the lint job of the webpack CI and setup/setup.js make
-# it. Two example configs of the type check require webpack. The install runs no prepare script, so husky sets no git
-# hooks path; the branch checks it. jitsi-videobridge: the dependencies and plugins of the three modules
-# (`dependency:go-offline`, the command of the setup), then one compile of the main code, then one small test of each
-# module, so that ~/.m2 has each artifact of the offline check. Surefire gets its test provider only when a test runs,
-# and `dependency:go-offline` does not get it. Then the branch removes the logs of the Kotlin daemon and the JVM
-# files that the build left in /tmp. Maven runs one job. The .gitignore of the tree names target/. lychee: the locked
-# composer packages with no script of the product and no composer plugin, then the locked npm packages with no script.
-# composer checks the PHP and each extension of the lock in the image. The .gitignore of the tree names
-# /vendor and node_modules. vitess: as caddy, the module cache and the build cache of one build of each package, with
-# no test run; the go command runs 4 jobs (-p 4). The tree has no vendor folder; both caches are below /home/ubuntu.
-# ruff: each crate of the lock in the registry below /home/ubuntu (`cargo fetch` also gets the crates of the tests and
-# of the other platforms), then the check of each package of the workspace, then the build of the tests of one small
-# crate with no run (ruff_python_trivia_integration_tests; most of its tests are insta snapshot tests). The gate check
-# runs the same check and these tests. cargo runs 4 jobs (-j 4). The .gitignore of the tree names target/.
-# spring-framework: the Gradle wrapper with the flags of the setup of spring-framework: the compile of each main source
-# set (`classes`), then one test class of a small project (TestCompilerTests of spring-core-test), so that the Gradle
-# home has each plugin and dependency of the gate check, which runs the same tasks. Gradle runs 4 workers. Each Kotlin
-# compile runs the compiler of the build in a JVM of its own, which stops at the end of the task: the Gradle process
-# has the Kotlin compiler of Gradle, which does not accept the serialization plugin of the build. With --no-daemon, the
-# build daemon stops at the end of the build. The step removes the performance data folder of the JVMs in /tmp, and
-# checks that the wrapper made no second distribution folder. The .gitignore of the tree names .gradle, the build
-# folders and /.kotlin/.
-# backstage: the locked packages with no build step and no script of the product or of a package (the flags of the
-# setup of backstage); yarn runs 4 heavy tasks at a time. The packages go into ~/.yarn/berry (enableGlobalCache of
-# .yarnrc.yml) and into node_modules of the root and of the workspaces. The install runs no postinstall or prepare
-# script, so husky sets no git hooks path and makes no .husky/_; the branch checks both. The branch gives each
-# node_modules folder of the tree to remove_instruction_files as one argument, also a path with a space; `find` follows
-# no workspace link. The .gitignore of the tree names node_modules/ and **/.yarn/*.
-# A branch reads a setup file at /tmp/setup/<name>. The function
-# remove_instruction_files removes the agent instruction files below each dependency folder in the tree that a branch
-# gives it; `find` follows no link. A call with no folder fails and removes nothing. A package cache in the home
-# folder (for example the yarn cache of webpack) keeps its content as the package manager wrote it, and the gate
-# looks for the instruction files only in the tree. After each branch, the step checks
-# that git status of the tree is clean, and that each file below /home/ubuntu and the tree belongs to `ubuntu`.
+# Warm caches. For each tree, the step runs the warm script of the product: warm/<product>.sh of the repository, which
+# only the build context of that product has (setup/warm.sh). The step reads the script through the mount of setup/,
+# and the content of a mounted file is a part of the cache key of the step. So a change of the warm script of one
+# product changes the cache key of the warm step of that product only, and this text names no product. The script runs
+# as `ubuntu` with `set -eu`, and reads a setup file at /tmp/setup/<name>. The function remove_instruction_files
+# removes the agent instruction files below each dependency folder in the tree that a script gives it; `find` follows
+# no link. A call with no folder fails and removes nothing. A package cache in the home folder (for example the yarn
+# cache of webpack) keeps its content as the package manager wrote it, and the gate looks for the instruction files
+# only in the tree. After the script of each tree, the step removes each file that the script left in /tmp (the files
+# of the base stage there belong to root), checks that git status of the tree is clean, and checks that each file
+# below /home/ubuntu and the tree belongs to `ubuntu`.
 RUN --mount=type=bind,source=setup,target=/tmp/setup <<'EOF'
 set -eu
 remove_instruction_files() { [ "$#" -gt 0 ] || return 1; find "$@" \( -name CLAUDE.md -o -name AGENTS.md -o -name GEMINI.md -o -name .cursorrules -o -name .claude -o -name .cursor -o -name .idea \) -prune -exec rm -rf {} +; }
 for t in */*/; do
   t="${t%/}"
-  case "$PRODUCT" in
-    caddy)
-      (cd "$t" && go mod download && go build ./...)
-      if (cd "$t" && XDG_CONFIG_HOME=/tmp/xdg/config XDG_DATA_HOME=/tmp/xdg/data \
-            go test -count=1 -p 1 ./... > /tmp/warm.log 2>&1); then rc=0; else rc=$?; fi
-      echo "warm test $t: exit $rc, $(grep -c '^ok' /tmp/warm.log) ok, $(grep -c '^FAIL' /tmp/warm.log) FAIL"
-      rm -rf /tmp/xdg /tmp/warm.log ;;
-    beets)
-      (cd "$t" && UV_PYTHON_DOWNLOADS=never uv sync --locked --python 3.12) ;;
-    django)
-      (cd "$t" && UV_PYTHON_DOWNLOADS=never uv venv --python 3.12 .venv \
-        && uv pip sync --python .venv/bin/python --only-binary :all: /tmp/setup/constraints.txt \
-        && uv pip install --python .venv/bin/python --no-deps -e .)
-      remove_instruction_files "$t/.venv" ;;
-    webpack)
-      (cd "$t" && yarn install --frozen-lockfile --ignore-scripts --non-interactive --no-progress \
-        && ln -s .. node_modules/webpack)
-      test -z "$(git -C "$t" config --get core.hooksPath)"
-      remove_instruction_files "$t/node_modules" ;;
-    jitsi-videobridge)
-      (cd "$t" && mvn -B -ntp dependency:go-offline && mvn -B -ntp compile \
-        && mvn -B -ntp test -Dtest=ByteBufferUtilsKtTest,RtpExtensionTypeTest,JvbLastNKtTest)
-      rm -rf /tmp/kotlin-daemon.* /tmp/hsperfdata_ubuntu ;;
-    lychee)
-      (cd "$t" && composer install --no-scripts --no-plugins --no-interaction --no-progress \
-        && npm ci --ignore-scripts --no-audit --no-fund)
-      remove_instruction_files "$t/vendor" "$t/node_modules" ;;
-    vitess)
-      (cd "$t" && go mod download && go build -p 4 ./...) ;;
-    ruff)
-      (cd "$t" && cargo fetch --locked && cargo check --workspace --locked -j 4 \
-        && cargo test -p ruff_python_trivia_integration_tests --locked -j 4 --no-run) ;;
-    spring-framework)
-      (cd "$t" && ./gradlew --no-daemon --no-configuration-cache --no-build-cache --no-scan --max-workers=4 -Pkotlin.compiler.execution.strategy=out-of-process classes \
-        :spring-core-test:test --tests org.springframework.core.test.tools.TestCompilerTests)
-      rm -rf /tmp/hsperfdata_ubuntu
-      test "$(find /home/ubuntu/.gradle/wrapper/dists -mindepth 2 -maxdepth 2 -type d | wc -l)" -eq 1 ;;
-    backstage)
-      (cd "$t" && YARN_ENABLE_TELEMETRY=0 YARN_ENABLE_SCRIPTS=false YARN_ENABLE_PROGRESS_BARS=false YARN_TASK_POOL_CONCURRENCY=4 \
-        yarn install --immutable --mode=skip-build)
-      cmp /home/ubuntu/.cache/node/corepack/v1/yarn/4.8.1/yarn.js "$t/.yarn/releases/yarn-4.8.1.cjs"
-      test -z "$(git -C "$t" config --get core.hooksPath)"
-      test ! -e "$t/.husky/_"
-      find "$t" -name .git -prune -o -type d -name node_modules -prune -print | while IFS= read -r d; do remove_instruction_files "$d"; done ;;
-    *)
-      echo "unknown PRODUCT '$PRODUCT'" >&2
-      exit 2 ;;
-  esac
+  . /tmp/setup/warm.sh
+  find /tmp -mindepth 1 -maxdepth 1 -user ubuntu -exec rm -rf {} +
   s="$(git -C "$t" status --porcelain)"
   if [ -n "$s" ]; then printf '%s\n' "$s" >&2; exit 1; fi
   o="$(find /home/ubuntu "$t" ! -user ubuntu -print -quit)"
