@@ -105,9 +105,13 @@ ENV JAVA_HOME=/opt/jdk PATH=/opt/jdk/bin:/opt/maven/bin:$PATH MAVEN_OPTS=-Xmx3g
 # 8.4, and Ubuntu 24.04 has PHP 8.3. The SHA-256 of PHP is that of the .tar.gz file in
 # https://www.php.net/releases/index.php?json&version=8.4. The SHA-256 of composer is that of
 # https://getcomposer.org/download/<COMPOSER_VERSION>/composer.phar.sha256sum. The flags give each extension of the
-# lock of lychee except imagick, and the default extensions of PHP 8.4 give the rest. Only the dev requirements of
-# lychee name imagick, and it needs ImageMagick. --with-libdir names the multiarch folder of the libraries: the ldap
-# check of PHP looks for its library in <dir>/<libdir>. PHP goes to /usr/local, the default prefix.
+# lock of lychee and each extension that the Dockerfile and the CI workflows of lychee install, with three
+# exceptions. imagick and redis are PECL builds, and the image does not have them: only the dev requirements of
+# lychee name imagick, and it needs ImageMagick. opcache is a shared module of PHP 8.4, and no php.ini loads it. The
+# default extensions of PHP 8.4 give the rest. intl needs libicu-dev; pgsql and pdo_pgsql need libpq-dev. pdo_mysql,
+# pdo_pgsql and pgsql connect only to a database server: the image has none, and the tests of lychee use SQLite. The
+# image keeps phpdbg, the debugger of PHP. --with-libdir names the multiarch folder of the libraries: the ldap check
+# of PHP looks for its library in <dir>/<libdir>. PHP goes to /usr/local, the default prefix.
 FROM base AS lychee-tools
 ARG PHP_VERSION
 ARG PHP_SHA256
@@ -116,7 +120,7 @@ ARG COMPOSER_SHA256
 RUN apt-get update \
  && apt-get install -y --no-install-recommends pkg-config libxml2-dev libsqlite3-dev libssl-dev libcurl4-openssl-dev \
       zlib1g-dev libonig-dev libsodium-dev libzip-dev libldap-dev libpng-dev libjpeg-turbo8-dev libwebp-dev \
-      libfreetype-dev \
+      libfreetype-dev libicu-dev libpq-dev \
  && rm -rf /var/lib/apt/lists/*
 RUN curl -fsSLo /tmp/php.tar.gz "https://www.php.net/distributions/php-${PHP_VERSION}.tar.gz" \
  && echo "${PHP_SHA256}  /tmp/php.tar.gz" | sha256sum -c - \
@@ -124,9 +128,10 @@ RUN curl -fsSLo /tmp/php.tar.gz "https://www.php.net/distributions/php-${PHP_VER
  && tar -xzf /tmp/php.tar.gz -C /tmp/php --strip-components=1 --no-same-owner \
  && rm /tmp/php.tar.gz \
  && cd /tmp/php \
- && ./configure --enable-option-checking=fatal --disable-cgi --disable-phpdbg --with-libdir=lib/x86_64-linux-gnu \
+ && ./configure --enable-option-checking=fatal --disable-cgi --with-libdir=lib/x86_64-linux-gnu \
       --enable-bcmath --enable-exif --enable-gd --with-jpeg --with-webp --with-freetype --enable-mbstring \
-      --with-openssl --with-curl --with-zlib --with-ldap --with-sodium --with-zip \
+      --with-openssl --with-curl --with-zlib --with-ldap --with-sodium --with-zip --enable-intl --enable-pcntl \
+      --with-pdo-mysql --with-pdo-pgsql --with-pgsql \
  && make -j4 \
  && make install \
  && cd / \

@@ -493,7 +493,8 @@ LYCHEE_CHECK = ("composer check-platform-reqs --no-dev && php -r '"
                 r'$map = require "vendor/composer/autoload_classmap.php"; require "vendor/autoload.php"; $n = 0; '
                 r'foreach ($map as $class => $file) { if (str_starts_with($file, getcwd() . "/app/")) { '
                 r'class_exists($class) || interface_exists($class) || trait_exists($class) || enum_exists($class) '
-                r'|| exit(1); $n++; } } echo "$n classes of app/ load\n"; $n > 0 || exit(1);' "'")
+                r'|| exit(1); $n++; } } echo "$n classes of app/ load\n"; $n > 0 || exit(1);' "'"
+                " && vendor/bin/phpunit --no-coverage tests/Unit/Rules/StringRuleTest.php")
 # The PHP code has no single quote; in products.json the value is this text (JSON writes "\n" as "\\n").
 
 
@@ -548,13 +549,16 @@ class RecipeTest(unittest.TestCase):
                           "check": LYCHEE_CHECK, "setup": []}, benchproducts.PRODUCTS["lychee"]["image"])
         stage = stage_text("lychee")
         self.assertEqual("FROM base AS lychee-tools", stage.splitlines()[0])
-        for flag in ("--enable-option-checking=fatal", "--disable-cgi", "--disable-phpdbg",
+        for flag in ("--enable-option-checking=fatal", "--disable-cgi",
                      "--with-libdir=lib/x86_64-linux-gnu", "--enable-bcmath", "--enable-exif", "--enable-gd",
                      "--with-jpeg", "--with-webp", "--with-freetype", "--enable-mbstring", "--with-openssl",
-                     "--with-curl", "--with-zlib", "--with-ldap", "--with-sodium", "--with-zip", "make -j4",
-                     "https://www.php.net/distributions/php-${PHP_VERSION}.tar.gz",
+                     "--with-curl", "--with-zlib", "--with-ldap", "--with-sodium", "--with-zip", "--enable-intl",
+                     "--enable-pcntl", "--with-pdo-mysql", "--with-pdo-pgsql", "--with-pgsql", " libicu-dev ",
+                     " libpq-dev ", "make -j4", "https://www.php.net/distributions/php-${PHP_VERSION}.tar.gz",
                      "https://getcomposer.org/download/${COMPOSER_VERSION}/composer.phar"):
             self.assertIn(flag, stage)
+        # The image keeps phpdbg, the debugger of PHP.
+        self.assertNotIn("--disable-phpdbg", stage)
         warm = warm_text("lychee")
         self.assertIn("composer install --no-scripts --no-plugins --no-interaction --no-progress "
                       "--ignore-platform-req=ext-imagick", warm)

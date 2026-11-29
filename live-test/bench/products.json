@@ -29,7 +29,7 @@
                "image": {"versions": {"php_version": "php -r 'echo PHP_VERSION, PHP_EOL;'",
                                       "composer_version": "composer --no-ansi --version | head -1 | cut -d' ' -f3",
                                       "node_version": "node --version | sed 's/^v//'"},
-                         "check": "composer check-platform-reqs --no-dev && php -r '$map = require \"vendor/composer/autoload_classmap.php\"; require \"vendor/autoload.php\"; $n = 0; foreach ($map as $class => $file) { if (str_starts_with($file, getcwd() . \"/app/\")) { class_exists($class) || interface_exists($class) || trait_exists($class) || enum_exists($class) || exit(1); $n++; } } echo \"$n classes of app/ load\\n\"; $n > 0 || exit(1);'",
+                         "check": "composer check-platform-reqs --no-dev && php -r '$map = require \"vendor/composer/autoload_classmap.php\"; require \"vendor/autoload.php\"; $n = 0; foreach ($map as $class => $file) { if (str_starts_with($file, getcwd() . \"/app/\")) { class_exists($class) || interface_exists($class) || trait_exists($class) || enum_exists($class) || exit(1); $n++; } } echo \"$n classes of app/ load\\n\"; $n > 0 || exit(1);' && vendor/bin/phpunit --no-coverage tests/Unit/Rules/StringRuleTest.php",
                          "setup": []}},
     "ruff": {"lang": "rust", "ide": null, "plants": 0, "left_out": [".agents/"], "image": null}
   }
