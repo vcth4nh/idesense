@@ -168,7 +168,7 @@ Requirements:
    | vitess | the module cache has each module of the build, the code compiles, and the tests of one small package (`go/sqlescape`) pass | 6 min | 6.14GB | 98 s |
    | ruff | the registry has each crate of the check, the workspace type-checks, and the tests of one small crate pass | 10 min | 7.1GB | 13 s |
    | spring-framework | Gradle, its plugins and the dependencies of each module, main and test, come from the Gradle home, each main source set is up to date, and one test class of `spring-core-test` and one of `spring-core` (with the test fixtures of `spring-core`) pass | 9 min | 5.15GB | 26 s |
-   | backstage | the type check of the example backend and of each package that it imports passes, and two jest test files pass through `yarn test`: one of `packages/cli-common`, and one of `plugins/catalog-backend` with a SQLite test database | 6 min | 6.37GB | 26 s |
+   | backstage | the type check of the example backend and of each package that it imports passes, and two jest test files pass through `yarn test`: one of `packages/cli-common`, and one of `plugins/catalog-backend` with a SQLite test database | 6 min | 6.38GB | 37 s |
 
    Each image has the toolchain and the test runner of its product, and the formatter and the
    linter that come with the toolchain or with the locked packages of the product. An image has no
