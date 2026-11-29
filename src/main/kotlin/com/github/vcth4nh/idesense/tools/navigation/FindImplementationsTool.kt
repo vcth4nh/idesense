@@ -59,6 +59,76 @@ class FindImplementationsTool : AbstractMcpTool() {
         private val functionalExpressionSearchClass: Class<*>? by lazy {
             try { Class.forName("com.intellij.psi.search.searches.FunctionalExpressionSearch") } catch (_: ClassNotFoundException) { null }
         }
+
+        internal fun addFunctionalExpressionImpls(
+            target: PsiElement,
+            searchScope: com.intellij.psi.search.GlobalSearchScope,
+            collector: ImplementationLocations.Collector,
+            project: Project
+        ) {
+            val psiClass = psiClassClass ?: return
+            val psiMethod = psiMethodClass ?: return
+            if (lambdaUtilClass == null || functionalExpressionSearchClass == null) return
+            try {
+                val targetClass: Any? = when {
+                    psiMethod.isInstance(target) -> target.javaClass.getMethod("getContainingClass").invoke(target)
+                    psiClass.isInstance(target) -> target
+                    else -> null
+                }
+                if (targetClass == null || !psiClass.isInstance(targetClass)) return
+
+                val isFunctional = lambdaUtilClass!!
+                    .getMethod("isFunctionalClass", psiClass)
+                    .invoke(null, targetClass) as? Boolean ?: false
+                if (!isFunctional) return
+
+                val searchMethod = functionalExpressionSearchClass!!.getMethod("search", psiClass, com.intellij.psi.search.SearchScope::class.java)
+                val query = searchMethod.invoke(null, targetClass, searchScope)
+                val forEachMethod = query.javaClass.getMethod("forEach", com.intellij.util.Processor::class.java)
+                forEachMethod.invoke(query, com.intellij.util.Processor<PsiElement> { funExpr ->
+                    collector.addInCallback { convertFunctionalExprToLocation(funExpr, project) }
+                })
+            } catch (e: Exception) {
+                rethrowIfCancellation(e)
+                LOG.debug("FunctionalExpressionSearch failed: ${e.message}")
+            }
+            collector.throwFailure()
+        }
+
+        private fun convertFunctionalExprToLocation(element: PsiElement, project: Project): ImplementationLocation? {
+            val file = element.containingFile?.virtualFile ?: return null
+            val document = PsiDocumentManager.getInstance(project).getDocument(element.containingFile) ?: return null
+            val line = document.getLineNumber(element.textOffset) + 1
+            val lineStart = document.getLineStartOffset(document.getLineNumber(element.textOffset))
+            val column = element.textOffset - lineStart + 1
+
+            val kind = when (element.javaClass.simpleName) {
+                "PsiMethodReferenceExpressionImpl" -> "METHOD_REFERENCE"
+                "PsiLambdaExpressionImpl" -> "LAMBDA"
+                else -> if (element.javaClass.simpleName.contains("MethodRef")) "METHOD_REFERENCE"
+                        else if (element.javaClass.simpleName.contains("Lambda")) "LAMBDA"
+                        else "FUNCTIONAL_EXPRESSION"
+            }
+
+            val name = ImplementationLocations.listNameOfHitWithNoName(element)
+
+            val qualifiedName = if (kind == "METHOD_REFERENCE") {
+                try {
+                    val resolveMethod = element.javaClass.getMethod("resolve")
+                    val resolved = resolveMethod.invoke(element) as? PsiElement
+                    resolved?.let { QualifiedNameUtil.getQualifiedName(it) }
+                } catch (_: Exception) { null }
+            } else null
+
+            return ImplementationLocation(
+                name = name,
+                file = ProjectUtils.getToolFilePath(project, file),
+                line = line,
+                column = column,
+                kind = kind,
+                qualifiedName = qualifiedName
+            )
+        }
     }
 
     override val name = "ide_find_implementations"
@@ -197,76 +267,6 @@ class FindImplementationsTool : AbstractMcpTool() {
         if (!collector.isFull) {
             addFunctionalExpressionImpls(target, searchScope, collector, project)
         }
-    }
-
-    internal fun addFunctionalExpressionImpls(
-        target: PsiElement,
-        searchScope: com.intellij.psi.search.GlobalSearchScope,
-        collector: ImplementationLocations.Collector,
-        project: Project
-    ) {
-        val psiClass = psiClassClass ?: return
-        val psiMethod = psiMethodClass ?: return
-        if (lambdaUtilClass == null || functionalExpressionSearchClass == null) return
-        try {
-            val targetClass: Any? = when {
-                psiMethod.isInstance(target) -> target.javaClass.getMethod("getContainingClass").invoke(target)
-                psiClass.isInstance(target) -> target
-                else -> null
-            }
-            if (targetClass == null || !psiClass.isInstance(targetClass)) return
-
-            val isFunctional = lambdaUtilClass!!
-                .getMethod("isFunctionalClass", psiClass)
-                .invoke(null, targetClass) as? Boolean ?: false
-            if (!isFunctional) return
-
-            val searchMethod = functionalExpressionSearchClass!!.getMethod("search", psiClass, com.intellij.psi.search.SearchScope::class.java)
-            val query = searchMethod.invoke(null, targetClass, searchScope)
-            val forEachMethod = query.javaClass.getMethod("forEach", com.intellij.util.Processor::class.java)
-            forEachMethod.invoke(query, com.intellij.util.Processor<PsiElement> { funExpr ->
-                collector.addInCallback { convertFunctionalExprToLocation(funExpr, project) }
-            })
-        } catch (e: Exception) {
-            rethrowIfCancellation(e)
-            LOG.debug("FunctionalExpressionSearch failed: ${e.message}")
-        }
-        collector.throwFailure()
-    }
-
-    private fun convertFunctionalExprToLocation(element: PsiElement, project: Project): ImplementationLocation? {
-        val file = element.containingFile?.virtualFile ?: return null
-        val document = PsiDocumentManager.getInstance(project).getDocument(element.containingFile) ?: return null
-        val line = document.getLineNumber(element.textOffset) + 1
-        val lineStart = document.getLineStartOffset(document.getLineNumber(element.textOffset))
-        val column = element.textOffset - lineStart + 1
-
-        val kind = when (element.javaClass.simpleName) {
-            "PsiMethodReferenceExpressionImpl" -> "METHOD_REFERENCE"
-            "PsiLambdaExpressionImpl" -> "LAMBDA"
-            else -> if (element.javaClass.simpleName.contains("MethodRef")) "METHOD_REFERENCE"
-                    else if (element.javaClass.simpleName.contains("Lambda")) "LAMBDA"
-                    else "FUNCTIONAL_EXPRESSION"
-        }
-
-        val name = ImplementationLocations.listNameOfHitWithNoName(element)
-
-        val qualifiedName = if (kind == "METHOD_REFERENCE") {
-            try {
-                val resolveMethod = element.javaClass.getMethod("resolve")
-                val resolved = resolveMethod.invoke(element) as? PsiElement
-                resolved?.let { QualifiedNameUtil.getQualifiedName(it) }
-            } catch (_: Exception) { null }
-        } else null
-
-        return ImplementationLocation(
-            name = name,
-            file = ProjectUtils.getToolFilePath(project, file),
-            line = line,
-            column = column,
-            kind = kind,
-            qualifiedName = qualifiedName
-        )
     }
 }
 

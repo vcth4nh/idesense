@@ -352,7 +352,7 @@ class ExplainSymbolTool : AbstractMcpTool() {
             })
             collector.throwFailure()
             if (!collector.isFull) {
-                FindImplementationsTool().addFunctionalExpressionImpls(target, searchScope, collector, project)
+                FindImplementationsTool.addFunctionalExpressionImpls(target, searchScope, collector, project)
             }
             implementationsTruncated = collector.results.size > MAX_IMPLEMENTATIONS
             implementations = collector.results.take(MAX_IMPLEMENTATIONS)
