@@ -3,10 +3,21 @@
 This folder holds the questions of the agent benchmark of IdeSense, a plugin that gives coding
 agents the code-analysis engines of a JetBrains IDE (see the [README](../../../README.md) of the
 repository). A question asks a coding agent
-for a closed list of source lines about one symbol of an open source product at a pinned release:
-for example each implementer of an interface, or each caller of a function. Each question has a
-key with the correct answer. You can score any agent on these questions with Python 3.10 or later
-and git: you need no IDE, no container and no data of the maintainers.
+for a closed list of source lines of an open source product at a pinned release: for example each
+implementer of an interface, or each caller of a function. Each question has a key with the
+correct answer. You can score any agent on these questions with Python 3.10 or later and git: you
+need no IDE, no container and no data of the maintainers.
+
+The folder has two sets of questions:
+
+- **The first set.** Each question is about one symbol of the product caddy or beets. The set
+  makers of the harness made these questions.
+- **The wide set.** It has one product for each of eight languages, and eight kinds of question.
+  It has one question for each language and kind. A maker chose each target by hand and derived
+  its key. A second method checked the key. A blind answer is an answer of an agent that gets
+  only the question text and the checkout of the product. A reviewer read the source and decided
+  each line where a blind answer and the key differ. The reviewer is a second agent of a
+  maintainer ([METHOD.md](../../METHOD.md), section 3).
 
 ## Files
 
@@ -16,14 +27,23 @@ and git: you need no IDE, no container and no data of the maintainers.
 | `keys/<name>.json` | The key of the question: the product, its pin, and the answer lines by class |
 | `score.py` | The score of one answer against one key |
 
-A name is in lowercase. It holds the product (or the planted tree), the family and the symbol, for
-example `caddy-impls-validator`. `<name>.md` and `<name>.json` belong together.
+A name is in lowercase. A name of the first set holds the product (or the planted tree), the
+family and the symbol, for example `caddy-impls-validator`. A name of the wide set is
+`<product>-<kind>-<target>`, for example `vitess-trace-utf8mb4-0900-ai-ci.collate`. `<name>.md`
+and `<name>.json` belong together.
 
 ## A question
 
 A question file holds the complete text of the task. `{root}` stands for the absolute path of the
 checkout of the product. The last paragraph of the text gives the answer format. Each path of an
 answer is relative to the root of the checkout, and each line number starts at 1.
+
+A question of the wide set has five paragraphs: the first sentence, the task, the conventions
+paragraph, one answer sentence and the answer format. The conventions paragraph is the same in
+each question of the wide set. It says what counts as a part of the answer and how to read the
+task. The answer sentence says which line the answer gives for each thing of the list, for
+example the line that holds the name of a function, or the line of a call. The task names no
+mechanism.
 
 ## A key
 
@@ -33,14 +53,24 @@ answer is relative to the root of the checkout, and each line number starts at 1
 | `old_ids` | The ids that the question had before the tracked files. A run record of an earlier batch of the maintainers names the question by one of them. You do not need them to score an agent |
 | `product` | The product |
 | `pin` | The release tag of the product |
-| `tree` | The tree of the question: the product name, or `<product>-plant-<n>` for a planted tree (see "Planted trees") |
-| `family` | `refs`, `impls`, `rename`, `callers` or `dyncallers`: what the question asks for (the table is in [METHOD.md](../../METHOD.md), section 5.1) |
-| `lang` | `go` or `python` |
-| `symbol` | The id of the symbol in the key file that `key_file` names: `go:<package path>.<name>`, `py:<dotted name>`, or `plant:<language>:<tree>:<name>` for a planted name |
-| `name` | The name of the symbol in the question |
+| `tree` | The tree of the question: the product name, or `<product>-plant-<n>` for a planted tree (see "Planted trees"). For the wide set: the product |
+| `family` | What the question asks for: one of the five families of the first set (`refs`, `impls`, `rename`, `callers` or `dyncallers`), or one of the eight kinds of the wide set (`trace`, `overrides`, `writers`, `origins`, `wrapper`, `dispatch`, `taint` or `config`). The table is in [METHOD.md](../../METHOD.md), section 5.1 |
+| `lang` | `go`, `python`, `java`, `kotlin`, `typescript`, `javascript`, `php` or `rust` |
+| `symbol` | The first set: the id of the symbol in the key file that `key_file` names: `go:<package path>.<name>`, `py:<dotted name>`, or `plant:<language>:<tree>:<name>` for a planted name. The wide set: the target of the question in the words of its task |
+| `name` | The first set: the name of the symbol in the question. The wide set: the target part of the question name |
 | `answer` | Three lists of `<path>:<line>`: `required`, `forbidden` and `not_counted` |
-| `pick` | How the question was chosen. `sample` is the kind of the pick: `hard` (a rule chose the symbol for one class of difficult case), or `random` or `control` (a seeded choice among the symbols that fit a size condition). `rule` is the sentence of the rule. See [METHOD.md](../../METHOD.md), section 5.1 |
-| `key_file`, `source` | `key_file`: the file from which the answer comes. It holds one record for each symbol of the tree, it is on the machine of the maintainers and not in git, and the tools of [keygen](../../keygen/README.md) make it again. `source`: one sentence that says how the answer was made, for example `name resolution of the Go compiler library (go/types)`. You do not need these fields to score an agent |
+| `pick` | How the question was chosen. `sample` is the kind of the pick: `hard` (a rule chose the symbol for one class of difficult case), `random` or `control` (a seeded choice among the symbols that fit a size condition), or `hand` (a maker chose the target by hand and derived the key). `rule` is the sentence of the rule. For `hand`, `rule` says in one sentence what makes the question hard. See [METHOD.md](../../METHOD.md), section 5.1 |
+| `key_file`, `source` | `key_file`: the file from which the answer comes. It holds one record for each symbol of the tree, it is on the machine of the maintainers and not in git, and the tools of [keygen](../../keygen/README.md) make it again. `source`: one sentence that says how the answer was made, for example `name resolution of the Go compiler library (go/types)`. For the wide set, `key_file` is null. `source` has two or three sentences: the derivation of the maker and the second method, with the count of required lines that the second method saw. You do not need these fields to score an agent |
+
+A key of the wide set has five more fields:
+
+| Field | Content |
+|---|---|
+| `conventions` | The version of the conventions that the key follows. The conventions are in the file `live-test/bench/wide-conventions.txt` |
+| `chains` | One sentence for each line of the three lists: why the line has its class. Read it when an answer and the key differ |
+| `hidden` | The mechanism that the task does not name |
+| `naive` | What a text search and a plain usage search give |
+| `inputs` | The input values that the task gives. They are no source text of the product |
 
 The classes of `answer`:
 
@@ -54,7 +84,8 @@ names and classes, and no source text of the product.
 
 ## Score an agent
 
-Get a checkout of this repository. Run the commands from its root.
+Get a checkout of this repository. Run the commands from its root. The steps are the same for both
+sets. A question of the wide set needs the checkout of its product at the pin.
 
 1. **Check out the product at the pin.** The repository of each product is the field `repo` (a
    GitHub `<owner>/<name>`) of its entry in `live-test/real-products/products.json`: the entry
@@ -64,10 +95,17 @@ Get a checkout of this repository. Run the commands from its root.
    git clone --depth 1 --branch <pin> https://github.com/<repo> <checkout>
    ```
 
-   The benchmark gives the agent a copy with no agent instruction file of the product:
-   `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `.cursorrules` and `.github/copilot-instructions.md`,
-   and the folders `.claude` and `.cursor`. Remove them from the checkout for a run that is
-   comparable with the benchmark.
+   The benchmark gives the agent a copy of the checkout with none of these paths:
+
+   - the files `CLAUDE.md`, `AGENTS.md`, `GEMINI.md` and `.cursorrules`, in each folder;
+   - the file `.github/copilot-instructions.md`;
+   - the folders `.claude`, `.cursor`, `.idea` and `.venv`, in each folder;
+   - each path of the field `left_out` of the product in `live-test/bench/products.json`, for
+     example the folder `.agents` of vitess and ruff.
+
+   Remove them from the checkout for a run that is comparable with the benchmark. Keep the folder
+   `.git`: the score reads the files of the checkout with `git ls-files`. The copy of the
+   benchmark has no `.git` of the product. It is a new git repository with one commit.
 2. **Give the agent the question.** Replace `{root}` with the absolute path of the checkout, and
    give the text to the agent as its task, in the checkout:
 
@@ -142,6 +180,19 @@ out: their names have `-plant<n>-` after the product. The recipe of each planted
 `live-test/keygen/trees.json`. To make a planted tree you need the harness of this repository and
 more than Python: see "Trees" in [keygen/README.md](../../keygen/README.md#trees). The files of a
 planted tree have the paths and the line numbers of the checkout at the pin.
+
+## A changed question or key
+
+A maintainer can change a key or the text of a question, in a commit that a maintainer reviews.
+The question keeps its name. A batch is a set of runs of the benchmark by the maintainers. The
+summaries of the batches are in `live-test/bench/ledger/`. To compare a score with a batch of the
+maintainers, use the question and key files of the same commit.
+
+**For the maintainers.** Each batch records the SHA-256 of the question file and of the key file
+of each question. A batch before a change and a batch after it do not compare for that question.
+After a change of a question text, the maintainers answer the new text one time with the control
+arm (arm `C`: an agent with no plugin tools). They review each line where this answer and the key
+differ. After this review, a batch can use the text.
 
 ## More
 
