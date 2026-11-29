@@ -25,6 +25,7 @@ The folder has two sets of questions:
 |---|---|
 | `questions/<name>.md` | The text of the task that the agent gets |
 | `keys/<name>.json` | The key of the question: the product, its pin, and the answer lines by class |
+| `keys/verdicts/<name>.jsonl` | The verdicts of a referee on the lines where an answer of a batch of the maintainers and the key differ ([METHOD.md](../../METHOD.md), section 6). You do not need them to score an agent |
 | `score.py` | The score of one answer against one key |
 
 A name is in lowercase. A name of the first set holds the product (or the planted tree), the

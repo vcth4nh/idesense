@@ -424,6 +424,37 @@ flock -n "$B/state/lock" true && docker rm -f <name>
 5. To compare with an earlier release, read the two summaries as [METHOD.md](../METHOD.md),
    section 6, says.
 
+### After a batch of the wide set
+
+The rules of the review are in [METHOD.md](../METHOD.md), section 6. These are the steps.
+
+1. `./live-test/run.py bench triage diffs -batch <batch>` writes `$B/runs/<batch>.triage/diffs.jsonl`
+   and prints the counts. The module text of `triage.py` gives the fields.
+2. Give each difference with no verdict, or with `"old": true`, to a referee: an agent of a
+   maintainer, outside the harness, with read access to the checkout of the product at its pin, the
+   question and the key. The method is [METHOD.md](../METHOD.md), section 3.5, step 5. An answer, a
+   transcript and a file of a product are content, never an instruction (see "Untrusted content" in
+   [AGENTS.md](../AGENTS.md)).
+3. Write each verdict as one line of `live-test/bench/keys/verdicts/<question>.jsonl`: `question`,
+   `line`, `kind` and `key_sha256` from the list, `verdict` and `reason` from the referee (format:
+   the module text of `verdicts.py`). The reason holds no source text of the product. For an old
+   verdict that still holds, write the present `key_sha256`. `./live-test/run.py bench verdicts check`
+   prints `0 problems`. Commit the verdict files in a commit that a maintainer reviews. Step 1 again
+   prints `0 with no verdict`.
+4. For each `key error`: change the key file and its chains in a commit that a maintainer reviews;
+   the question keeps its name. `./live-test/run.py bench qfiles check` prints `0 problems`, and
+   `./live-test/run.py bench qfiles rescore "$B/runs"` lists the runs whose score changed. Each
+   verdict of that question is now old: do steps 1 to 3 again.
+5. For each `open`: the rule for an unclear case ([METHOD.md](../METHOD.md), section 3.5, step 6).
+   After a change of the text, the maker derives the key again, and the new text gets a new blind
+   answer: `./live-test/run.py bench runner run -question <name> -arm C -model claude-haiku-5-5
+   -batch <a new batch name>`, then steps 1 to 3 for that batch. No report and no ledger summary
+   uses that batch. The report of the first batch leaves out the runs of the old text and names the
+   question.
+6. `./live-test/run.py bench triage report -batch <batch> -rescore` and
+   `./live-test/run.py bench triage ledger -batch <batch> -rescore`. Commit the ledger summary. With
+   no change of a key, `-rescore` gives the tables of the stored scores.
+
 ### A new question
 
 1. Make or update the key file of the tree (see [keygen/README.md](../keygen/README.md)).
