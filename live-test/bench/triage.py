@@ -107,17 +107,18 @@ the batch. A maintainer compares batches by reading these files; the run folders
 the date of the earliest `started` of the runs, also of the left-out runs (UTC, as the runner writes it); a batch whose
 runs have no `started` is a ValueError. A second call writes the file again. The summary holds, in this order: the batch
 name and the date; a note when `qfiles.rescore` of this batch only (no other batch is read) gives `different` runs (the
-runner scored them with an earlier key; the note does not count a left-out run with the status `different` of
-`qfiles._rescored`, and its last sentence names the scores of the tables); the plan (`plan.json` of the batch, or a
-sentence that there is no stored plan); the versions of the recorded manifest (`manifest.json`: the plugin version of
-each product, the agent version of each image record (`claude_versions`; an older record without it gives the agent pin
-of `live-test/manifest.json` at the batch start), `plan_models`, `image_ids`, the repository commit with the word
-`dirty`, the login kind, and the IDEs BENCH_IDES of `machine_ides`), then, also for a batch with no recorded manifest,
-the plugin versions and the image ids of each product and the models of the run records (the values that the runs had);
-the sections of summary.md after its batch folder line; the total cost of the runs, of the left-out runs when there are
-any, and, when the batch has set-aside tries, of the tries (`cost_usd` of their `run.json`). It holds no path and no
-text of a transcript: no table of summary.md holds a free text field of a run (the flag `ide_error_texts` shows the run
-count and the run ids). `ledger` writes nothing else.
+runner scored them with an earlier key; its last sentence names the scores of the tables); the plan (`plan.json` of the
+batch, or a sentence that there is no stored plan); the versions of the recorded manifest (`manifest.json`: the plugin
+version of each product, the agent version of each image record (`claude_versions`; an older record without it gives the
+agent pin of `live-test/manifest.json` at the batch start), `plan_models`, `image_ids`, the repository commit with the
+word `dirty`, the login kind, and the IDEs BENCH_IDES of `machine_ides`), then, also for a batch with no recorded
+manifest, the plugin versions and the image ids of each product and the models of the run records (the values that the
+runs had); the sections of summary.md after its batch folder line; the total cost of the runs, of the left-out runs when
+there are any, and, when the batch has set-aside tries, of the tries (`cost_usd` of their `run.json`). It holds no path
+and no text of a transcript: no table of summary.md holds a free text field of a run (the flag `ide_error_texts` shows
+the run count and the run ids). `ledger` writes nothing else. The note counts only the runs of the tables, with and
+without `-rescore`. It does not count a run that the report leaves out (a changed question file): `qfiles._rescored`
+gives the status of that run.
 
 `-rescore` (`report`, `ledger`) scores each run of the tables again with its present tracked key, as `qfiles rescore`
 does (`qfiles._rescored`: the stored answer, the tracked key and the master manifest `TREES/<tree>.manifest`). A run
