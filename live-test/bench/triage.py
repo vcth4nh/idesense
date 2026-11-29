@@ -104,19 +104,19 @@ seconds, tool calls, IDE calls.
 
 `ledger` writes `<-out>/<date>-<batch>.md` (default `-out`: LEDGER, `live-test/bench/ledger/`), the tracked summary of
 the batch. A maintainer compares batches by reading these files; the run folders stay in the data root. `<date>` is
-the date of the earliest `started` of the runs (UTC, as the runner writes it); a batch whose runs have no `started`
-is a ValueError. A second call writes the file again. The summary holds, in this order: the batch name and the date;
-a note when `qfiles.rescore` of this batch only (no other batch is read) gives `different` runs (the runner scored
-them with an earlier key; the tables keep the stored scores); the plan (`plan.json` of the batch, or a sentence that
-there is no stored plan); the versions of the recorded manifest (`manifest.json`: the plugin version of each
-product, the agent version of each image record (`claude_versions`; an older record without it gives the agent pin
+the date of the earliest `started` of the runs, also of the left-out runs (UTC, as the runner writes it); a batch whose
+runs have no `started` is a ValueError. A second call writes the file again. The summary holds, in this order: the batch
+name and the date; a note when `qfiles.rescore` of this batch only (no other batch is read) gives `different` runs (the
+runner scored them with an earlier key; the tables keep the stored scores); the plan (`plan.json` of the batch, or a
+sentence that there is no stored plan); the versions of the recorded manifest (`manifest.json`: the plugin version of
+each product, the agent version of each image record (`claude_versions`; an older record without it gives the agent pin
 of `live-test/manifest.json` at the batch start), `plan_models`, `image_ids`, the repository commit with the word
-`dirty`, the login kind, and the IDEs BENCH_IDES of `machine_ides`), then, also for a batch with no recorded
-manifest, the plugin versions and the image ids of each product and the models of the run records (the values that
-the runs had); the sections of summary.md after its batch folder line; the total cost of the runs, of the left-out
-runs when there are any, and, when the batch has set-aside tries, of the tries (`cost_usd` of their `run.json`). It
-holds no path and no text of a transcript: no table of summary.md holds a free text field of a run (the flag
-`ide_error_texts` shows the run count and the run ids). `ledger` writes nothing else.
+`dirty`, the login kind, and the IDEs BENCH_IDES of `machine_ides`), then, also for a batch with no recorded manifest,
+the plugin versions and the image ids of each product and the models of the run records (the values that the runs had);
+the sections of summary.md after its batch folder line; the total cost of the runs, of the left-out runs when there are
+any, and, when the batch has set-aside tries, of the tries (`cost_usd` of their `run.json`). It holds no path and no
+text of a transcript: no table of summary.md holds a free text field of a run (the flag `ide_error_texts` shows the run
+count and the run ids). `ledger` writes nothing else.
 
 Exit codes: 0 done; 2 the batch folder does not exist, or a key or a run cannot be read, or (`ledger`) no run has a
 start time.
@@ -945,7 +945,7 @@ def ledger(batch_dir: str, out_dir: str) -> str:
     """Write the tracked summary `<out_dir>/<date>-<batch>.md` of the batch (module text); return its path."""
     name = os.path.basename(os.path.normpath(batch_dir))
     batch, rows, keys = _triage(batch_dir)
-    started = [rec["started"] for rec in batch["runs"] if rec.get("started")]
+    started = [rec["started"] for rec in batch["runs"] + batch["left_out"] if rec.get("started")]
     if not started:
         raise ValueError(f"{batch_dir}: no run of the batch has a start time")
     date = min(started)[:10]  # the runner writes UTC times of one form (`runner._now`)

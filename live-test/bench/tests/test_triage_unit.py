@@ -998,6 +998,38 @@ class ReportTest(unittest.TestCase):
         _, text = self.ledger(different=1)
         self.assertIn("Note: 1 run was scored with an earlier key. ", text)
 
+    def test_ledger_takes_the_date_also_from_a_left_out_run(self):
+        put_run(self.batch, dict(self.c, question_sha256="0" * 64))        # the earliest run answered an old text
+        with mock.patch.object(qfiles, "QUESTIONS", os.path.join(self.tmp, "tracked", "questions")):
+            path, text = self.ledger()
+        self.assertEqual(os.path.join(self.ledger_dir, "2026-11-17-b1.md"), path)
+        self.assertIn("The first run of the batch started on 2026-11-17 (UTC).", text)
+        self.assertIn("| left-out runs | 1 | 0.1234 |", text)
+
+    def test_report_and_ledger_of_a_batch_whose_runs_are_all_left_out(self):
+        for rec in (self.pf, self.c, self.stopped):
+            put_run(self.batch, dict(rec, question_sha256="0" * 64))
+        with mock.patch.object(qfiles, "QUESTIONS", os.path.join(self.tmp, "tracked", "questions")):
+            with open(triage.report(self.batch, self.out), encoding="utf-8") as f:
+                text = f.read()
+            path, ledger_text = self.ledger()
+        with open(os.path.join(self.out, "runs.jsonl"), encoding="utf-8") as f:
+            self.assertEqual("", f.read())
+        self.assertEqual(os.path.join(self.ledger_dir, "2026-11-17-b1.md"), path)
+        for part in (text, ledger_text):
+            self.assertIn("| left out (changed question) | 3 |", part)
+            self.assertIn(f"The tables leave out 3 runs whose question file changed after the run: `{QUESTION}`.",
+                          part)
+            # Each table after "Batch" has no row, and no run has a flag.
+            sections = {section.split("\n", 1)[0]: section for section in part.split("\n## ")}
+            for heading in ("Memory limit", "By question, model and arm", "By language, model and arm",
+                            "By kind, model and arm", "Paired differences", "Paired differences by language",
+                            "Paired differences by kind", "Adoption"):
+                self.assertTrue(sections[heading].rstrip().endswith("---|"), sections[heading])
+            self.assertIn("| ide_calls | 0 | - |", part)
+        self.assertIn("| runs of the batch | 0 | 0.0000 |", ledger_text)
+        self.assertIn("| left-out runs | 3 | 0.6234 |", ledger_text)
+
     def test_ledger_of_a_batch_with_no_start_time_is_a_value_error(self):
         for rec in (self.pf, self.c, self.stopped):
             write(os.path.join(self.batch, rec["id"], "run.json"), json.dumps(dict(rec, started=None)))
