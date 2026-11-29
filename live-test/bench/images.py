@@ -20,7 +20,9 @@ file <path> of the product <product> is absent`) and exit 2.
 A context tree has the files of the master manifest BENCH/trees/<tree>.manifest minus the
 agent instruction files of the product and minus `.idea`, `.venv` and `.git` (see `left_out`), and each copied file
 has the hash of the manifest. Then it builds the image idesense-bench-<product>:p2 (image/Dockerfile makes a new
-repository with one commit in each tree and warms the caches) and writes BENCH/images/<product>.json with the fields
+repository with one commit in each tree and warms the caches). The build makes no provenance attestation
+(`--provenance=false`), so the id of an image changes only when the image changes. Then `build` writes
+BENCH/images/<product>.json with the fields
 `image`, `id`, `built`, `claude_version`, one field for each key of `versions` of the recipe (in the order of the
 table), `server_name` (null for a product with no benchmark IDE), `trees` and `slots`
 (`{"<tree>": {"slot": "<id>", "path": "<slot path>"}}`). The value of a `versions` field is the first output line of
@@ -341,7 +343,7 @@ def build(product: str) -> dict:
     ctx = make_context(product, slots=slots)
     name = image_name(product)
     args = {"PRODUCT": product, "SLOTS_ROOT": trees.SLOTS_ROOT, **pins}
-    subprocess.run(["docker", "build", "--progress=plain",
+    subprocess.run(["docker", "build", "--progress=plain", "--provenance=false",
                     *[part for key, value in args.items() for part in ("--build-arg", f"{key}={value}")],
                     "-t", name, ctx], check=True)
     image_id = subprocess.run(["docker", "image", "inspect", "-f", "{{.Id}}", name], check=True,

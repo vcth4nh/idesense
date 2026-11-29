@@ -334,7 +334,8 @@ class BuildTest(unittest.TestCase):
                 f"JDK25_VERSION={tools['jdk25']['version']}", f"JDK25_SHA256={tools['jdk25']['sha256']}",
                 f"GRADLE_VERSION={tools['gradle']['version']}", f"GRADLE_SHA256={tools['gradle']['sha256']}",
                 f"GRADLE_DIST={tools['gradle']['dist_folder']}"]
-        self.assertEqual(["docker", "build", "--progress=plain"]
+        # No provenance attestation: it holds the time of the build, so it would give a new image id at each build.
+        self.assertEqual(["docker", "build", "--progress=plain", "--provenance=false"]
                          + [part for arg in args for part in ("--build-arg", arg)]
                          + ["-t", "idesense-bench-caddy:p2", "/ctx"], self.build_command())
         self.assertIn("--build-arg CLAUDE_CODE_VERSION=2.1.326", " ".join(self.build_command()))
