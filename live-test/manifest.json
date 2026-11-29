@@ -42,6 +42,26 @@
     "uv": {
       "version": "0.11.17",
       "sha256": "0017ccecaeb4d431d7f93b583ebff0c5c38e00eb734fcf13d05f72ca419125fe"
+    },
+    "jdk17": {
+      "version": "17.0.21.1+2",
+      "sha256": "0b0ac5eab6db6abaec68c9913bcddb31321e5da411c45073d520d9c125e6f7b4"
+    },
+    "maven": {
+      "version": "3.9.16",
+      "sha512": "831a8591fe20c8243b1dbe7d71e3244f31d1665b0804b2e825e38cbbe5ce0cafb8338851f90780735568773e0a6cd07bbec107cda0b896b008b861075358b6f6"
+    },
+    "php": {
+      "version": "8.4.28",
+      "sha256": "deffc88c60fcfb99f683a9f6689e9c91cf41b7cba50bd5f01a232a98c27f2cd4"
+    },
+    "composer": {
+      "version": "2.11.3",
+      "sha256": "04f8b003da4e3a2459056591fbfebd02b4dc3e5adeb158616b90cf55a65113ec"
+    },
+    "imagick": {
+      "version": "3.8.1",
+      "sha256": "3a3587c0a524c17d0dad9673a160b90cd776e836838474e173b549ed864352ee"
     }
   },
   "models": [

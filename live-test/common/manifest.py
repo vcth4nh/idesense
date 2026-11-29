@@ -6,8 +6,7 @@
 
     {"ides": {"<Toolbox folder>": {"version": "2026.3", "build": "263.7307.211"}, ...},
      "agent": {"name": "claude-code", "version": "2.1.326"},
-     "image": {"base": "ubuntu:24.04", "node": {"version", "sha256"}, "go": {"version", "sha256"},
-               "uv": {"version", "sha256"}},
+     "image": {"base": "ubuntu:24.04", "<tool>": {"version", "sha256" or "sha512", ...}, ...},
      "models": ["claude-haiku-5-5", "claude-opus-5-5"]}
 
 The instruments use the IDEs of this machine. The manifest is only a reference: a difference between the manifest
@@ -18,8 +17,9 @@ and this machine prints a warning line, and no instrument stops, fails or change
   each IDE of the apps folder; to update the section, copy the entries of the six fleet IDEs from its output.
 - `agent`, `image`: the build arguments of the product image (`bench.images.build`; `bench/image/Dockerfile` has no
   version default). `image.base` names the base image; with a digest (`ubuntu:24.04@sha256:<digest>`, from
-  `docker buildx imagetools inspect ubuntu:24.04 --format '{{json .Manifest.Digest}}'`) it pins one image. `node`,
-  `go` and `uv` are the versions and the SHA-256 of the archives that the build downloads.
+  `docker buildx imagetools inspect ubuntu:24.04 --format '{{json .Manifest.Digest}}'`) it pins one image. Each entry
+  of `image` other than `base` is a tool archive that the build downloads: its `version` and its checksum (`sha256`;
+  `sha512` for `maven`).
 - `models`: the models of the tracked plans.
 
 The manifest holds no plugin version (an instrument gets it from its option or from the IDE) and no product pin (the

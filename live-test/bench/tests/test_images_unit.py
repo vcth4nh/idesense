@@ -2,6 +2,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -133,9 +134,46 @@ class ContextTest(TmpTestCase):
         self.assertEqual(["00aa", "10aa", "20aa", "30aa"], sorted(os.listdir(os.path.join(ctx, "ws"))))
         for n, tree in enumerate(image.tree_names("caddy")):
             self.assertEqual(["main.go"], files_below(os.path.join(ctx, "ws", f"{n}0aa", "caddy")), tree)
-        self.assertEqual(["Dockerfile", "aids", "entry.sh", "ws"], sorted(os.listdir(ctx)))
+        self.assertEqual(["Dockerfile", "aids", "entry.sh", "setup", "ws"], sorted(os.listdir(ctx)))
+        self.assertEqual([], os.listdir(os.path.join(ctx, "setup")))
         self.assertEqual({tree: {"slot": e["slot"], "path": e["path"]} for tree, e in slots.items()},
                          image.image_slots("caddy", slots))
+
+    def test_context_copies_the_setup_files_of_the_recipe(self):
+        setup = os.path.join(self.tmp, "setup")
+        write(setup, "django/constraints.txt", "a==1\n")
+        write(setup, "django/bootstrap.sh", "#!/bin/sh\n", 0o755)
+        masters = os.path.join(self.tmp, "masters")
+        write(masters, "django/main.py", "print('django')\n")
+        trees.write_manifest(os.path.join(masters, "django"), ["main.py"], os.path.join(masters, "django.manifest"))
+        slots = {"django": {"slot": "7e2b", "path": f"{trees.SLOTS_ROOT}/7e2b/django", "product": "django"}}
+        ctx, ctx2 = os.path.join(self.tmp, "ctx"), os.path.join(self.tmp, "ctx2")
+
+        def django(names):
+            return {"django": dict(benchproducts.PRODUCTS["django"],
+                                   image={"versions": {}, "check": "true", "setup": names})}
+
+        with mock.patch.object(image, "SETUP_SRC", setup):
+            with mock.patch.dict(benchproducts.PRODUCTS, django(["constraints.txt"])):
+                image.make_context("django", ctx, masters, slots)
+            self.assertEqual(["constraints.txt"], os.listdir(os.path.join(ctx, "setup")))
+            with open(os.path.join(ctx, "setup", "constraints.txt"), encoding="utf-8") as f:
+                self.assertEqual("a==1\n", f.read())
+
+            text = ("bench/products.json: the setup file live-test/real-products/_setup/django/absent.txt of the "
+                    "product django is absent")
+            with mock.patch.dict(benchproducts.PRODUCTS, django(["absent.txt"])):
+                with self.assertRaisesRegex(image.RecipeError, "^" + re.escape(text) + "$"):
+                    image.make_context("django", ctx2, masters, slots)
+                self.assertFalse(os.path.lexists(ctx2), "no write before the check of the setup files")
+
+                # `build` prints one line and exits 2, with no docker call.
+                calls = []
+                with mock.patch.object(image, "CTX_ROOT", os.path.join(self.tmp, "ctx-root")), \
+                        mock.patch.object(image, "image_slots", lambda product: slots), \
+                        mock.patch.object(image.subprocess, "run", lambda cmd, **kw: calls.append(cmd)):
+                    self.assertEqual((2, text + "\n"), main_with_stderr(["build", "django"]))
+                self.assertEqual([], calls)
 
     def test_context_holds_no_tracked_question_and_no_tracked_key(self):
         key_files = set(os.listdir(qfiles.KEYS))
@@ -203,6 +241,22 @@ def dockerfile_code():
         return [line for line in f.read().splitlines() if not line.startswith("#")]
 
 
+def stage_text(product):
+    """The tools stage of the product: from its `FROM` line to the line before the next `FROM` line."""
+    code = dockerfile_code()
+    start = next(i for i, line in enumerate(code) if line.startswith("FROM ") and line.endswith(f" AS {product}-tools"))
+    end = next(i for i in range(start + 1, len(code)) if code[i].startswith("FROM "))
+    return "\n".join(code[start:end])
+
+
+def warm_text(product):
+    """The warm branch of the product: from its `    <product>)` line to the next line that ends with `;;`."""
+    code = dockerfile_code()
+    start = code.index(f"    {product})")
+    end = next(i for i in range(start + 1, len(code)) if code[i].endswith(";;"))
+    return "\n".join(code[start:end + 1])
+
+
 class BuildTest(unittest.TestCase):
     def build_command(self):
         calls = []
@@ -227,7 +281,12 @@ class BuildTest(unittest.TestCase):
                 f"NODE_VERSION={tools['node']['version']}", f"NODE_SHA256={tools['node']['sha256']}",
                 f"CLAUDE_CODE_VERSION={pins['agent']['version']}",
                 f"GO_VERSION={tools['go']['version']}", f"GO_SHA256={tools['go']['sha256']}",
-                f"UV_VERSION={tools['uv']['version']}", f"UV_SHA256={tools['uv']['sha256']}"]
+                f"UV_VERSION={tools['uv']['version']}", f"UV_SHA256={tools['uv']['sha256']}",
+                f"JDK17_VERSION={tools['jdk17']['version']}", f"JDK17_SHA256={tools['jdk17']['sha256']}",
+                f"MAVEN_VERSION={tools['maven']['version']}", f"MAVEN_SHA512={tools['maven']['sha512']}",
+                f"PHP_VERSION={tools['php']['version']}", f"PHP_SHA256={tools['php']['sha256']}",
+                f"COMPOSER_VERSION={tools['composer']['version']}", f"COMPOSER_SHA256={tools['composer']['sha256']}",
+                f"IMAGICK_VERSION={tools['imagick']['version']}", f"IMAGICK_SHA256={tools['imagick']['sha256']}"]
         self.assertEqual(["docker", "build", "--progress=plain"]
                          + [part for arg in args for part in ("--build-arg", arg)]
                          + ["-t", "idesense-bench-caddy:p2", "/ctx"], self.build_command())
@@ -321,6 +380,92 @@ class BuildTest(unittest.TestCase):
         self.assertIn('  git -C "$t" add -A -f', code)
         self.assertNotIn('  git -C "$t" add -A', code)
 
+    def git_env(self, home):
+        return {**os.environ, "HOME": home, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+
+    def test_the_git_step_packs_the_repository_and_leaves_no_gc_file(self):
+        # For a large tree, a commit starts `git gc --auto` in the background, and the end of the RUN step stops it.
+        code = dockerfile_code()
+        self.assertIn('  git -C "$t" -c gc.auto=0 commit -q -m "Initial commit"', code)
+        at = code.index("RUN <<'EOF'")
+        step = "\n".join(code[at + 1:code.index("EOF", at)])
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        tree = os.path.join(root, "0aaa", "demo")
+        for rel in ("main.go", "sub/a.txt", "build/out.bin"):
+            write(tree, rel, f"text of {rel}\n")
+        write(tree, ".gitignore", "build/\n")
+        env = self.git_env(root)
+
+        subprocess.run(["sh", "-c", step], cwd=root, env=env, check=True, capture_output=True)
+
+        r = subprocess.run(["bash", "-c", image.git_packed_script(tree)], env=env, capture_output=True, text=True)
+        self.assertEqual((True, "exit 0, loose objects 0, branch ref refs/heads/master is a file, gc files none"),
+                         image.git_packed_result(r.stdout, r.returncode))
+        self.assertFalse(os.path.exists(os.path.join(tree, ".git", "packed-refs")))
+        self.assertFalse(os.path.exists(os.path.join(tree, ".git", "info", "refs")), "no file for a dumb server")
+        counts = dict(line.split(": ") for line in git(tree, "count-objects", "-v").splitlines())
+        self.assertEqual(("8", "1"), (counts["in-pack"], counts["packs"]), "4 files, 3 trees and 1 commit in one pack")
+
+    def test_the_git_packed_check_finds_the_files_of_a_stopped_gc(self):
+        repo = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, repo)
+        write(repo, "a.txt", "alpha\n")
+        env = self.git_env(repo)
+        for args in (["init", "-q"], ["add", "a.txt"], ["-c", "user.name=x", "-c", "user.email=x@x", "-c", "gc.auto=0",
+                                                         "commit", "-q", "-m", "m"], ["pack-refs", "--all"]):
+            subprocess.run(["git", "-C", repo, *args], env=env, check=True, capture_output=True)
+        write(repo, ".git/gc.pid", "1 host\n")
+        write(repo, ".git/gc.log.lock", "")
+
+        r = subprocess.run(["bash", "-c", image.git_packed_script(repo)], env=env, capture_output=True, text=True)
+
+        self.assertEqual((False, "exit 0, loose objects 3, branch ref refs/heads/master is no file, "
+                                 "gc files ['.git/gc.pid', '.git/gc.log.lock']"),
+                         image.git_packed_result(r.stdout, r.returncode))
+        self.assertEqual((False, "exit 1, loose objects unknown, branch ref unknown is no file, gc files none"),
+                         image.git_packed_result("", 1))
+
+    def test_the_warm_step_mounts_the_setup_folder_and_checks_each_tree(self):
+        code = dockerfile_code()
+        at = code.index("RUN --mount=type=bind,source=setup,target=/tmp/setup <<'EOF'")
+        warm = code[at:code.index("EOF", at)]
+        self.assertIn('  case "$PRODUCT" in', warm)
+        self.assertEqual(1, sum(line.startswith("RUN --mount=") for line in code))
+        self.assertEqual([], [line for line in code if line.startswith(("COPY", "ADD")) and "setup" in line])
+        self.assertIn('  s="$(git -C "$t" status --porcelain)"', warm)
+        self.assertIn('  o="$(find /home/ubuntu "$t" ! -user ubuntu -print -quit)"', warm)
+
+    def test_the_warm_step_removes_the_instruction_files_of_a_dependency_folder(self):
+        line = next(l.strip() for l in dockerfile_code() if l.strip().startswith("remove_instruction_files() {"))
+        self.assertEqual(set(image.INSTRUCTION_NAMES), set(re.findall(r"-name (\S+)", line)))
+        tree = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tree)
+        for rel in ("node_modules/a/CLAUDE.md", "node_modules/b/.claude/settings.json", "node_modules/c/.idea/x.xml",
+                    "node_modules/d/AGENTS.md", "node_modules/d/GEMINI.md", "node_modules/e/.cursorrules",
+                    "node_modules/e/.cursor/r.mdc", "node_modules/f/README.md", "lib/.idea/keep.xml", "lib/CLAUDE.md"):
+            write(tree, rel, f"text of {rel}\n")
+        # A link back to the tree: `find` does not follow it, so the files of lib/ stay.
+        os.symlink("..", os.path.join(tree, "node_modules", "webpack"))
+
+        subprocess.run(["sh", "-c", line + '\nremove_instruction_files "$1"', "sh", os.path.join(tree, "node_modules")],
+                       check=True)
+
+        self.assertEqual(["lib/.idea/keep.xml", "lib/CLAUDE.md", "node_modules/f/README.md"], files_below(tree))
+        self.assertTrue(os.path.islink(os.path.join(tree, "node_modules", "webpack")))
+
+    def test_the_removal_of_the_instruction_files_refuses_a_call_with_no_folder(self):
+        # With no folder, `find` searches the current folder.
+        line = next(l.strip() for l in dockerfile_code() if l.strip().startswith("remove_instruction_files() {"))
+        tree = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tree)
+        write(tree, "CLAUDE.md", "text of CLAUDE.md\n")
+
+        r = subprocess.run(["sh", "-c", line + "\nremove_instruction_files"], cwd=tree)
+
+        self.assertNotEqual(0, r.returncode)
+        self.assertEqual(["CLAUDE.md"], files_below(tree))
+
     def test_the_usage_takes_the_products_of_the_table(self):
         code, err = main_with_stderr(["gate", "other"])
         self.assertEqual(2, code)
@@ -391,6 +536,99 @@ class BuildTest(unittest.TestCase):
             self.assertIn("\nARG SLOTS_ROOT\n", stage, stage.splitlines()[0])
 
 
+LYCHEE_CHECK = ("composer check-platform-reqs && php -r '"
+                r'$map = require "vendor/composer/autoload_classmap.php"; require "vendor/autoload.php"; $n = 0; '
+                r'foreach ($map as $class => $file) { if (str_starts_with($file, getcwd() . "/app/")) { '
+                r'class_exists($class) || interface_exists($class) || trait_exists($class) || enum_exists($class) '
+                r'|| exit(1); $n++; } } echo "$n classes of app/ load\n"; $n > 0 || exit(1);' "'"
+                " && vendor/bin/phpunit --no-coverage tests/Unit/Rules/StringRuleTest.php")
+# The PHP code has no single quote; in products.json the value is this text (JSON writes "\n" as "\\n").
+# One small test of each module of jitsi-videobridge: rtp, jitsi-media-transform, jvb.
+JITSI_TESTS = "ByteBufferUtilsKtTest,RtpExtensionTypeTest,JvbLastNKtTest"
+
+
+class RecipeTest(unittest.TestCase):
+    def test_the_django_recipe(self):
+        self.assertEqual({"versions": {"python_version": "python3 --version | cut -d' ' -f2",
+                                       "uv_version": "uv --version | cut -d' ' -f2"},
+                          "check": "UV_OFFLINE=1 uv pip check --python .venv/bin/python && cd tests && "
+                                   "../.venv/bin/python runtests.py --parallel 1 check_framework",
+                          "setup": ["constraints.txt"]}, benchproducts.PRODUCTS["django"]["image"])
+        self.assertEqual("FROM beets-tools AS django-tools", stage_text("django").splitlines()[0])
+        warm = warm_text("django")
+        for part in ("UV_PYTHON_DOWNLOADS=never uv venv --python 3.12 .venv",
+                     "uv pip sync --python .venv/bin/python --only-binary :all: /tmp/setup/constraints.txt",
+                     "uv pip install --python .venv/bin/python --no-deps -e .",
+                     'remove_instruction_files "$t/.venv"'):
+            self.assertIn(part, warm)
+
+    def test_the_webpack_recipe(self):
+        self.assertEqual({"versions": {"node_version": "node --version | sed 's/^v//'"},
+                          "check": "node --max-old-space-size=4096 node_modules/typescript/bin/tsc -p tsconfig.json",
+                          "setup": []}, benchproducts.PRODUCTS["webpack"]["image"])
+        stage = stage_text("webpack")
+        self.assertEqual("FROM base AS webpack-tools", stage.splitlines()[0])
+        self.assertIn("RUN corepack enable", stage)
+        self.assertIn("ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0 COREPACK_ENABLE_AUTO_PIN=0 YARN_DISABLE_SELF_UPDATE_CHECK=true",
+                      stage)
+        warm = warm_text("webpack")
+        for part in ("yarn install --frozen-lockfile --ignore-scripts --non-interactive --no-progress",
+                     "ln -s .. node_modules/webpack",
+                     'test -z "$(git -C "$t" config --get core.hooksPath)"',
+                     'remove_instruction_files "$t/node_modules"'):
+            self.assertIn(part, warm)
+
+    def test_the_jitsi_videobridge_recipe(self):
+        self.assertEqual({"versions": {"java_version": "java -XshowSettings:properties -version 2>&1 "
+                                                       "| sed -n 's/^ *java.version = //p'",
+                                       "maven_version": "mvn -B -v | head -1 | cut -d' ' -f3"},
+                          "check": f"mvn -B -ntp -o test -Dtest={JITSI_TESTS}", "setup": []},
+                         benchproducts.PRODUCTS["jitsi-videobridge"]["image"])
+        stage = stage_text("jitsi-videobridge")
+        self.assertEqual("FROM base AS jitsi-videobridge-tools", stage.splitlines()[0])
+        for part in ('sha256sum -c', 'sha512sum -c', "ENV JAVA_HOME=/opt/jdk", "MAVEN_OPTS=-Xmx3g",
+                     "https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/${MAVEN_VERSION}/"):
+            self.assertIn(part, stage)
+        warm = warm_text("jitsi-videobridge")
+        # Surefire gets its test provider only when a test runs: one small test of each module.
+        self.assertIn("mvn -B -ntp dependency:go-offline && mvn -B -ntp compile \\\n"
+                      f"        && mvn -B -ntp test -Dtest={JITSI_TESTS})", warm)
+        self.assertNotIn("failIfNoSpecifiedTests", warm + benchproducts.PRODUCTS["jitsi-videobridge"]["image"]["check"])
+        self.assertTrue(warm.endswith("\n      rm -rf /tmp/kotlin-daemon.* /tmp/hsperfdata_ubuntu ;;"), warm)
+
+    def test_the_lychee_recipe(self):
+        self.assertEqual({"versions": {"php_version": "php -r 'echo PHP_VERSION, PHP_EOL;'",
+                                       "composer_version": "composer --no-ansi --version | head -1 | cut -d' ' -f3",
+                                       "node_version": "node --version | sed 's/^v//'"},
+                          "check": LYCHEE_CHECK, "setup": []}, benchproducts.PRODUCTS["lychee"]["image"])
+        stage = stage_text("lychee")
+        self.assertEqual("FROM base AS lychee-tools", stage.splitlines()[0])
+        for flag in ("--enable-option-checking=fatal", "--disable-cgi",
+                     "--with-libdir=lib/x86_64-linux-gnu", "--enable-bcmath", "--enable-exif", "--enable-gd",
+                     "--with-jpeg", "--with-webp", "--with-freetype", "--enable-mbstring", "--with-openssl",
+                     "--with-curl", "--with-zlib", "--with-ldap", "--with-sodium", "--with-zip", "--enable-intl",
+                     "--enable-pcntl", "--with-pdo-mysql", "--with-pdo-pgsql", "--with-pgsql", " libicu-dev ",
+                     " libpq-dev ", "make -j4", "https://www.php.net/distributions/php-${PHP_VERSION}.tar.gz",
+                     "https://getcomposer.org/download/${COMPOSER_VERSION}/composer.phar",
+                     "--with-config-file-scan-dir=/usr/local/etc/php/conf.d"):
+            self.assertIn(flag, stage)
+        # imagick: the PECL archive of the pinned release, its SHA-256 checked, built with phpize; one file of the
+        # scan folder loads it.
+        for part in (" autoconf ", " libmagickwand-dev ", "ARG IMAGICK_VERSION", "ARG IMAGICK_SHA256",
+                     'curl -fsSLo /tmp/imagick.tgz "https://pecl.php.net/get/imagick-${IMAGICK_VERSION}.tgz"',
+                     'echo "${IMAGICK_SHA256}  /tmp/imagick.tgz" | sha256sum -c -', " && phpize \\\n",
+                     'echo "extension=imagick" > /usr/local/etc/php/conf.d/imagick.ini'):
+            self.assertIn(part, stage)
+        # The image keeps phpdbg, the debugger of PHP.
+        self.assertNotIn("--disable-phpdbg", stage)
+        warm = warm_text("lychee")
+        # composer checks each platform requirement of the lock, imagick too.
+        self.assertIn("composer install --no-scripts --no-plugins --no-interaction --no-progress \\\n", warm)
+        self.assertNotIn("--ignore-platform-req", warm)
+        self.assertIn("npm ci --ignore-scripts --no-audit --no-fund", warm)
+        self.assertIn('remove_instruction_files "$t/vendor" "$t/node_modules"', warm)
+
+
 class GateTest(TmpTestCase):
     def run_gate(self, path=f"{trees.SLOTS_ROOT}/6d51/vitess", left_out=(".agents/",), check_rc=0):
         """The gate of vitess with the check `go vet ./...`, on a fake image where each other check passes. The check
@@ -410,6 +648,8 @@ class GateTest(TmpTestCase):
                 return done(0, "6d51\n")
             if script.startswith(f"cd {path} && git rev-list "):
                 return done(0, f"1\n{image.COMMIT}\n")
+            if script == image.git_packed_script(path):
+                return done(0, "ref refs/heads/master file\nloose 0\n")
             return done()
 
         def after_entry(name, slot, aid):
@@ -441,6 +681,10 @@ class GateTest(TmpTestCase):
         self.assertIn("PASS  check vitess  exit 0 (bound 300 s, no network)", out)
         self.assertTrue(os.path.isfile(os.path.join(self.tmp, "image-gate", "vitess", "vitess-check.log")))
         self.assertTrue(any(f"{path}/.agents" in c.script for c in bash_calls), "the left-out path of the product")
+        # The check looks in the tree only (not in a package cache of the home folder), and its name says so.
+        self.assertIn("PASS  no instruction file in the tree vitess  found: none", out)
+        self.assertIn("PASS  git packed vitess  exit 0, loose objects 0, branch ref refs/heads/master is a file, "
+                      "gc files none", out)
         self.assertEqual(["none", "skill"], sorted({aid for _, _, aid in after_entry_calls}))
         self.assertEqual(0, code, out)
 
@@ -476,6 +720,21 @@ class GateTest(TmpTestCase):
         # The script in a shell of this machine finds the folder with the space, and only that.
         result = subprocess.run(["bash", "-c", script], capture_output=True, text=True, timeout=30)
         self.assertEqual((0, f"{path}/my notes\n", ""), (result.returncode, result.stdout, result.stderr))
+
+    def test_the_gate_looks_for_the_language_servers_of_each_language(self):
+        self.assertEqual(("gopls", "pyright", "pylsp", "jedi-language-server", "rust-analyzer", "jdtls",
+                          "kotlin-language-server", "kotlin-lsp", "typescript-language-server", "tsserver", "vtsls",
+                          "vue-language-server", "intelephense", "phpactor", "psalm-language-server"),
+                         image.LANGUAGE_SERVERS)
+
+    def test_the_names_check_skips_the_package_caches(self):
+        self.assertEqual((image.GO_MODULE_CACHE, "/home/ubuntu/.cache/uv", "/home/ubuntu/.cargo", "/home/ubuntu/.m2",
+                          "/home/ubuntu/.gradle", "/home/ubuntu/.cache/yarn", "/home/ubuntu/.yarn", "/home/ubuntu/.npm",
+                          "/home/ubuntu/.composer/cache", "/home/ubuntu/.cache/node"), image.CACHE_DIRS)
+        names = image.STAND_IN.split("== names")[1].split("== aid")[0]
+        self.assertIn('find /home /opt /tmp \\( -path "$(pwd -P)" -o -path ', names)
+        for path in image.CACHE_DIRS:
+            self.assertIn(f"-o -path {path} ", names)
 
 
 class EntryTest(TmpTestCase):

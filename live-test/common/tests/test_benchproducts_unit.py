@@ -81,7 +81,8 @@ class TrackedTableTest(unittest.TestCase):
         self.assertEqual([3, 3] + [0] * 8, [e["plants"] for e in benchproducts.PRODUCTS.values()])
         self.assertEqual({"vitess": [".agents/"], "ruff": [".agents/"]},
                          {p: e["left_out"] for p, e in benchproducts.PRODUCTS.items() if e["left_out"]})
-        self.assertEqual(["caddy", "beets"], [p for p, e in benchproducts.PRODUCTS.items() if e["image"]])
+        self.assertEqual(["caddy", "beets", "django", "jitsi-videobridge", "webpack", "lychee"],
+                         [p for p, e in benchproducts.PRODUCTS.items() if e["image"]])
 
     def test_the_ides_and_the_derived_values(self):
         self.assertEqual({"goland": {"port": 29374, "server_name": "goland-idesense"},
@@ -107,7 +108,8 @@ class ProblemsTest(unittest.TestCase):
                 self.assertIn(word, found[0])
 
     def test_an_image_names_its_setup_files(self):
-        self.assertEqual({"caddy": [], "beets": []},
+        self.assertEqual({"caddy": [], "beets": [], "django": ["constraints.txt"], "jitsi-videobridge": [],
+                          "webpack": [], "lychee": []},
                          {p: e["image"]["setup"] for p, e in benchproducts.PRODUCTS.items() if e["image"]})
         table = changed(("products.caddy.image.setup", ["constraints.txt", "a-b_c.1"]))
         self.assertEqual([], benchproducts.problems(table, tracked_folders()))
