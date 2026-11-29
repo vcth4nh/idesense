@@ -34,7 +34,8 @@ of the text.
   `plugin_wrong_control_right` (`batch_flags`). A set of sites is a sorted list of `path:line`.
 - `summary.md`, with one Markdown table in each section: "Batch" (the run count of each outcome, set aside,
   unfinished, left out (changed question), the total cost of the runs; then a sentence that names the questions of
-  the left-out runs), "Memory limit" (`memory_rows`: for each product, the runs, the runs at the memory limit
+  the left-out runs), "Memory limit" (`memory_rows`: for each product, the runs (the runs of the line `runs` of
+  "Batch": also the EXCLUDED and the `stopped` runs, but no left-out run), the runs at the memory limit
   (`oom_killed` true), the runs with no value (`not read`: `oom_killed` null or absent) and at most FLAG_IDS ids of
   the runs at the limit; then, when a left-out run reached the limit, a sentence with the count and at most FLAG_IDS
   ids of these left-out runs), "By question, model and arm" (`summary_rows`), "By language, model and
@@ -49,10 +50,10 @@ of the text.
   A row of the four tables by language and by kind holds the questions of one set and one value of the field `lang`
   or `family` of their keys (GROUPS). The column `set` (`set_of`) keeps the two question sets apart: `first` for a
   key of the five families of the first set (`sets.FAMILIES`), `wide` for a key of a kind of `wide.FAMILIES`. The
-  unit is the question: a value of a group is the mean over its questions of the value of each question (a row of
-  `summary_rows` or of `paired`), not the mean over the runs. The rows come in the order of SETS, then of the
-  languages `wide.LANGS` or of the kinds `sets.FAMILIES` and `wide.FAMILIES` (another value comes after them, by its
-  text), then of the model and of the arm (and of the base).
+  unit is the question: a measure of a group is the mean over its questions of the measure of each question (a row
+  of `summary_rows` or of `paired`), not the mean over the runs. The columns `questions`, `runs` and `excluded` are
+  counts. The rows come in the order of SETS, then of the languages `wide.LANGS` or of the kinds `sets.FAMILIES` and
+  `wide.FAMILIES` (another value comes after them, by its text), then of the model and of the arm (and of the base).
 
 The flags of a run (`flags`) and of a batch (`batch_flags`). A COUNT is a number, a MARK is true or false, and a
 LIST holds sites (`path:line`) or texts. The table "Flags" counts the runs whose flag is true, above 0 or not empty.
@@ -137,19 +138,18 @@ of an earlier batch gives the same numbers again.
 `bench.verdicts`. It has one JSON object for each distinct difference between an answer and its tracked key. Only the
 runs with an outcome of ANSWER_OUTCOMES count. As in the report, a run that `batch_of` leaves out (a changed question
 file) is in no row. An answer line whose path is no file of the master manifest of its tree (`qfiles.tree_files`) is
-`outside`, as in the score, and it is no difference. The kind of a difference is one of `verdicts.KINDS`: `missed` for a
-`required` line that the answer does not hold, `forbidden` for a `forbidden` line of the answer, and `not_in_key` for an
-answer line with no class. A `not_counted` line is no difference. The fields, in this order: `question`, `line`
-(`path:line`), `kind`, `key_sha256` (the SHA-256 of the present key file, `verdicts.key_sha256`), `runs` (the runs with
-the difference), `answers` (the runs of the question with an outcome of ANSWER_OUTCOMES), `arms` ({arm label: the runs
-with the difference}, in the order of `_arm_order`), `ids` (the sorted ids of the runs with the difference), `chain`
-(`chains[line]` of the key when `chains` is an object with the line, else null), `verdict` and `reason` (of the verdict
-of the line and the kind in `verdicts.VERDICTS`), and `old` (true when the `key_sha256` of that verdict is not the
-SHA-256 of the present key file, else false). With no verdict, `verdict`, `reason` and `old` are null. The rows are
-sorted by question, path, line number and the order of `verdicts.KINDS`. The file is local data of the batch: it holds
-lines `path:line` and the texts of the tracked keys and verdicts, and no source text. `diffs` prints the path, then the
-line `<d> differences in <q> questions: <n> with a verdict of the present key, <n> with a verdict of another key state,
-<n> with no verdict` (with `difference` and `question` for a count of 1).
+`outside`, as in the score, and it is no difference. The kind of a difference is one of `verdicts.KINDS`, and the module
+text of `bench.verdicts` defines each kind. A `not_counted` line is no difference. The fields, in this order:
+`question`, `line` (`path:line`), `kind`, `key_sha256` (the SHA-256 of the present key file, `verdicts.key_sha256`),
+`runs` (the runs with the difference), `answers` (the runs of the question with an outcome of ANSWER_OUTCOMES), `arms`
+({arm label: the runs with the difference}, in the order of `_arm_order`), `ids` (the sorted ids of the runs with the
+difference), `chain` (`chains[line]` of the key when `chains` is an object with the line, else null), `verdict` and
+`reason` (of the verdict of the line and the kind in `verdicts.VERDICTS`), and `old` (true when the `key_sha256` of that
+verdict is not the SHA-256 of the present key file, else false). With no verdict, `verdict`, `reason` and `old` are
+null. The rows are sorted by question, path, line number and the order of `verdicts.KINDS`. The file is local data of
+the batch: it holds lines `path:line` and the texts of the tracked keys and verdicts, and no source text. `diffs` prints
+the path, then the line `<d> differences in <q> questions: <n> with a verdict of the present key, <n> with a verdict of
+another key state, <n> with no verdict` (with `difference` and `question` for a count of 1).
 
 Exit codes: 0 done; 2 the batch folder does not exist, or a key or a run cannot be read, or (`ledger`) no run has a
 start time, or (`ledger`, `-rescore`, `diffs`) the master manifest of a tree cannot be read, or (`diffs`) a verdict
@@ -859,7 +859,8 @@ def _tables(batch: dict, rows: list[dict], keys: dict[str, dict]) -> list[str]:
         by_group += [
             f"## By {column}, model and arm",
             f"Each row holds the questions of one set and one {column} (the field {field} of the key), for a model "
-            "and an arm. Each value is the mean over the questions of the value of each question.",
+            "and an arm. The columns questions, runs and excluded are counts. Each other value is the mean over the "
+            "questions of the value of each question.",
             _group_section(records, keys, field)]
         paired_by_group += [
             f"## Paired differences by {column}",
@@ -869,9 +870,10 @@ def _tables(batch: dict, rows: list[dict], keys: dict[str, dict]) -> list[str]:
     return [
         "## Batch", _batch_section(batch),
         "## Memory limit",
-        "The runs whose container reached its memory limit (oom_killed of run.json), for each product. not read: the "
-        "record has no value, because the runner could not read the state of the container or an older runner wrote "
-        "the record.",
+        "The runs whose container reached its memory limit (oom_killed of run.json), for each product. The column runs "
+        "holds the same runs as the line runs of the section Batch: also the excluded and the stopped runs, but no "
+        "left-out run. not read: the record has no value, because the runner could not read the state of the "
+        "container or an older runner wrote the record.",
         _memory_section(batch, keys),
         "## By question, model and arm", _summary_section(records),
         *by_group,

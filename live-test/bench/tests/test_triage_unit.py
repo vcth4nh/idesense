@@ -955,7 +955,10 @@ class ReportTest(unittest.TestCase):
         self.assertIn(f"| first | refs | {OPUS} | PF | 1 | 1 | 0.400 |", text)
         self.assertTrue(any(line.startswith(f"| first | go | {OPUS} | PF | C | 1 | 0.400 | 1.000 | -0.600 |")
                             for line in text.splitlines()), text)
-        self.assertIn("Each value is the mean over the questions of the value of each question.", text)
+        self.assertIn("for a model and an arm. The columns questions, runs and excluded are counts. Each other value "
+                      "is the mean over the questions of the value of each question.", text)
+        self.assertIn("The column runs holds the same runs as the line runs of the section Batch: also the excluded "
+                      "and the stopped runs, but no left-out run.", text)
 
     def test_report_names_the_arms_with_the_base_PF(self):
         with open(triage.report(self.batch, self.out), encoding="utf-8") as f:
