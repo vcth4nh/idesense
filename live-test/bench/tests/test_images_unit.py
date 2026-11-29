@@ -686,7 +686,7 @@ class RecipeTest(unittest.TestCase):
         self.assertEqual({"versions": {"java_version": "java -XshowSettings:properties -version 2>&1 "
                                                        "| sed -n 's/^ *java.version = //p'",
                                        "gradle_version": "ls /home/ubuntu/.gradle/wrapper/dists "
-                                                         "| sed 's/^gradle-//; s/-bin$//'"},
+                                                         r"| sed -n 's/^gradle-\(.*\)-bin$/\1/p'"},
                           "check": SPRING_GRADLE, "setup": []}, benchproducts.PRODUCTS["spring-framework"]["image"])
         stage = stage_text("spring-framework")
         self.assertEqual("FROM base AS spring-framework-tools", stage.splitlines()[0])
@@ -714,6 +714,16 @@ class RecipeTest(unittest.TestCase):
             folder = digits[r] + folder
         self.assertEqual(folder, gradle["dist_folder"])
         self.assertEqual("d4tj7w02tcgubx9zk9hbippn6", folder)
+
+    def test_the_gradle_version_comes_from_the_folder_of_the_distribution(self):
+        # Gradle writes CACHEDIR.TAG into wrapper/dists, and the record takes the first output line.
+        command = benchproducts.PRODUCTS["spring-framework"]["image"]["versions"]["gradle_version"]
+        with tempfile.TemporaryDirectory() as tmp:
+            os.makedirs(os.path.join(tmp, "gradle-9.7.0-bin", "d4tj7w02tcgubx9zk9hbippn6"))
+            open(os.path.join(tmp, "CACHEDIR.TAG"), "w").close()
+            r = subprocess.run(["bash", "-c", command.replace("/home/ubuntu/.gradle/wrapper/dists", tmp)],
+                               capture_output=True, text=True)
+        self.assertEqual((0, "9.7.0\n"), (r.returncode, r.stdout))
 
     def test_the_backstage_recipe(self):
         self.assertEqual({"versions": {"node_version": "node --version | sed 's/^v//'"}, "check": BACKSTAGE_CHECK,
