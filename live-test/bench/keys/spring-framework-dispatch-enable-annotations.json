@@ -1,0 +1,64 @@
+{
+  "question": "spring-framework-dispatch-enable-annotations",
+  "old_ids": [],
+  "product": "spring-framework",
+  "pin": "v7.0.9",
+  "tree": "spring-framework",
+  "family": "dispatch",
+  "lang": "java",
+  "symbol": "the `@Bean` methods of this repository that the container calls at the start of an application with `@EnableAsync`, `@EnableCaching`, `@EnableScheduling` and `@EnableTransactionManagement`",
+  "name": "enable-annotations",
+  "answer": {
+    "required": [
+      "spring-context-support/src/main/java/org/springframework/cache/jcache/config/AbstractJCacheConfiguration.java:61",
+      "spring-context-support/src/main/java/org/springframework/cache/jcache/config/ProxyJCacheConfiguration.java:46",
+      "spring-context-support/src/main/java/org/springframework/cache/jcache/config/ProxyJCacheConfiguration.java:60",
+      "spring-context/src/main/java/org/springframework/cache/annotation/ProxyCachingConfiguration.java:44",
+      "spring-context/src/main/java/org/springframework/cache/annotation/ProxyCachingConfiguration.java:58",
+      "spring-context/src/main/java/org/springframework/cache/annotation/ProxyCachingConfiguration.java:65",
+      "spring-context/src/main/java/org/springframework/scheduling/annotation/ProxyAsyncConfiguration.java:46",
+      "spring-context/src/main/java/org/springframework/scheduling/annotation/SchedulingConfiguration.java:44",
+      "spring-tx/src/main/java/org/springframework/transaction/annotation/AbstractTransactionManagementConfiguration.java:84",
+      "spring-tx/src/main/java/org/springframework/transaction/annotation/AbstractTransactionManagementConfiguration.java:96",
+      "spring-tx/src/main/java/org/springframework/transaction/annotation/ProxyTransactionManagementConfiguration.java:46",
+      "spring-tx/src/main/java/org/springframework/transaction/annotation/ProxyTransactionManagementConfiguration.java:60"
+    ],
+    "forbidden": [
+      "spring-aspects/src/main/java/org/springframework/cache/aspectj/AspectJCachingConfiguration.java:43",
+      "spring-aspects/src/main/java/org/springframework/cache/aspectj/AspectJJCacheConfiguration.java:43",
+      "spring-aspects/src/main/java/org/springframework/scheduling/aspectj/AspectJAsyncConfiguration.java:45",
+      "spring-aspects/src/main/java/org/springframework/transaction/aspectj/AspectJJtaTransactionManagementConfiguration.java:45",
+      "spring-aspects/src/main/java/org/springframework/transaction/aspectj/AspectJTransactionManagementConfiguration.java:47"
+    ],
+    "not_counted": []
+  },
+  "pick": {
+    "sample": "hand",
+    "rule": "Each annotation imports a selector that returns configuration class names as text, chosen by the default mode PROXY and, for JCache, by a class path check, and the container calls the `@Bean` methods of these classes by reflection, also the inherited and the static ones."
+  },
+  "key_file": null,
+  "source": "The derivation is a script that reads the source text with regular expressions: it follows each annotation to its imported class, reads the branch of each selector for the mode PROXY (class literals, string constants, helper methods, conditions), and collects the `@Bean` methods of each configuration class and of its superclasses; it gives the 12 required lines. The second method is a run-time witness: a real `AnnotationConfigApplicationContext` with an instantiation strategy that records each factory method that the container calls. With cache-api on the class path it saw 12 of the 12 required lines and no forbidden line, and a control run without cache-api saw 9 lines, without the three JCache lines.",
+  "conventions": 6,
+  "chains": {
+    "spring-aspects/src/main/java/org/springframework/cache/aspectj/AspectJCachingConfiguration.java:43": "CachingConfigurationSelector names AspectJCachingConfiguration only in getAspectJImports, for the mode ASPECTJ.",
+    "spring-aspects/src/main/java/org/springframework/cache/aspectj/AspectJJCacheConfiguration.java:43": "CachingConfigurationSelector names AspectJJCacheConfiguration only for the mode ASPECTJ.",
+    "spring-aspects/src/main/java/org/springframework/scheduling/aspectj/AspectJAsyncConfiguration.java:45": "AsyncConfigurationSelector names AspectJAsyncConfiguration (a string constant) only for the mode ASPECTJ; the default mode is PROXY.",
+    "spring-aspects/src/main/java/org/springframework/transaction/aspectj/AspectJJtaTransactionManagementConfiguration.java:45": "TransactionManagementConfigurationSelector names AspectJJtaTransactionManagementConfiguration only for the mode ASPECTJ.",
+    "spring-aspects/src/main/java/org/springframework/transaction/aspectj/AspectJTransactionManagementConfiguration.java:47": "TransactionManagementConfigurationSelector names AspectJTransactionManagementConfiguration (through determineTransactionAspectClass) only for the mode ASPECTJ.",
+    "spring-context-support/src/main/java/org/springframework/cache/jcache/config/AbstractJCacheConfiguration.java:61": "EnableCaching imports CachingConfigurationSelector; with the default mode PROXY its method getProxyImports returns AutoProxyRegistrar, ProxyCachingConfiguration and, when the classes javax.cache.Cache and ProxyJCacheConfiguration are present, the class name ProxyJCacheConfiguration from the string constant PROXY_JCACHE_CONFIGURATION_CLASS; cache-api is an optional dependency that the checkout does not fix, so by the conventions both cases count, and the case with cache-api gives the line (the witness run with cache-api shows it, the control run without it does not); ProxyJCacheConfiguration extends AbstractJCacheConfiguration, and the container also calls the inherited @Bean method cacheOperationSource (bean name jCacheOperationSource).",
+    "spring-context-support/src/main/java/org/springframework/cache/jcache/config/ProxyJCacheConfiguration.java:46": "EnableCaching imports CachingConfigurationSelector; with the default mode PROXY its method getProxyImports returns AutoProxyRegistrar, ProxyCachingConfiguration and, when the classes javax.cache.Cache and ProxyJCacheConfiguration are present, the class name ProxyJCacheConfiguration from the string constant PROXY_JCACHE_CONFIGURATION_CLASS; cache-api is an optional dependency that the checkout does not fix, so by the conventions both cases count, and the case with cache-api gives the line (the witness run with cache-api shows it, the control run without it does not); the container calls its @Bean method cacheAdvisor (bean name of JCACHE_ADVISOR_BEAN_NAME).",
+    "spring-context-support/src/main/java/org/springframework/cache/jcache/config/ProxyJCacheConfiguration.java:60": "EnableCaching imports CachingConfigurationSelector; with the default mode PROXY its method getProxyImports returns AutoProxyRegistrar, ProxyCachingConfiguration and, when the classes javax.cache.Cache and ProxyJCacheConfiguration are present, the class name ProxyJCacheConfiguration from the string constant PROXY_JCACHE_CONFIGURATION_CLASS; cache-api is an optional dependency that the checkout does not fix, so by the conventions both cases count, and the case with cache-api gives the line (the witness run with cache-api shows it, the control run without it does not); the container calls its @Bean method cacheInterceptor (bean name jCacheInterceptor).",
+    "spring-context/src/main/java/org/springframework/cache/annotation/ProxyCachingConfiguration.java:44": "EnableCaching imports CachingConfigurationSelector; with the default mode PROXY its method getProxyImports returns AutoProxyRegistrar, ProxyCachingConfiguration; the container calls the @Bean method cacheAdvisor of ProxyCachingConfiguration.",
+    "spring-context/src/main/java/org/springframework/cache/annotation/ProxyCachingConfiguration.java:58": "EnableCaching imports CachingConfigurationSelector; with the default mode PROXY its method getProxyImports returns AutoProxyRegistrar, ProxyCachingConfiguration; the container calls the @Bean method cacheOperationSource (bean name cacheOperationSource).",
+    "spring-context/src/main/java/org/springframework/cache/annotation/ProxyCachingConfiguration.java:65": "EnableCaching imports CachingConfigurationSelector; with the default mode PROXY its method getProxyImports returns AutoProxyRegistrar, ProxyCachingConfiguration; the container calls the @Bean method cacheInterceptor.",
+    "spring-context/src/main/java/org/springframework/scheduling/annotation/ProxyAsyncConfiguration.java:46": "EnableAsync imports AsyncConfigurationSelector; with the default mode PROXY it returns the name of ProxyAsyncConfiguration, whose @Bean method asyncAdvisor the container calls.",
+    "spring-context/src/main/java/org/springframework/scheduling/annotation/SchedulingConfiguration.java:44": "EnableScheduling imports SchedulingConfiguration directly; the container calls its @Bean method scheduledAnnotationProcessor.",
+    "spring-tx/src/main/java/org/springframework/transaction/annotation/AbstractTransactionManagementConfiguration.java:84": "EnableTransactionManagement imports TransactionManagementConfigurationSelector; with the default mode PROXY it returns AutoProxyRegistrar and ProxyTransactionManagementConfiguration; ProxyTransactionManagementConfiguration extends AbstractTransactionManagementConfiguration, and the container calls the inherited @Bean method transactionAttributeSource.",
+    "spring-tx/src/main/java/org/springframework/transaction/annotation/AbstractTransactionManagementConfiguration.java:96": "EnableTransactionManagement imports TransactionManagementConfigurationSelector; with the default mode PROXY it returns AutoProxyRegistrar and ProxyTransactionManagementConfiguration; the container also calls the inherited static @Bean method transactionalEventListenerFactory (on the class, without an instance).",
+    "spring-tx/src/main/java/org/springframework/transaction/annotation/ProxyTransactionManagementConfiguration.java:46": "EnableTransactionManagement imports TransactionManagementConfigurationSelector; with the default mode PROXY it returns AutoProxyRegistrar and ProxyTransactionManagementConfiguration; the container calls the @Bean method transactionAdvisor.",
+    "spring-tx/src/main/java/org/springframework/transaction/annotation/ProxyTransactionManagementConfiguration.java:60": "EnableTransactionManagement imports TransactionManagementConfigurationSelector; with the default mode PROXY it returns AutoProxyRegistrar and ProxyTransactionManagementConfiguration; the container calls the @Bean method transactionInterceptor."
+  },
+  "hidden": "Each annotation imports a selector class that returns configuration class names as strings, chosen by the default advice mode and, for JCache, by a class path check of a string class name; the container then loads those classes and calls their @Bean methods, also the inherited and the static ones, by reflection.",
+  "naive": "A text search for the four annotation names leads to the annotation files only. A search for @Bean near the names async, cache, transaction and scheduling also gives the five AspectJ configuration methods of spring-aspects (forbidden, mode ASPECTJ only). An agent that reads only the class literals of the selectors misses the three JCache lines (string constant plus class path condition), and an agent that reads only the imported classes and not their superclasses misses transactionAttributeSource, transactionalEventListenerFactory and the JCache cacheOperationSource. A call hierarchy of a @Bean method shows no caller, because the container calls it by reflection.",
+  "inputs": []
+}

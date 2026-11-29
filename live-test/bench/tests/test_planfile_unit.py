@@ -144,8 +144,9 @@ class TrackedPlansTest(unittest.TestCase):
         return planfile.load(name)
 
     def test_each_tracked_plan_has_no_problem_and_only_the_fields_of_a_plan(self):
-        self.assertEqual(["dev.json", "release.json", "smoke.json"], sorted(os.listdir(planfile.PLANS)))
-        for name in ("smoke", "dev", "release"):
+        self.assertEqual(["dev.json", "release.json", "smoke.json", "wide-control-smoke.json", "wide-control.json"],
+                         sorted(os.listdir(planfile.PLANS)))
+        for name in ("smoke", "dev", "release", "wide-control-smoke", "wide-control"):
             plan = self.plan(name)
             self.assertEqual([], planfile.problems(plan), name)
             self.assertEqual(list(planfile.FIELDS), list(plan), name)
@@ -184,6 +185,28 @@ class TrackedPlansTest(unittest.TestCase):
     def test_the_plans_of_the_first_set_name_no_question_of_the_wide_set(self):
         for name in ("smoke", "dev", "release"):
             self.assertEqual([], [q for q in self.plan(name)["questions"] if wide.is_wide(qfiles.load_key(q))], name)
+
+    def wide_set(self):
+        return [n for n in qfiles.names() if wide.is_wide(qfiles.load_key(n))]
+
+    def test_wide_control_smoke_has_one_question_of_each_language_and_each_kind(self):
+        keys = {n: qfiles.load_key(n) for n in self.wide_set()}
+        first = lambda lang, family: next(n for n in sorted(keys)
+                                          if (keys[n]["lang"], keys[n]["family"]) == (lang, family))
+        smoke = self.plan("wide-control-smoke")
+        self.assertEqual([first(lang, family) for lang, family in zip(wide.LANGS, wide.FAMILIES)], smoke["questions"])
+        self.assertEqual(([{"arm": "C"}], [HAIKU], 1), (smoke["arms"], smoke["models"], smoke["runs"]))
+        self.assertEqual(8, len(planfile.expand(smoke)))
+
+    def test_wide_control_has_each_question_of_the_wide_set_with_arm_c_and_three_runs(self):
+        plan = self.plan("wide-control")
+        self.assertEqual(self.wide_set(), plan["questions"])
+        self.assertEqual(([{"arm": "C"}], [HAIKU], 3), (plan["arms"], plan["models"], plan["runs"]))
+        self.assertEqual(192, len(planfile.expand(plan)))
+
+    def test_the_plans_of_the_wide_set_name_only_questions_of_the_wide_set(self):
+        for name in ("wide-control-smoke", "wide-control"):
+            self.assertTrue(all(wide.is_wide(qfiles.load_key(q)) for q in self.plan(name)["questions"]), name)
 
 
 if __name__ == "__main__":

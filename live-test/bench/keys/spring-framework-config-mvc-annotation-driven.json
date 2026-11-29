@@ -1,0 +1,72 @@
+{
+  "question": "spring-framework-config-mvc-annotation-driven",
+  "old_ids": [],
+  "product": "spring-framework",
+  "pin": "v7.0.9",
+  "tree": "spring-framework",
+  "family": "config",
+  "lang": "java",
+  "symbol": "the exact class of each handler mapping, handler adapter, handler exception resolver, view resolver, locale resolver, view name translator and flash map manager that a `DispatcherServlet` uses with only `<mvc:annotation-driven/>`",
+  "name": "mvc-annotation-driven",
+  "answer": {
+    "required": [
+      "spring-webmvc/src/main/java/org/springframework/web/servlet/handler/BeanNameUrlHandlerMapping.java:48",
+      "spring-webmvc/src/main/java/org/springframework/web/servlet/i18n/AcceptHeaderLocaleResolver.java:48",
+      "spring-webmvc/src/main/java/org/springframework/web/servlet/mvc/HttpRequestHandlerAdapter.java:39",
+      "spring-webmvc/src/main/java/org/springframework/web/servlet/mvc/SimpleControllerHandlerAdapter.java:38",
+      "spring-webmvc/src/main/java/org/springframework/web/servlet/mvc/annotation/ResponseStatusExceptionResolver.java:57",
+      "spring-webmvc/src/main/java/org/springframework/web/servlet/mvc/method/annotation/ExceptionHandlerExceptionResolver.java:85",
+      "spring-webmvc/src/main/java/org/springframework/web/servlet/mvc/method/annotation/RequestMappingHandlerAdapter.java:130",
+      "spring-webmvc/src/main/java/org/springframework/web/servlet/mvc/method/annotation/RequestMappingHandlerMapping.java:81",
+      "spring-webmvc/src/main/java/org/springframework/web/servlet/mvc/support/DefaultHandlerExceptionResolver.java:155",
+      "spring-webmvc/src/main/java/org/springframework/web/servlet/support/SessionFlashMapManager.java:36",
+      "spring-webmvc/src/main/java/org/springframework/web/servlet/view/DefaultRequestToViewNameTranslator.java:60",
+      "spring-webmvc/src/main/java/org/springframework/web/servlet/view/InternalResourceViewResolver.java:50"
+    ],
+    "forbidden": [
+      "spring-webmvc/src/main/java/org/springframework/web/servlet/function/support/HandlerFunctionAdapter.java:48",
+      "spring-webmvc/src/main/java/org/springframework/web/servlet/function/support/RouterFunctionMapping.java:60",
+      "spring-webmvc/src/main/java/org/springframework/web/servlet/handler/HandlerExceptionResolverComposite.java:37",
+      "spring-webmvc/src/main/java/org/springframework/web/servlet/handler/HandlerMappingIntrospector.java:99",
+      "spring-webmvc/src/main/java/org/springframework/web/servlet/handler/MappedInterceptor.java:62",
+      "spring-webmvc/src/main/java/org/springframework/web/servlet/handler/SimpleUrlHandlerMapping.java:58",
+      "spring-webmvc/src/main/java/org/springframework/web/servlet/mvc/method/RequestMappingInfoHandlerMapping.java:68",
+      "spring-webmvc/src/main/java/org/springframework/web/servlet/view/UrlBasedViewResolver.java:88",
+      "spring-webmvc/src/main/java/org/springframework/web/servlet/view/ViewResolverComposite.java:44"
+    ],
+    "not_counted": []
+  },
+  "pick": {
+    "sample": "hand",
+    "rule": "The element reaches its parser only through the namespace file `META-INF/spring.handlers` and the handler that it names, the parser and its helper `MvcNamespaceUtils.registerDefaultComponents` register eleven of the twelve classes as beans, and the servlet takes a default from `DispatcherServlet.properties` only for the view resolver, the one kind with no bean."
+  },
+  "key_file": null,
+  "source": "The derivation is a script that reads the source text with regular expressions: it follows `spring.handlers`, the method `init` of `MvcNamespaceHandler` and the bean registrations of the parser and of `registerDefaultComponents`, finds the kind of each bean class from its supertypes, and reads `DispatcherServlet.properties` for a kind with no bean; it gives the 12 required lines. The second method is a run-time witness: a real `DispatcherServlet` on a mock servlet context loads the XML file and prints the classes of its strategy fields; it saw 12 of the 12 required lines and no forbidden line.",
+  "conventions": 6,
+  "chains": {
+    "spring-webmvc/src/main/java/org/springframework/web/servlet/function/support/HandlerFunctionAdapter.java:48": "DispatcherServlet.properties names HandlerFunctionAdapter for the key HandlerAdapter, but the default is not used because the context has HandlerAdapter beans; the Java configuration registers it, the XML parser does not.",
+    "spring-webmvc/src/main/java/org/springframework/web/servlet/function/support/RouterFunctionMapping.java:60": "DispatcherServlet.properties names RouterFunctionMapping for the key HandlerMapping, but the servlet reads this default only when the context has no HandlerMapping bean; the parser registers two, so the servlet does not create it. A reader of the properties file alone, or of the Java configuration WebMvcConfigurationSupport, lists it.",
+    "spring-webmvc/src/main/java/org/springframework/web/servlet/handler/BeanNameUrlHandlerMapping.java:48": "The method parse calls MvcNamespaceUtils.registerDefaultComponents, which calls registerBeanNameUrlHandlerMapping; that method registers a bean of the class BeanNameUrlHandlerMapping, and initHandlerMappings finds it.",
+    "spring-webmvc/src/main/java/org/springframework/web/servlet/handler/HandlerExceptionResolverComposite.java:37": "The Java configuration (WebMvcConfigurationSupport) wraps the exception resolvers in this composite; the XML parser registers the three resolvers as separate beans, and the servlet keeps them as a list.",
+    "spring-webmvc/src/main/java/org/springframework/web/servlet/handler/HandlerMappingIntrospector.java:99": "registerDefaultComponents registers a bean of this class, but it implements no strategy interface of the servlet (it is no HandlerMapping), so the servlet does not use it to map requests.",
+    "spring-webmvc/src/main/java/org/springframework/web/servlet/handler/MappedInterceptor.java:62": "The parser registers a MappedInterceptor bean, and the handler mappings apply it, but it is an interceptor: it is none of the seven kinds that the task names.",
+    "spring-webmvc/src/main/java/org/springframework/web/servlet/handler/SimpleUrlHandlerMapping.java:58": "Other elements of the mvc namespace (resources, view-controller, default-servlet-handler) and the Java configuration register it; annotation-driven does not.",
+    "spring-webmvc/src/main/java/org/springframework/web/servlet/i18n/AcceptHeaderLocaleResolver.java:48": "registerDefaultComponents calls registerLocaleResolver, which registers a bean of the class AcceptHeaderLocaleResolver under the bean name localeResolver; initLocaleResolver gets the bean of this name.",
+    "spring-webmvc/src/main/java/org/springframework/web/servlet/mvc/HttpRequestHandlerAdapter.java:39": "registerDefaultComponents calls registerHttpRequestHandlerAdapter, which registers a bean of the class HttpRequestHandlerAdapter; initHandlerAdapters finds it.",
+    "spring-webmvc/src/main/java/org/springframework/web/servlet/mvc/SimpleControllerHandlerAdapter.java:38": "registerDefaultComponents calls registerSimpleControllerHandlerAdapter, which registers a bean of the class SimpleControllerHandlerAdapter; initHandlerAdapters finds it.",
+    "spring-webmvc/src/main/java/org/springframework/web/servlet/mvc/annotation/ResponseStatusExceptionResolver.java:57": "The method parse registers a bean of the class ResponseStatusExceptionResolver; initHandlerExceptionResolvers finds it.",
+    "spring-webmvc/src/main/java/org/springframework/web/servlet/mvc/method/RequestMappingInfoHandlerMapping.java:68": "An abstract superclass of RequestMappingHandlerMapping; the task asks for the exact class of each object.",
+    "spring-webmvc/src/main/java/org/springframework/web/servlet/mvc/method/annotation/ExceptionHandlerExceptionResolver.java:85": "The method parse registers a bean of the class ExceptionHandlerExceptionResolver; initHandlerExceptionResolvers finds all HandlerExceptionResolver beans.",
+    "spring-webmvc/src/main/java/org/springframework/web/servlet/mvc/method/annotation/RequestMappingHandlerAdapter.java:130": "The method parse registers a bean of the class RequestMappingHandlerAdapter; initHandlerAdapters finds all HandlerAdapter beans.",
+    "spring-webmvc/src/main/java/org/springframework/web/servlet/mvc/method/annotation/RequestMappingHandlerMapping.java:81": "The file spring.handlers of spring-webmvc maps the mvc namespace to MvcNamespaceHandler; its method init maps the element annotation-driven to AnnotationDrivenBeanDefinitionParser, whose method parse registers a bean of the class RequestMappingHandlerMapping; initHandlerMappings of DispatcherServlet finds all HandlerMapping beans (detectAllHandlerMappings is true by default).",
+    "spring-webmvc/src/main/java/org/springframework/web/servlet/mvc/support/DefaultHandlerExceptionResolver.java:155": "The method parse registers a bean of the class DefaultHandlerExceptionResolver; initHandlerExceptionResolvers finds it.",
+    "spring-webmvc/src/main/java/org/springframework/web/servlet/support/SessionFlashMapManager.java:36": "registerDefaultComponents calls registerFlashMapManager, which registers a bean of the class SessionFlashMapManager under the bean name flashMapManager; initFlashMapManager gets it.",
+    "spring-webmvc/src/main/java/org/springframework/web/servlet/view/DefaultRequestToViewNameTranslator.java:60": "registerDefaultComponents calls registerViewNameTranslator, which registers a bean of the class DefaultRequestToViewNameTranslator under the bean name viewNameTranslator; initRequestToViewNameTranslator gets it.",
+    "spring-webmvc/src/main/java/org/springframework/web/servlet/view/InternalResourceViewResolver.java:50": "No code of the parser registers a ViewResolver bean, so initViewResolvers finds none and calls getDefaultStrategies, which reads the key ViewResolver of DispatcherServlet.properties (spring-webmvc main resources) and creates an InternalResourceViewResolver.",
+    "spring-webmvc/src/main/java/org/springframework/web/servlet/view/UrlBasedViewResolver.java:88": "The superclass of InternalResourceViewResolver; the task asks for the exact class.",
+    "spring-webmvc/src/main/java/org/springframework/web/servlet/view/ViewResolverComposite.java:44": "The Java configuration registers this composite as the view resolver; the XML element annotation-driven registers no view resolver, and the servlet falls back to InternalResourceViewResolver."
+  },
+  "hidden": "The element is resolved through the file META-INF/spring.handlers to MvcNamespaceHandler, whose init table gives the parser; the parser and MvcNamespaceUtils register the beans. For the one role without a bean (view resolver) the servlet falls back to the defaults of DispatcherServlet.properties, and for the other roles the properties defaults are NOT used.",
+  "naive": "A search for annotation-driven finds the parser and its RequestMappingHandlerMapping, RequestMappingHandlerAdapter and the three exception resolvers, but misses the seven classes that MvcNamespaceUtils.registerDefaultComponents and the properties fallback add (an agent that stops at the parser misses BeanNameUrlHandlerMapping, the two simple adapters, the locale resolver, the view name translator, the flash map manager and InternalResourceViewResolver). A reader of DispatcherServlet.properties alone lists RouterFunctionMapping and HandlerFunctionAdapter (forbidden). A reader of @EnableWebMvc lists the composites (forbidden). Find usages of DispatcherServlet does not reach the parser. Find implementations of the seven strategy interfaces gives many more classes of spring-webmvc; only the mechanism selects the twelve.",
+  "inputs": []
+}
