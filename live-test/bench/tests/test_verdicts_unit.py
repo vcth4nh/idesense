@@ -26,9 +26,12 @@ class VerdictsTest(unittest.TestCase):
         self.keys = os.path.join(d, "keys")
         self.folder = os.path.join(self.keys, "verdicts")
         os.makedirs(self.folder)
-        with open(os.path.join(self.keys, "demo-trace-a.json"), "w", encoding="utf-8") as f:
-            f.write(json.dumps(KEY, indent=2) + "\n")
+        self.put_key("demo-trace-a", json.dumps(KEY, indent=2) + "\n")
         self.sha = verdicts.key_sha256("demo-trace-a", self.keys)
+
+    def put_key(self, name, text):
+        with open(os.path.join(self.keys, name + ".json"), "w", encoding="utf-8") as f:
+            f.write(text)
 
     def v(self, line, kind, verdict="agent error", reason="The line is test code.", sha=None, question="demo-trace-a"):
         return {"question": question, "line": line, "kind": kind, "verdict": verdict, "reason": reason,
@@ -102,6 +105,36 @@ class VerdictsTest(unittest.TestCase):
         self.assertEqual(["verdicts/demo-gone.jsonl: no key of the question",
                           "verdicts/notes.txt: no verdict file (<question>.jsonl)"],
                          verdicts.problems(self.folder, self.keys))
+
+    def test_a_key_that_is_no_json_stops_only_the_check_of_its_file(self):
+        self.put(self.v("a.go:3", "missed"))
+        self.put_key("demo-trace-a", "{not json")
+        self.put_key("demo-trace-b", json.dumps(dict(KEY, question="demo-trace-b")) + "\n")
+        sha_b = verdicts.key_sha256("demo-trace-b", self.keys)
+        self.put(self.v("a.go:3", "false", sha=sha_b, question="demo-trace-b"), name="demo-trace-b.jsonl")
+        found = ["verdicts/demo-trace-a.jsonl: the key of the question cannot be read",
+                 "verdicts/demo-trace-b.jsonl:1: the kind 'false' is not one of missed, forbidden, not_in_key"]
+        self.assertEqual(found, verdicts.problems(self.folder, self.keys))
+        self.assertEqual((1, found + ["1 verdict in 1 file, 0 of another key state", "2 problems"]), self.cli("check"))
+
+    def test_a_key_with_no_answer_or_a_malformed_answer_is_one_problem(self):
+        self.put(self.v("a.go:3", "missed"))
+        for key in ({"question": "demo-trace-a"}, dict(KEY, answer=None),
+                    dict(KEY, answer=dict(KEY["answer"], required=[5])),
+                    dict(KEY, answer=dict(KEY["answer"], required=["a.go"]))):
+            with self.subTest(key):
+                self.put_key("demo-trace-a", json.dumps(key) + "\n")
+                self.assertEqual(["verdicts/demo-trace-a.jsonl: the key of the question cannot be read"],
+                                 verdicts.problems(self.folder, self.keys))
+
+    def test_a_verdict_file_that_is_no_utf_8_text(self):
+        path = os.path.join(self.folder, "demo-trace-a.jsonl")
+        with open(path, "wb") as f:
+            f.write(json.dumps(self.v("a.go:3", "missed")).encode() + b"\n\xff\n")
+        self.assertEqual(["verdicts/demo-trace-a.jsonl: no UTF-8 text"], verdicts.problems(self.folder, self.keys))
+        with self.assertRaises(ValueError) as caught:
+            verdicts.load("demo-trace-a", self.folder)
+        self.assertEqual(f"{path}: no UTF-8 text", str(caught.exception))
 
     def test_cli_check_prints_the_counts(self):
         self.put(self.v("a.go:3", "missed"), self.v("a.go:5", "forbidden", sha="0" * 64))

@@ -26,12 +26,13 @@ VERDICTS is below `bench/keys/`, so the rules of that folder hold. No file of it
 a run container. The flag `repo_access` of `bench.triage` looks for the text `bench/keys`, and the path of each file
 of this folder holds that text. `qfiles` reads no subfolder of `bench/keys/`.
 
-`load` gives `{(line, kind): verdict}` of the file of a question, and `{}` when the file does not exist. A line
-that is no JSON object (also a blank line) is a ValueError.
+`load` gives `{(line, kind): verdict}` of the file of a question, and `{}` when the file does not exist. A file
+that is no UTF-8 text is a ValueError, and so is a line that is no JSON object (also a blank line).
 
 `problems` gives the problems of the folder, [] when there is none. Each text starts with `verdicts/<file>`, and
-with `:<n>` for the line n. A file that is not `<question>.jsonl` with a `qfiles.NAME` is a problem, and so is a
-file of a question with no key. The lines of these files are not checked. A line that is no JSON object, or that
+with `:<n>` for the line n. A file that is not `<question>.jsonl` with a `qfiles.NAME` is a problem. So is a file
+of a question with no key, a file whose key cannot be read (`qfiles.load_key` or `score.line_classes` fails), and a
+file that is no UTF-8 text. The lines of these files are not checked. A line that is no JSON object, or that
 does not have exactly the fields FIELDS, is one problem, and no other check of that line runs. The checks of the
 other lines come in this order:
 1. The `question` is the file name.
@@ -73,15 +74,19 @@ def key_sha256(question: str, keys_dir: str = qfiles.KEYS) -> str | None:
     return manifest.file_sha256(qfiles.key_path(question, keys_dir))
 
 
-def _objects(path: str):
-    """(line number, the JSON object or None) for each line of the file."""
+def _objects(path: str) -> list[tuple[int, dict | None]]:
+    """(line number, the JSON object or None) for each line of the file. It reads the whole file first, so a file
+    that is no UTF-8 text gives UnicodeDecodeError before the first line."""
     with open(path, encoding="utf-8") as f:
-        for n, text in enumerate(f, 1):
-            try:
-                obj = json.loads(text)
-            except ValueError:
-                obj = None
-            yield n, obj if isinstance(obj, dict) else None
+        lines = f.readlines()
+    out = []
+    for n, text in enumerate(lines, 1):
+        try:
+            obj = json.loads(text)
+        except ValueError:
+            obj = None
+        out.append((n, obj if isinstance(obj, dict) else None))
+    return out
 
 
 def load(question: str, folder: str = VERDICTS) -> dict[tuple[str, str], dict]:
@@ -89,8 +94,12 @@ def load(question: str, folder: str = VERDICTS) -> dict[tuple[str, str], dict]:
     path = os.path.join(folder, question + ".jsonl")
     if not os.path.isfile(path):
         return {}
+    try:
+        objects = _objects(path)
+    except UnicodeDecodeError:
+        raise ValueError(f"{path}: no UTF-8 text") from None
     out = {}
-    for n, obj in _objects(path):
+    for n, obj in objects:
         if obj is None:
             raise ValueError(f"{path}:{n}: no JSON object")
         out[(obj.get("line"), obj.get("kind"))] = obj
@@ -137,10 +146,19 @@ def _check(folder: str, keys_dir: str) -> tuple[list[str], int, int, int]:
         if sha is None:
             problems.append(f"{where}/{name}: no key of the question")
             continue
+        try:
+            classes = score.line_classes(qfiles.load_key(stem, keys_dir))
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            problems.append(f"{where}/{name}: the key of the question cannot be read")
+            continue
+        try:
+            objects = _objects(os.path.join(folder, name))
+        except UnicodeDecodeError:
+            problems.append(f"{where}/{name}: no UTF-8 text")
+            continue
         files += 1
-        classes = score.line_classes(qfiles.load_key(stem, keys_dir))
         seen, order = set(), []
-        for n, obj in _objects(os.path.join(folder, name)):
+        for n, obj in objects:
             label = f"{where}/{name}:{n}"
             if obj is None:
                 problems.append(f"{label}: no JSON object")
