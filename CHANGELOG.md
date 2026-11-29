@@ -16,6 +16,10 @@ The changelog of the older project, from before the rebrand to IdeSense, is in
   the answer was "Ambiguous symbol". When a query with a qualifier has more than one match, the
   resolver now keeps the matches whose printed qualified name is equal to the query. When no match
   has that name (the path of a re-export), all matches stay as candidates (#273).
+- `ide_type_hierarchy` returns the supertraits of a Rust trait: `supertypes` of
+  `trait Sub: SuperA + SuperB` holds `SuperA` and `SuperB`. The list was always empty, because the
+  tool called a member that the Rust plugin does not have. The supertraits come from the bounds of
+  the trait declaration. A supertrait from a `where Self: Trait` clause is not in the list (#279).
 
 ## [2.2.0] - 2026-11-27
 
