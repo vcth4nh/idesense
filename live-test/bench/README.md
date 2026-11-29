@@ -147,6 +147,7 @@ Requirements:
    | webpack | the type check of the project (lib, bin, tooling, setup, examples, declarations) passes with the installed packages | 3 min | 3.79GB | 43 s |
    | jitsi-videobridge | the main Java and Kotlin code of the three modules compiles from the local Maven repository | 7 min | 3.16GB | 57 s |
    | lychee | PHP has each extension of the non-dev packages, and each class below app/ loads from vendor | 9 min | 3.73GB | 2 s |
+   | vitess | the module cache has each module of the build, and the code compiles | 6 min | 6.14GB | 98 s |
 
 7. **Benchmark IDEs.** Build the plugin and start the benchmark IDEs with it:
    `./live-test/run.py bench build -start` (see "The plugin build under test").
