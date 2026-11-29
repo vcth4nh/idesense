@@ -1626,12 +1626,14 @@ Get the hierarchical structure of a source file, similar to the IDE's Structure 
 {
   "file": "src/main/kotlin/com/example/UserService.kt",
   "language": "Kotlin",
-  "structure": "UserService.kt\n\ninterface UserService (line 15)\n  fun findUser(id: String): User (line 16)\n  fun deleteUser(id: String) (line 17)\nclass UserServiceImpl (line 20)\n  val repository: UserRepository (line 21)\n  override fun findUser(id: String): User (line 23)\n  override fun deleteUser(id: String) (line 30)\n  private fun validate(id: String) (line 37)"
+  "structure": "UserService.kt\n\ninterface UserService (line 15)\n  fun findUser(id: String): User (line 16)\n  fun deleteUser(id: String) (line 17)\nclass UserServiceImpl (line 20)\n  val repository: UserRepository (line 21)\n  override fun findUser(id: String): User (line 23)\n  override fun deleteUser(id: String) (line 30)\n  private fun validate(id: String) (line 37)",
+  "truncated": false
 }
 ```
 
 **Response Notes:**
 - `structure` starts with the file name and an empty line. Each node is `<modifiers> <name> [<signature>] (line N)`, indented two spaces for each level.
+- The tree holds at most 1000 nodes. The tool reads the tree level by level: the children of the file, then their children, and so on. So the upper levels are complete, and the limit cuts the deepest levels first. A large file can have an outline of thousands of nodes, and the structure model of the IDE can give a node whose children are a copy of the root tree (#150, #177). When the limit cuts the tree, `truncated` is `true`, and each node whose children the limit cut ends its line with `[children cut]`. Such a node shows its first children in the order of the IDE, or none. The first line, the file name, gets the mark when the limit cuts the top level. To see more, read the file at the line of a marked node, or, for a language that has `show` categories, pass a `show` list with fewer categories.
 - A name is one line: each run of white space becomes one space. A name that had a line break (source text of several lines) and is longer than 80 characters is cut to 80 characters that end with `…`. A name with no line break stays complete, so a long signature stays whole. A JavaScript or TypeScript object literal that the IDE shows with no text, for example an object in an array, has the name `{}`.
 - A signature is also one line: the white space at its two ends goes away, and then the rule of a name applies. A signature that had a line break and is longer than 80 characters is cut to 80 characters that end with `…`. A signature with no line break stays complete.
 - A file with no structure returns plain text that starts with `File is empty or has no parseable structure.`, with no JSON.

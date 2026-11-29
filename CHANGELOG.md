@@ -12,6 +12,11 @@ The changelog of the older project, from before the rebrand to IdeSense, is in
   declaration now also says that a usage with `match: BASE` can refer to another declaration that
   overrides or implements the base declaration. Before, the note gave only the reason "a call
   through it can run" the symbol, and this reason is false for such a usage (#216).
+- `ide_file_structure` returns at most 1000 nodes. It reads the structure tree level by level,
+  so the upper levels are complete and the limit cuts the deepest levels first. The new field
+  `truncated` is `true` when the limit cut the tree, and each node whose children the limit cut
+  ends its line with `[children cut]`. A JSON file of 293 KB gave 2604 nodes and a response of
+  326 KB. The limit also stops the walk of a tree with no end (#150, #177).
 
 ## [2.2.1] - 2026-12-02
 
