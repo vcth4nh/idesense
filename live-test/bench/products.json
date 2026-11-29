@@ -20,7 +20,7 @@
     "spring-framework": {"lang": "java", "ide": null, "plants": 0, "left_out": [],
                          "image": {"versions": {"java_version": "java -XshowSettings:properties -version 2>&1 | sed -n 's/^ *java.version = //p'",
                                                 "gradle_version": "ls /home/ubuntu/.gradle/wrapper/dists | sed 's/^gradle-//; s/-bin$//'"},
-                                   "check": "./gradlew --offline --no-daemon --no-configuration-cache --no-scan --max-workers=4 -Pkotlin.compiler.execution.strategy=in-process classes :spring-core-test:test --tests org.springframework.core.test.tools.TestCompilerTests --rerun",
+                                   "check": "./gradlew --offline --no-daemon --no-configuration-cache --no-scan --max-workers=4 -Pkotlin.compiler.execution.strategy=out-of-process classes :spring-core-test:test --tests org.springframework.core.test.tools.TestCompilerTests --rerun",
                                    "setup": []}},
     "jitsi-videobridge": {"lang": "kotlin", "ide": null, "plants": 0, "left_out": [],
                           "image": {"versions": {"java_version": "java -XshowSettings:properties -version 2>&1 | sed -n 's/^ *java.version = //p'",

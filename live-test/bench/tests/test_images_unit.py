@@ -559,7 +559,7 @@ LYCHEE_CHECK = ("composer check-platform-reqs && php -r '"
 JITSI_TESTS = "ByteBufferUtilsKtTest,RtpExtensionTypeTest,JvbLastNKtTest"
 SPRING_TEST = ":spring-core-test:test --tests org.springframework.core.test.tools.TestCompilerTests"
 SPRING_GRADLE = ("./gradlew --offline --no-daemon --no-configuration-cache --no-scan --max-workers=4 "
-                 f"-Pkotlin.compiler.execution.strategy=in-process classes {SPRING_TEST} --rerun")
+                 f"-Pkotlin.compiler.execution.strategy=out-of-process classes {SPRING_TEST} --rerun")
 BACKSTAGE_TEST = ("CI=1 YARN_ENABLE_NETWORK=0 COREPACK_ENABLE_NETWORK=0 "
                   "yarn test packages/cli-common/src/isChildPath.test.ts")
 BACKSTAGE_CHECK = ("echo '{\"extends\": \"./tsconfig.json\", \"include\": [\"packages/backend/src\"], "
@@ -698,7 +698,8 @@ class RecipeTest(unittest.TestCase):
             self.assertIn(part, stage)
         warm = warm_text("spring-framework")
         self.assertIn("./gradlew --no-daemon --no-configuration-cache --no-build-cache --no-scan --max-workers=4 "
-                      "-Pkotlin.compiler.execution.strategy=in-process classes", warm)
+                      "-Pkotlin.compiler.execution.strategy=out-of-process classes", warm)
+        self.assertNotIn("in-process", warm)
         self.assertIn(f"{SPRING_TEST})", warm)
         self.assertIn("rm -rf /tmp/hsperfdata_ubuntu", warm)
         self.assertIn("test \"$(find /home/ubuntu/.gradle/wrapper/dists -mindepth 2 -maxdepth 2 -type d | wc -l)\" -eq 1",

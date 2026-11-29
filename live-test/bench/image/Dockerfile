@@ -293,10 +293,12 @@ EOF
 # runs the same check and these tests. cargo runs 4 jobs (-j 4). The .gitignore of the tree names target/.
 # spring-framework: the Gradle wrapper with the flags of the setup of spring-framework: the compile of each main source
 # set (`classes`), then one test class of a small project (TestCompilerTests of spring-core-test), so that the Gradle
-# home has each plugin and dependency of the gate check, which runs the same tasks. Gradle runs 4 workers and the Kotlin
-# compiler in the Gradle process; with --no-daemon, the build daemon stops at the end of the build. The step removes the
-# performance data folder of the JVMs in /tmp, and checks that the wrapper made no second distribution folder. The
-# .gitignore of the tree names .gradle, the build folders and /.kotlin/.
+# home has each plugin and dependency of the gate check, which runs the same tasks. Gradle runs 4 workers. Each Kotlin
+# compile runs the compiler of the build in a JVM of its own, which stops at the end of the task: the Gradle process
+# has the Kotlin compiler of Gradle, which does not accept the serialization plugin of the build. With --no-daemon, the
+# build daemon stops at the end of the build. The step removes the performance data folder of the JVMs in /tmp, and
+# checks that the wrapper made no second distribution folder. The .gitignore of the tree names .gradle, the build
+# folders and /.kotlin/.
 # backstage: the locked packages with no build step and no script of the product or of a package (the flags of the
 # setup of backstage); yarn runs 4 heavy tasks at a time. The packages go into ~/.yarn/berry (enableGlobalCache of
 # .yarnrc.yml) and into node_modules of the root and of the workspaces. The install runs no postinstall or prepare
@@ -347,7 +349,7 @@ for t in */*/; do
       (cd "$t" && cargo fetch --locked && cargo check --workspace --locked -j 4 \
         && cargo test -p ruff_python_trivia_integration_tests --locked -j 4 --no-run) ;;
     spring-framework)
-      (cd "$t" && ./gradlew --no-daemon --no-configuration-cache --no-build-cache --no-scan --max-workers=4 -Pkotlin.compiler.execution.strategy=in-process classes \
+      (cd "$t" && ./gradlew --no-daemon --no-configuration-cache --no-build-cache --no-scan --max-workers=4 -Pkotlin.compiler.execution.strategy=out-of-process classes \
         :spring-core-test:test --tests org.springframework.core.test.tools.TestCompilerTests)
       rm -rf /tmp/hsperfdata_ubuntu
       test "$(find /home/ubuntu/.gradle/wrapper/dists -mindepth 2 -maxdepth 2 -type d | wc -l)" -eq 1 ;;
