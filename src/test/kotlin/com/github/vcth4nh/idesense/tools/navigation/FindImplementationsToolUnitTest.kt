@@ -25,7 +25,7 @@ class FindImplementationsToolUnitTest : TestCase() {
         val method = methodWhoseClassLookupThrows(ProcessCanceledException())
 
         try {
-            FindImplementationsTool().addFunctionalExpressionImpls(method, scope, ImplementationLocations.Collector(limit = 10), project)
+            FindImplementationsTool.addFunctionalExpressionImpls(method, scope, ImplementationLocations.Collector(limit = 10), project)
             fail("The cancellation must leave the search")
         } catch (_: ProcessCanceledException) {
         }
@@ -37,7 +37,7 @@ class FindImplementationsToolUnitTest : TestCase() {
         val method = methodWhoseClassLookupThrows(IllegalStateException("no containing class"))
         val collector = ImplementationLocations.Collector(limit = 10)
 
-        FindImplementationsTool().addFunctionalExpressionImpls(method, scope, collector, project)
+        FindImplementationsTool.addFunctionalExpressionImpls(method, scope, collector, project)
 
         assertTrue(collector.results.isEmpty())
     }

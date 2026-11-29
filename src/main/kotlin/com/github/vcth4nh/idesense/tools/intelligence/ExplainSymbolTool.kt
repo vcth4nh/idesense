@@ -24,6 +24,7 @@ import com.github.vcth4nh.idesense.tools.models.SuperMethodInfo
 import com.github.vcth4nh.idesense.tools.models.UsageLocation
 import com.github.vcth4nh.idesense.tools.navigation.DroppedUsagesNote
 import com.github.vcth4nh.idesense.tools.navigation.FindDefinitionTool
+import com.github.vcth4nh.idesense.tools.navigation.FindImplementationsTool
 import com.github.vcth4nh.idesense.tools.navigation.FindUsagesTool
 import com.github.vcth4nh.idesense.tools.navigation.ImplementationLocations
 import com.github.vcth4nh.idesense.tools.navigation.SkippedBasesNote
@@ -350,6 +351,9 @@ class ExplainSymbolTool : AbstractMcpTool() {
                 collector.addInCallback { ImplementationLocations.convert(impl, project, searchScope) }
             })
             collector.throwFailure()
+            if (!collector.isFull) {
+                FindImplementationsTool.addFunctionalExpressionImpls(target, searchScope, collector, project)
+            }
             implementationsTruncated = collector.results.size > MAX_IMPLEMENTATIONS
             implementations = collector.results.take(MAX_IMPLEMENTATIONS)
         } catch (e: ProcessCanceledException) {
