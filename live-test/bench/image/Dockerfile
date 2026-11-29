@@ -108,9 +108,9 @@ ENV JAVA_HOME=/opt/jdk PATH=/opt/jdk/bin:/opt/maven/bin:$PATH MAVEN_OPTS=-Xmx3g
 # the files of the tag <IMAGICK_VERSION> of https://github.com/Imagick/imagick, and php_imagick.h has the version in
 # place of @PACKAGE_VERSION@. The SHA-256 of composer is that of
 # https://getcomposer.org/download/<COMPOSER_VERSION>/composer.phar.sha256sum. The image has each extension of the
-# lock of lychee and each extension of the PHP setup step of the test job of the lychee CI
-# (.github/workflows/php_tests.yml); the default extensions of PHP 8.4 give a part of them. intl is not in that list,
-# but the test setup of lychee needs it (symfony/string), and the setup-php action of the CI loads it by default. Of
+# lock of lychee, each extension of the CI test list (the PHP setup step of .github/workflows/php_tests.yml), and each
+# extension that the tests of lychee need and the PHP of the CI has by default. The default extensions of PHP 8.4
+# give a part of them. The tests need intl (symfony/string), and the setup-php action of the CI loads it by default. Of
 # the extensions of the Dockerfile of lychee, the image does not have redis (a PECL build), and no ini file loads
 # opcache (a shared module of PHP 8.4). intl needs libicu-dev; pgsql and pdo_pgsql need libpq-dev; imagick needs the
 # ImageMagick development package, and phpize needs autoconf. The file imagick.ini of the scan folder

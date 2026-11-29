@@ -155,7 +155,8 @@ Requirements:
    call of jest work.
 
    **What can change between two builds.** The base image has a digest pin, and each tool archive
-   has a version pin and a checksum. These inputs have no pin or no checksum:
+   has a version pin and a checksum. These inputs have no pin, no checksum, or no checksum of the
+   publisher:
 
    - The apt packages of the base stage and of the stage `lychee-tools`: `apt-get update` takes
      the package lists of the day of the build.
@@ -163,6 +164,8 @@ Requirements:
      can add a new wheel file to an old version.
    - The composer packages of lychee: the lock has an empty `dist.shasum` for each package. Only
      the commit reference of a package fixes its content.
+   - The imagick archive of lychee: PECL publishes no checksum. The pin of
+     `live-test/manifest.json` is the SHA-256 of a first download.
    - The jitsi Maven repository of jitsi-videobridge: it is the `master` branch of a GitHub
      repository. Maven checks the checksums with the policy `warn`, also for Maven Central: a
      file with no checksum or with a bad checksum gives only a warning line.
