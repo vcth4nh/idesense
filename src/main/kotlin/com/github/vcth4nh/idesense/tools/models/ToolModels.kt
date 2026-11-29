@@ -394,6 +394,7 @@ data class FileMatch(
 )
 
 // ide_search_text output
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class SearchTextResult(
     val matches: List<TextMatch>,
@@ -403,7 +404,10 @@ data class SearchTextResult(
     val totalCollected: Int = 0,
     val offset: Int = 0,
     val pageSize: Int = 0,
-    val stale: Boolean = false
+    val stale: Boolean = false,
+    // The files that the search skipped because of their size (#374). Omitted from the JSON when null.
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val notes: List<String>? = null
 )
 
 @Serializable
