@@ -29,8 +29,10 @@ POMs pin each dependency version and each plugin version, and no POM has a versi
 The root POM pins the versions of `jackson-bom` and `jitsi-utils` (properties
 `jackson.version` and `jitsi.utils.version`), and `jvb/pom.xml` pins `jitsi-dcsctp`.
 
-- Repositories. The three module POMs add the GitHub-hosted `jitsi-maven-repository`. Only
-  `org.jitsi:jitsi-dcsctp` comes from it. The other `org.jitsi` libraries (for example
+- Repositories. The three module POMs add the GitHub-hosted `jitsi-maven-repository`. Two sets
+  of artifacts come from it: `org.jitsi:jitsi-dcsctp`, and the ten `org.igniterealtime.smack`
+  artifacts of the version `4.4.8-jitsi-4`. The smack artifacts are transitive dependencies: no
+  POM of the product names that version. The other `org.jitsi` libraries (for example
   `jitsi-utils`, `ice4j`, `jicoco-config`) come from Maven Central.
 - No code generation. Each source file is tracked. `go-offline` leaves out the modules of the
   reactor, so Maven puts no jar of the product into `~/.m2`.

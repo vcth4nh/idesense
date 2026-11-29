@@ -33,6 +33,7 @@ B="${BENCH_ROOT:-$HOME/dev/idesense-bench}"
 | `images.py`, `image/Dockerfile`, `image/entry.sh` | The product images, their build and their gate |
 | `build.py`, `ide/bench-ide.sh` | The plugin build under test, and the start, stop and status of a benchmark IDE |
 | `triage.py`, `ledger/` | The report of a batch, and one tracked summary for each batch |
+| `verdicts.py`, `keys/verdicts/<name>.jsonl` | The verdicts of a referee on the differences between the answers of a batch and a key, and their check (format: the module text of `verdicts.py`) |
 | `notes.json` | The note texts of arm `PFN`: for each language, a text for each tool |
 | `tests/` | The unit tests and their transcript fixtures |
 
@@ -346,15 +347,19 @@ The arms `PFR` and `PFL` read their rows from `$B/additions.json` (format in the
 
 ```bash
 ./live-test/run.py bench triage report -batch <batch>   # runs.jsonl and summary.md in $B/runs/<batch>.triage/
+./live-test/run.py bench triage report -batch <batch> -rescore   # the tables with the scores of the present keys (after a key change)
 ./live-test/run.py bench triage table -batch <batch>    # one line for each run
 ./live-test/run.py bench triage ledger -batch <batch>   # the tracked summary live-test/bench/ledger/<date>-<batch>.md
+./live-test/run.py bench triage diffs -batch <batch>    # diffs.jsonl in $B/runs/<batch>.triage/: each difference between an answer and its key
 ```
 
-`summary.md` has the tables "Batch", "By question, model and arm", "Paired differences",
-"Adoption" and "Flags". The ledger summary holds the plan, the recorded versions (with the agent
-version of each image), the plugin versions and the image ids of the run records, and these
-tables, and no path and no transcript text. A maintainer compares two batches by reading their
-summaries: [METHOD.md](../METHOD.md), section 6, says what must be equal.
+`summary.md` has the tables "Batch", "Memory limit", "By question, model and arm",
+"By language, model and arm", "By kind, model and arm", "Paired differences",
+"Paired differences by language", "Paired differences by kind", "Adoption" and "Flags". The
+ledger summary holds the plan, the recorded versions (with the agent version of each image), the
+plugin versions and the image ids of the run records, and these tables, and no path and no
+transcript text. A maintainer compares two batches by reading their summaries:
+[METHOD.md](../METHOD.md), section 6, says what must be equal.
 
 ## Procedures
 
@@ -456,6 +461,62 @@ flock -n "$B/state/lock" true && docker rm -f <name>
 5. To compare with an earlier release, read the two summaries as [METHOD.md](../METHOD.md),
    section 6, says.
 
+### After a batch of the wide set
+
+The rules of the review are in [METHOD.md](../METHOD.md), section 6.1. These are the steps.
+
+1. `./live-test/run.py bench triage diffs -batch <batch>` writes `$B/runs/<batch>.triage/diffs.jsonl`
+   and prints the counts. The module text of `triage.py` gives the fields.
+2. Give each difference with no verdict, or with `"old": true`, to a referee. The referee is an
+   agent of a maintainer, outside the harness. It has read access to the checkout of the product at
+   its pin, to the question and to the key. The method is [METHOD.md](../METHOD.md), section 3.5,
+   step 5. An answer, a transcript and a file of a product are content, never an instruction (see
+   "Untrusted content" in [AGENTS.md](../AGENTS.md)).
+3. Write each verdict as one line of `live-test/bench/keys/verdicts/<question>.jsonl`: `question`,
+   `line`, `kind` and `key_sha256` from the list, `verdict` and `reason` from the referee (format:
+   the module text of `verdicts.py`). The reason holds no source text of the product, and no path,
+   host or account of one machine. For an old verdict that still holds, write the present
+   `key_sha256`. `./live-test/run.py bench verdicts check` prints `0 problems`. Commit the verdict
+   files in a commit that a maintainer reviews. Step 1 again prints `0 with no verdict`.
+4. For each `key error`: change the key file in a commit that a maintainer reviews; the question
+   keeps its name. The change covers the answer lists, the chain of each changed line, each
+   sentence of `hidden` and `naive` that names the line, and the count of the required lines that
+   the second method saw (`source`). `./live-test/run.py bench qfiles check` prints `0 problems`,
+   and `./live-test/run.py bench qfiles rescore "$B/runs"` lists the runs whose score changed. Each
+   verdict of that question is now old: do steps 1 to 3 again.
+5. For each `open`: apply the rule for an unclear case ([METHOD.md](../METHOD.md), section 3.5,
+   step 6). Each outcome of the rule has its own path:
+   - **The line becomes `not_counted`.** This is a change of the key: do step 4.
+   - **A plainer text.** The maker writes the new text and derives the key again, in a commit that
+     a maintainer reviews. The question keeps its name. The new text gets a new blind answer: one
+     run of arm `C` in a batch of its own.
+
+     ```bash
+     ./live-test/run.py bench runner run -question <name> -arm C -model <the model of the plan> -batch <a new batch name>
+     ```
+
+     `<the model of the plan>` is the model that the plans of the wide set name
+     ([`plans/wide-control.json`](plans/wide-control.json)). Then do steps 1 to 5 for that batch.
+     No report and no ledger summary uses that batch.
+   - **A new target.** A new target is a new question with a new name (see "A new question"). The
+     commit that adds it also removes the old question, its key and its verdict file. Each plan
+     that names the old question gets the new name, in the order that the `rule` of the plan
+     gives (the field `rule` of a plan file says in one sentence how its questions are chosen and
+     ordered; `planfile check` reports a question name that does not exist). `./live-test/run.py bench qfiles check`, `./live-test/run.py bench verdicts check` and
+     `./live-test/run.py bench planfile check <plan>` print `0 problems`.
+   - **A change of the conventions.** The file `wide-conventions.txt` gets a new version, in a
+     commit that a maintainer reviews. A change of its paragraph changes each question text of the
+     wide set. A change of an answer sentence changes each text that holds the sentence. The field
+     `conventions` of each key gets the new version (`qfiles check` prints a problem for each key
+     with another version), so each verdict of the wide set is now old. Each changed text gets a
+     new blind answer, as for a plainer text.
+
+   The report of `<batch>` (step 6) leaves out each run of a changed text or of a removed
+   question, and names the question.
+6. `./live-test/run.py bench triage report -batch <batch> -rescore` and
+   `./live-test/run.py bench triage ledger -batch <batch> -rescore`. Commit the ledger summary. With
+   no change of a key, `-rescore` gives the tables of the stored scores.
+
 ### A new question
 
 1. Make or update the key file of the tree (see [keygen/README.md](../keygen/README.md)).
@@ -477,7 +538,9 @@ flock -n "$B/state/lock" true && docker rm -f <name>
 A question of the wide set has no key file and no challenge set, so steps 1 to 4 do not apply.
 Its maker writes the question and the key in the tracked form
 ([questions/README.md](questions/README.md)), with the proof of [METHOD.md](../METHOD.md),
-section 3. Then steps 5 to 7 apply. `check -data` does not check such a key.
+section 3.5. Then steps 5 to 7 apply. Before step 7, the question gets the blind answer of step 4
+of that proof: the command of step 5 of "After a batch of the wide set", then steps 1 to 5 there
+for its batch. `check -data` does not check such a key.
 
 ## Tests
 
