@@ -138,7 +138,7 @@ Requirements:
    only when each check passes. The gate looks for the agent instruction files only in each tree,
    with its dependency folders. A package cache in the home folder keeps its content as the
    package manager wrote it, so it can hold an instruction file of another project. These
-   package caches hold such paths, and the package caches of the other images hold none:
+   package caches hold such paths. We examined each of the ten images. The package caches of beets, django, jitsi-videobridge, lychee, spring-framework and backstage hold none:
 
    - caddy, the Go module cache (6 paths): `AGENTS.md` of `github.com/alecthomas/chroma/v2@v2.27.0`,
      `github.com/cloudflare/circl@v1.6.5` and `go.opentelemetry.io/otel@v1.46.0`; `CLAUDE.md` of
@@ -166,9 +166,9 @@ Requirements:
    | jitsi-videobridge | the main and test code (Java and Kotlin) of the three modules (`rtp`, `jitsi-media-transform` and `jvb`) compiles from the local Maven repository, and one small test of each module passes | 9 min | 3.3GB | 93 s |
    | lychee | PHP has each extension of the lock (also of the dev packages), each class below app/ loads from vendor, and one PHPUnit test passes (its setup boots the app and migrates a new SQLite database) | 11 min | 4GB | 4 s |
    | vitess | the module cache has each module of the build, the code compiles, and the tests of one small package (`go/sqlescape`) pass | 7 min | 6.12GB | 101 s |
-   | ruff | the registry has each crate of the check, the workspace type-checks, and the tests of one small crate pass | 11 min | 7.06GB | 12 s |
-   | spring-framework | Gradle, its plugins and the dependencies of each module, main and test, come from the Gradle home, each main source set is up to date, and one test class of `spring-core-test` and one of `spring-core` (with the test fixtures of `spring-core`) pass | 9 min | 5.15GB | 26 s |
-   | backstage | the type check of the example backend and of each package that it imports passes, and two jest test files pass through `yarn test`: one of `packages/cli-common`, and one of `plugins/catalog-backend` with a SQLite test database | 6 min | 6.38GB | 37 s |
+   | ruff | the cargo registry in the home folder of the image has each crate of the check (`cargo check --frozen` needs no download), the workspace type-checks, and the tests of one small crate pass | 11 min | 7.06GB | 12 s |
+   | spring-framework | Gradle, its plugins and the dependencies of each module, main and test, come from the Gradle home (`~/.gradle`), each main source set is up to date, and one test class of `spring-core-test` and one of `spring-core` (with the test fixtures of `spring-core`) pass | 9 min | 5.15GB | 26 s |
+   | backstage | the type check of the example backend (`packages/backend/src`) and of each workspace package that its code imports passes, and two jest test files pass through `yarn test`: one of `packages/cli-common`, and one of `plugins/catalog-backend` with a SQLite test database | 6 min | 6.38GB | 37 s |
 
    Each image has the toolchain and the test runner of its product, and the formatter and the
    linter that come with the toolchain or with the locked packages of the product. An image has no
@@ -196,7 +196,9 @@ Requirements:
      repository. Maven checks the checksums with the policy `warn`, also for Maven Central: a
      file with no checksum or with a bad checksum gives only a warning line.
    - The yarn of backstage: the `packageManager` field of the tree names `yarn@4.8.1` with no
-     checksum, so corepack downloads that yarn from repo.yarnpkg.com with no check. The warm step
+     checksum, so corepack downloads that yarn from repo.yarnpkg.com with no check. The warm step is the
+     step of the image build that runs the warm script of the product in the tree (the install of
+     the dependencies, the first compile). It runs at the build of an image, not in a run. The warm step
      compares the download with the release file of the tree, `.yarn/releases/yarn-4.8.1.cjs`,
      and another file stops the build.
    - The platform packages of backstage: `yarn.lock` has no `checksum` for 164 of its 3,884 npm
@@ -217,8 +219,8 @@ Requirements:
      `live-test/real-products/_setup/spring-framework/dependencies.lock` is in the Gradle home, but
      it checks no content.
 
-   The Gradle wrapper of spring-framework names no checksum of its distribution. The stage puts
-   the Gradle archive, with its pin and the checksum of the publisher, into the wrapper folder, so
+   The Gradle wrapper of spring-framework names no checksum of its distribution. The stage `spring-framework-tools` of
+   `image/Dockerfile` puts the Gradle archive, with its pin and the checksum of the publisher, into the wrapper folder, so
    the wrapper downloads nothing. The build of spring-framework downloads no JDK: its toolchain
    takes the JDK 25 of the image, which has the checksum of the Adoptium release file.
 
