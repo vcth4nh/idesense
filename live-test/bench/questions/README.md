@@ -15,9 +15,9 @@ The folder has two sets of questions:
 - **The wide set.** It has one product for each of eight languages, and eight kinds of question.
   It has one question for each language and kind. A maker chose each target by hand and derived
   its key. A second method checked the key. A blind answer is an answer of an agent that gets
-  only the question text and the checkout of the product. A reviewer read the source and decided
-  each line where a blind answer and the key differ. The reviewer is a second agent of a
-  maintainer ([METHOD.md](../../METHOD.md), section 3).
+  only the question text and the checkout of the product. A referee read the source and decided
+  each line where a blind answer and the key differ. The referee is a second agent of a
+  maintainer ([METHOD.md](../../METHOD.md), section 3.5).
 
 ## Files
 
@@ -25,6 +25,7 @@ The folder has two sets of questions:
 |---|---|
 | `questions/<name>.md` | The text of the task that the agent gets |
 | `keys/<name>.json` | The key of the question: the product, its pin, and the answer lines by class |
+| `keys/verdicts/<name>.jsonl` | The verdicts of a referee on the lines where an answer of a batch of the maintainers and the key differ ([METHOD.md](../../METHOD.md), section 6.1). You do not need them to score an agent |
 | `score.py` | The score of one answer against one key |
 
 A name is in lowercase. A name of the first set holds the product (or the planted tree), the
@@ -67,9 +68,9 @@ A key of the wide set has five more fields:
 | Field | Content |
 |---|---|
 | `conventions` | The version of the conventions that the key follows. The conventions are in the file `live-test/bench/wide-conventions.txt` |
-| `chains` | One sentence for each line of the three lists: why the line has its class. Read it when an answer and the key differ |
+| `chains` | A short text for each line of the three lists: why the line has its class. Read it when an answer and the key differ |
 | `hidden` | The mechanism that the task does not name |
-| `naive` | What a text search and a plain usage search give |
+| `naive` | What the maker expects a text search, a plain usage search and a call hierarchy to give. No maker called an IDE: it is a prediction, not an observation |
 | `inputs` | The input values that the task gives. They are no source text of the product |
 
 The classes of `answer`:
