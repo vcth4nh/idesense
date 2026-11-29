@@ -28,7 +28,7 @@
                                     "check": "mvn -B -ntp -o test -Dtest=ByteBufferUtilsKtTest,RtpExtensionTypeTest,JvbLastNKtTest", "setup": []}},
     "backstage": {"lang": "typescript", "ide": null, "plants": 0, "left_out": [],
                   "image": {"versions": {"node_version": "node --version | sed 's/^v//'"},
-                            "check": "echo '{\"extends\": \"./tsconfig.json\", \"include\": [\"packages/backend/src\"], \"compilerOptions\": {\"noEmit\": true, \"emitDeclarationOnly\": false, \"incremental\": false}}' > tsconfig.backend-check.json && node --max-old-space-size=4096 node_modules/typescript/bin/tsc -p tsconfig.backend-check.json && CI=1 YARN_ENABLE_NETWORK=0 COREPACK_ENABLE_NETWORK=0 yarn test packages/cli-common/src/isChildPath.test.ts",
+                            "check": "echo '{\"extends\": \"./tsconfig.json\", \"include\": [\"packages/backend/src\"], \"compilerOptions\": {\"noEmit\": true, \"emitDeclarationOnly\": false, \"incremental\": false}}' > tsconfig.backend-check.json && node --max-old-space-size=4096 node_modules/typescript/bin/tsc -p tsconfig.backend-check.json && CI=1 YARN_ENABLE_NETWORK=0 COREPACK_ENABLE_NETWORK=0 yarn test packages/cli-common/src/isChildPath.test.ts && YARN_ENABLE_NETWORK=0 COREPACK_ENABLE_NETWORK=0 yarn test plugins/catalog-backend/src/database/DefaultCatalogDatabase.test.ts --watchAll=false",
                             "setup": []}},
     "webpack": {"lang": "javascript", "ide": null, "plants": 0, "left_out": [],
                 "image": {"versions": {"node_version": "node --version | sed 's/^v//'"},

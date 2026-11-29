@@ -624,11 +624,19 @@ SPRING_LOCK_CHECK = (
     'echo "$missing" >&2; exit 1; fi')
 BACKSTAGE_TEST = ("CI=1 YARN_ENABLE_NETWORK=0 COREPACK_ENABLE_NETWORK=0 "
                   "yarn test packages/cli-common/src/isChildPath.test.ts")
+# A test of the SQLite test databases (the addon of better-sqlite3). With CI, the test databases are also MySQL and
+# PostgreSQL, and the image has no database server; with no CI, `--watchAll=false` stops the watch mode of jest.
+BACKSTAGE_DB_TEST = ("YARN_ENABLE_NETWORK=0 COREPACK_ENABLE_NETWORK=0 "
+                     "yarn test plugins/catalog-backend/src/database/DefaultCatalogDatabase.test.ts --watchAll=false")
 BACKSTAGE_CHECK = ("echo '{\"extends\": \"./tsconfig.json\", \"include\": [\"packages/backend/src\"], "
                    "\"compilerOptions\": {\"noEmit\": true, \"emitDeclarationOnly\": false, \"incremental\": false}}' "
                    "> tsconfig.backend-check.json && "
                    "node --max-old-space-size=4096 node_modules/typescript/bin/tsc -p tsconfig.backend-check.json && "
-                   f"{BACKSTAGE_TEST}")
+                   f"{BACKSTAGE_TEST} && {BACKSTAGE_DB_TEST}")
+# The environment of each yarn call of the warm script: husky sets no git hooks path, @scarf/scarf sends no report,
+# node-gyp takes the headers of the Node of the image.
+BACKSTAGE_YARN_ENV = ('yarn_env="HUSKY=0 SCARF_ANALYTICS=false npm_config_nodedir=/opt/node YARN_ENABLE_TELEMETRY=0 '
+                      'YARN_ENABLE_PROGRESS_BARS=false YARN_TASK_POOL_CONCURRENCY=4"')
 # Each path that find prints is one argument of the function, also a path with a space.
 BACKSTAGE_REMOVAL = ('find "$t" -name .git -prune -o -type d -name node_modules -prune -print '
                      '| while IFS= read -r d; do remove_instruction_files "$d"; done')
@@ -831,14 +839,21 @@ class RecipeTest(unittest.TestCase):
         self.assertIn("ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0 COREPACK_ENABLE_AUTO_PIN=0", stage)
         # yarn 4 stops at each YARN_ variable that it does not know, such as YARN_DISABLE_SELF_UPDATE_CHECK of yarn 1.
         self.assertNotIn("YARN_", stage)
-        warm = warm_text("backstage")
-        for part in ("YARN_ENABLE_TELEMETRY=0 YARN_ENABLE_SCRIPTS=false YARN_ENABLE_PROGRESS_BARS=false "
-                     "YARN_TASK_POOL_CONCURRENCY=4",
-                     "yarn install --immutable --mode=skip-build",
-                     'cmp /home/ubuntu/.cache/node/corepack/v1/yarn/4.8.1/yarn.js "$t/.yarn/releases/yarn-4.8.1.cjs"',
-                     'test -z "$(git -C "$t" config --get core.hooksPath)"', 'test ! -e "$t/.husky/_"',
-                     BACKSTAGE_REMOVAL):
-            self.assertIn(part, warm)
+        warm = warm_text("backstage").splitlines()
+        # The install of a developer, with the build scripts of the packages. The other form is one line:
+        # `mode=--mode=skip-build` (no build script; the addon of better-sqlite3 is built from its source).
+        self.assertEqual(["mode=", BACKSTAGE_YARN_ENV,
+                          '(cd "$t" && env $yarn_env yarn install --immutable $mode)',
+                          'if [ -n "$mode" ]; then (cd "$t" && env $yarn_env npm_config_build_from_source=true '
+                          'yarn rebuild better-sqlite3); fi',
+                          'cmp /home/ubuntu/.cache/node/corepack/v1/yarn/4.8.1/yarn.js "$t/.yarn/releases/yarn-4.8.1.cjs"',
+                          BACKSTAGE_REMOVAL,
+                          # With no network of yarn and corepack, the install of an agent in the image must pass.
+                          '(cd "$t" && env $yarn_env YARN_ENABLE_NETWORK=0 COREPACK_ENABLE_NETWORK=0 '
+                          'yarn install --immutable $mode)',
+                          'test -z "$(git -C "$t" config --get core.hooksPath)"', 'test ! -e "$t/.husky/_"'], warm)
+        self.assertNotIn("YARN_ENABLE_SCRIPTS", "\n".join(warm))
+        self.assertNotIn("skip-build", "\n".join(warm))
 
     def test_the_backstage_removal_takes_each_dependency_folder_as_one_argument(self):
         function = next(l.strip() for l in dockerfile_code() if l.strip().startswith("remove_instruction_files() {"))
