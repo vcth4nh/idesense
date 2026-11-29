@@ -1,8 +1,8 @@
 """Triage of the runs of a batch: measures and flags of each run, tables, paired differences and adoption.
 
-    python3 -m bench.triage report -batch <name> [-out <dir>]   (run from live-test)
+    python3 -m bench.triage report -batch <name> [-out <dir>] [-rescore]   (run from live-test)
     python3 -m bench.triage table -batch <name>
-    python3 -m bench.triage ledger -batch <name> [-out <dir>]
+    python3 -m bench.triage ledger -batch <name> [-out <dir>] [-rescore]
 
 The input is a batch folder `RUNS/<batch>/` of `bench.runner`: one folder for each run, with `run.json`,
 `transcript.jsonl` and `proxy.jsonl`. A folder `<run id>.invalid-<k>` or `<run id>.api-error-<k>` is a try that the
@@ -107,7 +107,8 @@ the batch. A maintainer compares batches by reading these files; the run folders
 the date of the earliest `started` of the runs, also of the left-out runs (UTC, as the runner writes it); a batch whose
 runs have no `started` is a ValueError. A second call writes the file again. The summary holds, in this order: the batch
 name and the date; a note when `qfiles.rescore` of this batch only (no other batch is read) gives `different` runs (the
-runner scored them with an earlier key; the tables keep the stored scores); the plan (`plan.json` of the batch, or a
+runner scored them with an earlier key; the note does not count a left-out run with the status `different` of
+`qfiles._rescored`, and its last sentence names the scores of the tables); the plan (`plan.json` of the batch, or a
 sentence that there is no stored plan); the versions of the recorded manifest (`manifest.json`: the plugin version of
 each product, the agent version of each image record (`claude_versions`; an older record without it gives the agent pin
 of `live-test/manifest.json` at the batch start), `plan_models`, `image_ids`, the repository commit with the word
@@ -118,8 +119,17 @@ any, and, when the batch has set-aside tries, of the tries (`cost_usd` of their 
 text of a transcript: no table of summary.md holds a free text field of a run (the flag `ide_error_texts` shows the run
 count and the run ids). `ledger` writes nothing else.
 
+`-rescore` (`report`, `ledger`) scores each run of the tables again with its present tracked key, as `qfiles rescore`
+does (`qfiles._rescored`: the stored answer, the tracked key and the master manifest `TREES/<tree>.manifest`). A run
+with the status `equal` or `different` gets the new score. A run with no answer keeps its stored score. The tables (of
+summary.md and of the ledger), the measures of `runs.jsonl` and the flag `plugin_wrong_control_right` then use the new
+scores. A left-out run gets no new score, and it is in no table. After the line of the batch folder, summary.md has a
+sentence with the count of the runs whose new score differs from the stored score. The last sentence of the note of the
+ledger says that the tables show the scores of the present keys. With no option, the tables show the stored scores: a
+report of an earlier batch gives the same numbers again.
+
 Exit codes: 0 done; 2 the batch folder does not exist, or a key or a run cannot be read, or (`ledger`) no run has a
-start time.
+start time, or (`ledger`, `-rescore`) the master manifest of a tree cannot be read.
 """
 import argparse
 import collections
@@ -764,9 +774,18 @@ def _flags_section(rows: list[dict]) -> str:
     return _md(["flag", "runs", f"ids (at most {FLAG_IDS})"], out)
 
 
-def _triage(batch_dir: str) -> tuple[dict, list[dict], dict]:
-    """The batch (`batch_of`), the rows of runs.jsonl and the tracked key of each question of its runs."""
+def _triage(batch_dir: str, rescore: bool = False) -> tuple[dict, list[dict], dict]:
+    """The batch (`batch_of`), the rows of runs.jsonl and the tracked key of each question of its runs. With
+    `rescore`, the runs have the scores of the present tracked keys (module text)."""
     batch = batch_of(batch_dir)
+    if rescore:
+        runs = {os.path.basename(rec["folder"]): rec for rec in batch["runs"]}
+        root = os.path.normpath(batch_dir)
+        batch["rescored"] = 0
+        for _, run, _, status, _, new in qfiles._rescored(os.path.dirname(root), os.path.basename(root)):
+            if run in runs and status in ("equal", "different"):
+                runs[run]["score"] = new
+                batch["rescored"] += status == "different"
     slots = trees.load_slots(SLOTS_FILE)
     slug = repo_slug()
     tracked, run_flags = {}, []
@@ -829,17 +848,20 @@ def _tables(batch: dict, rows: list[dict], keys: dict[str, dict]) -> list[str]:
         "## Flags", _flags_section(rows)]
 
 
-def report(batch_dir: str, out_dir: str) -> str:
+def report(batch_dir: str, out_dir: str, rescore: bool = False) -> str:
     """Write `<out_dir>/runs.jsonl` and `<out_dir>/summary.md` (module text); return the path of summary.md."""
-    batch, rows, keys = _triage(batch_dir)
+    batch, rows, keys = _triage(batch_dir, rescore)
     os.makedirs(out_dir, exist_ok=True)
     with open(os.path.join(out_dir, "runs.jsonl"), "w", encoding="utf-8") as f:
         for row in rows:
             f.write(json.dumps({k: _plain(v) for k, v in row.items()}, ensure_ascii=False) + "\n")
-    text = "\n\n".join([
-        f"# Triage of the batch `{os.path.basename(os.path.normpath(batch_dir))}`",
-        f"Batch folder `{batch_dir}`.",
-        *_tables(batch, rows, keys)]) + "\n"
+    parts = [f"# Triage of the batch `{os.path.basename(os.path.normpath(batch_dir))}`",
+             f"Batch folder `{batch_dir}`."]
+    if rescore:
+        n = batch["rescored"]
+        parts.append(f"The tables show the scores with the present tracked keys (-rescore): {n} run"
+                     f"{'' if n == 1 else 's'} got a score that differs from the stored score.")
+    text = "\n\n".join(parts + _tables(batch, rows, keys)) + "\n"
     path = os.path.join(out_dir, "summary.md")
     with open(path, "w", encoding="utf-8") as f:
         f.write(text)
@@ -941,16 +963,20 @@ def _cost_section(batch_dir: str, batch: dict) -> str:
     return _md(["part", "count", "USD"], rows)
 
 
-def ledger(batch_dir: str, out_dir: str) -> str:
+def ledger(batch_dir: str, out_dir: str, rescore: bool = False) -> str:
     """Write the tracked summary `<out_dir>/<date>-<batch>.md` of the batch (module text); return its path."""
     name = os.path.basename(os.path.normpath(batch_dir))
-    batch, rows, keys = _triage(batch_dir)
+    batch, rows, keys = _triage(batch_dir, rescore)
     started = [rec["started"] for rec in batch["runs"] + batch["left_out"] if rec.get("started")]
     if not started:
         raise ValueError(f"{batch_dir}: no run of the batch has a start time")
     date = min(started)[:10]  # the runner writes UTC times of one form (`runner._now`)
     runs_root = os.path.dirname(os.path.normpath(batch_dir))
     different = (qfiles.rescore(runs_root, batch=name).get(name) or {}).get("different", 0)
+    left_out = {os.path.basename(rec["folder"]) for rec in batch["left_out"]}
+    if left_out:  # the note counts only the runs of the tables
+        different -= sum(1 for _, run, _, status, _, _ in qfiles._rescored(runs_root, name)
+                         if run in left_out and status == "different")
     parts = [
         f"# Batch `{name}`",
         f"The summary of the benchmark batch `{name}`. The command `python3 -m bench.triage ledger -batch {name}` "
@@ -961,7 +987,8 @@ def ledger(batch_dir: str, out_dir: str) -> str:
     if different:
         parts.append(f"Note: {different} run{' was' if different == 1 else 's were'} scored with an earlier key. The "
                      "stored score differs from the score with the present tracked key (`python3 -m bench.qfiles "
-                     "rescore`). The tables show the stored scores.")
+                     "rescore`). " + ("The tables show the scores with the present tracked keys (-rescore)." if rescore
+                                      else "The tables show the stored scores."))
     parts += ["## Plan", _plan_section(batch_dir),
               "## Versions", _versions_section(batch_dir, batch["runs"], keys),
               *_tables(batch, rows, keys),
@@ -1000,6 +1027,9 @@ def main(argv: list[str] | None = None) -> int:
     led = sub.add_parser("ledger", help="write the tracked summary of the batch", allow_abbrev=False)
     led.add_argument("-batch", required=True, help="the folder below RUNS")
     led.add_argument("-out", help="output folder (default: live-test/bench/ledger)")
+    for command in (rep, led):
+        command.add_argument("-rescore", action="store_true",
+                             help="score each run again with the present tracked keys (as qfiles rescore)")
     args = parser.parse_args(argv)
     batch_dir = os.path.join(RUNS, args.batch)
     if not os.path.isdir(batch_dir):
@@ -1011,9 +1041,9 @@ def main(argv: list[str] | None = None) -> int:
                 print(line)
             return 0
         if args.command == "ledger":
-            path = ledger(batch_dir, args.out or LEDGER)
+            path = ledger(batch_dir, args.out or LEDGER, args.rescore)
         else:
-            path = report(batch_dir, args.out or os.path.join(RUNS, args.batch + ".triage"))
+            path = report(batch_dir, args.out or os.path.join(RUNS, args.batch + ".triage"), args.rescore)
     except (OSError, ValueError, KeyError) as e:
         print(f"triage: {type(e).__name__}: {e}", file=sys.stderr)
         return 2

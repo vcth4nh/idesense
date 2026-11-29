@@ -308,6 +308,7 @@ The arms `PFR` and `PFL` read their rows from `$B/additions.json` (format in the
 
 ```bash
 ./live-test/run.py bench triage report -batch <batch>   # runs.jsonl and summary.md in $B/runs/<batch>.triage/
+./live-test/run.py bench triage report -batch <batch> -rescore   # the tables with the scores of the present keys (after a key change)
 ./live-test/run.py bench triage table -batch <batch>    # one line for each run
 ./live-test/run.py bench triage ledger -batch <batch>   # the tracked summary live-test/bench/ledger/<date>-<batch>.md
 ```

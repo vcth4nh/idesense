@@ -16,7 +16,7 @@ import unittest
 from unittest import mock
 
 from bench import qfiles, runner, triage
-from common import manifest, settings
+from common import manifest, settings, trees
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FIXTURES = os.path.join(HERE, "fixtures", "triage")
@@ -719,9 +719,13 @@ class ReportTest(unittest.TestCase):
         slots = os.path.join(d, "slots.json")
         write(slots, json.dumps({"demo": {"slot": "s1", "path": ROOT, "product": "demo"}}))
         self.runs = os.path.join(d, "runs")
+        write(os.path.join(d, "trees", "demo.manifest"),
+              "".join(f"{'0' * 64}  {p}\n" for p in ("pkg/a.go", "pkg/b.go", "pkg/c.go", "pkg/d.go", "pkg/e.go",
+                                                     "pkg/f.go")))
         # The repository root is the temporary folder: no git repository, so no slug (RepoSlugTest).
         for target, name, value in ((qfiles, "KEYS", self.keys), (triage, "SLOTS_FILE", slots),
-                                    (triage, "RUNS", self.runs), (settings, "repo_root", lambda: d)):
+                                    (triage, "RUNS", self.runs), (settings, "repo_root", lambda: d),
+                                    (trees, "TREES", os.path.join(d, "trees"))):
             patcher = mock.patch.object(target, name, value)
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -739,7 +743,9 @@ class ReportTest(unittest.TestCase):
         self.c.update(versions, started="2026-11-17T23:59:59+00:00")
         self.stopped = run("PS", "stopped", aid="rule", stop=5, first_tools=["ToolSearch", ide("ide_find_usages")],
                            tools={"ToolSearch": 1, ide("ide_find_usages"): 4}, cost=None)
-        self.stopped.update(versions, plugin_version_end="2.2.0-dev.02", started="2026-11-18T00:01:00+00:00")
+        # A stopped run has no answer and no score (the runner writes both only with an answer).
+        self.stopped.update(versions, plugin_version_end="2.2.0-dev.02", started="2026-11-18T00:01:00+00:00",
+                            answer=None)
         put_run(self.batch, self.pf, fixture_lines("transcript.jsonl"), fixture_lines("proxy.jsonl"))
         put_run(self.batch, self.c, [use("u1", "Bash", {"command": "grep -rn Widget ."}), result("u1", "x")])
         put_run(self.batch, self.stopped, [use("u1", "ToolSearch"), use("u2", ide("ide_find_usages"))])
@@ -812,6 +818,23 @@ class ReportTest(unittest.TestCase):
         self.assertIn("| left out (changed question) | 1 |", text)
         self.assertIn(f"The tables leave out 1 run whose question file changed after the run: `{QUESTION}`.", text)
         self.assertIn("| left-out runs | 1 | 0.5000 |", ledger_text)
+
+    def test_report_with_rescore_uses_the_scores_of_the_present_keys(self):
+        put_run(self.batch, dict(self.pf, score=score(2, 0, 1)))       # a score of an earlier key: f1 0.8
+
+        def pf_line(*options):
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(0, triage.main(["report", "-batch", "b1", *options]))
+            with open(os.path.join(self.runs, "b1.triage", "summary.md"), encoding="utf-8") as f:
+                text = f.read()
+            return text, next(l for l in text.splitlines() if l.startswith(f"| `{QUESTION}` | {OPUS} | PF |"))
+        text, line = pf_line()
+        self.assertTrue(line.startswith(f"| `{QUESTION}` | {OPUS} | PF | 1 | ok 1 | 0.800 |"), line)
+        self.assertNotIn("-rescore", text)
+        text, line = pf_line("-rescore")
+        self.assertTrue(line.startswith(f"| `{QUESTION}` | {OPUS} | PF | 1 | ok 1 | 0.400 |"), line)
+        self.assertIn("The tables show the scores with the present tracked keys (-rescore): 1 run got a score that "
+                      "differs from the stored score.", text)
 
     def test_report_reads_records_with_and_without_login(self):
         # A record of a runner before the field `login` has no `login` (self.pf, self.stopped).
@@ -900,11 +923,11 @@ class ReportTest(unittest.TestCase):
 
     # ------------------------------------------------------------ ledger
 
-    def ledger(self, **statuses):
+    def ledger(self, rescore=False, **statuses):
         counts = {"b1": dict(dict.fromkeys(qfiles.STATUSES, 0), equal=3, **statuses), "other": {"different": 5}}
-        with mock.patch.object(qfiles, "rescore", return_value=counts) as rescore:
-            path = triage.ledger(self.batch, self.ledger_dir)
-        rescore.assert_called_once_with(self.runs, batch="b1")
+        with mock.patch.object(qfiles, "rescore", return_value=counts) as patched:
+            path = triage.ledger(self.batch, self.ledger_dir, rescore=rescore)
+        patched.assert_called_once_with(self.runs, batch="b1")
         with open(path, encoding="utf-8") as f:
             return path, f.read()
 
@@ -998,6 +1021,23 @@ class ReportTest(unittest.TestCase):
         _, text = self.ledger(different=1)
         self.assertIn("Note: 1 run was scored with an earlier key. ", text)
 
+    def test_ledger_with_rescore_says_which_scores_the_tables_show(self):
+        _, text = self.ledger(different=2)
+        self.assertIn("The tables show the stored scores.", text)
+        _, text = self.ledger(rescore=True, different=2)
+        self.assertIn("Note: 2 runs were scored with an earlier key. ", text)
+        self.assertIn("The tables show the scores with the present tracked keys (-rescore).", text)
+        self.assertNotIn("The tables show the stored scores.", text)
+
+    def test_ledger_note_does_not_count_a_left_out_run(self):
+        # Both runs have a score of an earlier key, and qfiles.rescore counts both. The PF run is left out.
+        put_run(self.batch, dict(self.pf, score=score(2, 0, 1), question_sha256="0" * 64))
+        put_run(self.batch, dict(self.c, score=score(2, 0, 1)))
+        with mock.patch.object(qfiles, "QUESTIONS", os.path.join(self.tmp, "tracked", "questions")):
+            _, text = self.ledger(different=2)
+        self.assertIn("| left-out runs | 1 | 0.5000 |", text)
+        self.assertIn("Note: 1 run was scored with an earlier key. ", text)
+
     def test_ledger_takes_the_date_also_from_a_left_out_run(self):
         put_run(self.batch, dict(self.c, question_sha256="0" * 64))        # the earliest run answered an old text
         with mock.patch.object(qfiles, "QUESTIONS", os.path.join(self.tmp, "tracked", "questions")):
@@ -1089,6 +1129,14 @@ class ReportTest(unittest.TestCase):
         with contextlib.redirect_stdout(out):
             self.assertEqual(0, triage.main(["report", "-batch", "b1"]))
         self.assertEqual(os.path.join(self.runs, "b1.triage", "summary.md"), out.getvalue().strip())
+
+    def test_rescore_with_no_manifest_of_the_tree_exits_2(self):
+        os.remove(os.path.join(self.tmp, "trees", "demo.manifest"))
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(2, triage.main(["report", "-batch", "b1", "-rescore"]))
+        self.assertIn("demo.manifest", err.getvalue())
+        self.assertTrue(err.getvalue().startswith("triage: FileNotFoundError: "))
 
     def test_cli_exit_2_for_a_record_with_no_question_and_no_challenge(self):
         rec = run("P", n=2)
