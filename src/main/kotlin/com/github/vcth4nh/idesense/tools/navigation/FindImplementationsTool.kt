@@ -59,6 +59,81 @@ class FindImplementationsTool : AbstractMcpTool() {
         private val functionalExpressionSearchClass: Class<*>? by lazy {
             try { Class.forName("com.intellij.psi.search.searches.FunctionalExpressionSearch") } catch (_: ClassNotFoundException) { null }
         }
+
+        internal fun addFunctionalExpressionImpls(
+            target: PsiElement,
+            searchScope: com.intellij.psi.search.GlobalSearchScope,
+            collector: ImplementationLocations.Collector,
+            project: Project
+        ) {
+            val psiClass = psiClassClass ?: return
+            val psiMethod = psiMethodClass ?: return
+            if (lambdaUtilClass == null || functionalExpressionSearchClass == null) return
+            try {
+                val targetClass: Any? = when {
+                    psiMethod.isInstance(target) -> target.javaClass.getMethod("getContainingClass").invoke(target)
+                    psiClass.isInstance(target) -> target
+                    else -> null
+                }
+                if (targetClass == null || !psiClass.isInstance(targetClass)) return
+
+                val isFunctional = lambdaUtilClass!!
+                    .getMethod("isFunctionalClass", psiClass)
+                    .invoke(null, targetClass) as? Boolean ?: false
+                if (!isFunctional) return
+
+                // A method target gets the search of the method, as in Go to Implementation: only the
+                // single abstract method has functional expressions.
+                val isMethod = psiMethod.isInstance(target)
+                val searchMethod = functionalExpressionSearchClass!!.getMethod(
+                    "search", if (isMethod) psiMethod else psiClass, com.intellij.psi.search.SearchScope::class.java
+                )
+                val query = searchMethod.invoke(null, if (isMethod) target else targetClass, searchScope)
+                val forEachMethod = query.javaClass.getMethod("forEach", com.intellij.util.Processor::class.java)
+                forEachMethod.invoke(query, com.intellij.util.Processor<PsiElement> { funExpr ->
+                    collector.addInCallback { convertFunctionalExprToLocation(funExpr, project) }
+                })
+            } catch (e: Exception) {
+                rethrowIfCancellation(e)
+                LOG.debug("FunctionalExpressionSearch failed: ${e.message}")
+            }
+            collector.throwFailure()
+        }
+
+        private fun convertFunctionalExprToLocation(element: PsiElement, project: Project): ImplementationLocation? {
+            val file = element.containingFile?.virtualFile ?: return null
+            val document = PsiDocumentManager.getInstance(project).getDocument(element.containingFile) ?: return null
+            val line = document.getLineNumber(element.textOffset) + 1
+            val lineStart = document.getLineStartOffset(document.getLineNumber(element.textOffset))
+            val column = element.textOffset - lineStart + 1
+
+            val kind = when (element.javaClass.simpleName) {
+                "PsiMethodReferenceExpressionImpl" -> "METHOD_REFERENCE"
+                "PsiLambdaExpressionImpl" -> "LAMBDA"
+                else -> if (element.javaClass.simpleName.contains("MethodRef")) "METHOD_REFERENCE"
+                        else if (element.javaClass.simpleName.contains("Lambda")) "LAMBDA"
+                        else "FUNCTIONAL_EXPRESSION"
+            }
+
+            val name = ImplementationLocations.listNameOfHitWithNoName(element)
+
+            val qualifiedName = if (kind == "METHOD_REFERENCE") {
+                try {
+                    val resolveMethod = element.javaClass.getMethod("resolve")
+                    val resolved = resolveMethod.invoke(element) as? PsiElement
+                    resolved?.let { QualifiedNameUtil.getQualifiedName(it) }
+                } catch (_: Exception) { null }
+            } else null
+
+            return ImplementationLocation(
+                name = name,
+                file = ProjectUtils.getToolFilePath(project, file),
+                line = line,
+                column = column,
+                kind = kind,
+                qualifiedName = qualifiedName
+            )
+        }
     }
 
     override val name = "ide_find_implementations"
@@ -198,123 +273,6 @@ class FindImplementationsTool : AbstractMcpTool() {
             addFunctionalExpressionImpls(target, searchScope, collector, project)
         }
     }
-
-    internal fun addFunctionalExpressionImpls(
-        target: PsiElement,
-        searchScope: com.intellij.psi.search.GlobalSearchScope,
-        collector: ImplementationLocations.Collector,
-        project: Project
-    ) {
-        val psiClass = psiClassClass ?: return
-        val psiMethod = psiMethodClass ?: return
-        if (lambdaUtilClass == null || functionalExpressionSearchClass == null) return
-        try {
-            val targetClass: Any? = when {
-                psiMethod.isInstance(target) -> target.javaClass.getMethod("getContainingClass").invoke(target)
-                psiClass.isInstance(target) -> target
-                else -> null
-            }
-            if (targetClass == null || !psiClass.isInstance(targetClass)) return
-
-            val isFunctional = lambdaUtilClass!!
-                .getMethod("isFunctionalClass", psiClass)
-                .invoke(null, targetClass) as? Boolean ?: false
-            if (!isFunctional) return
-
-            val searchMethod = functionalExpressionSearchClass!!.getMethod("search", psiClass, com.intellij.psi.search.SearchScope::class.java)
-            val query = searchMethod.invoke(null, targetClass, searchScope)
-            val forEachMethod = query.javaClass.getMethod("forEach", com.intellij.util.Processor::class.java)
-            forEachMethod.invoke(query, com.intellij.util.Processor<PsiElement> { funExpr ->
-                collector.addInCallback { convertFunctionalExprToLocation(funExpr, project) }
-            })
-        } catch (e: Exception) {
-            rethrowIfCancellation(e)
-            LOG.debug("FunctionalExpressionSearch failed: ${e.message}")
-        }
-        collector.throwFailure()
-    }
-
-    private fun convertFunctionalExprToLocation(element: PsiElement, project: Project): ImplementationLocation? {
-        val file = element.containingFile?.virtualFile ?: return null
-        val document = PsiDocumentManager.getInstance(project).getDocument(element.containingFile) ?: return null
-        val line = document.getLineNumber(element.textOffset) + 1
-        val lineStart = document.getLineStartOffset(document.getLineNumber(element.textOffset))
-        val column = element.textOffset - lineStart + 1
-
-        val kind = when (element.javaClass.simpleName) {
-            "PsiMethodReferenceExpressionImpl" -> "METHOD_REFERENCE"
-            "PsiLambdaExpressionImpl" -> "LAMBDA"
-            else -> if (element.javaClass.simpleName.contains("MethodRef")) "METHOD_REFERENCE"
-                    else if (element.javaClass.simpleName.contains("Lambda")) "LAMBDA"
-                    else "FUNCTIONAL_EXPRESSION"
-        }
-
-        val name = buildFunctionalExprName(element)
-
-        val qualifiedName = if (kind == "METHOD_REFERENCE") {
-            try {
-                val resolveMethod = element.javaClass.getMethod("resolve")
-                val resolved = resolveMethod.invoke(element) as? PsiElement
-                resolved?.let { QualifiedNameUtil.getQualifiedName(it) }
-            } catch (_: Exception) { null }
-        } else null
-
-        return ImplementationLocation(
-            name = name,
-            file = ProjectUtils.getToolFilePath(project, file),
-            line = line,
-            column = column,
-            kind = kind,
-            qualifiedName = qualifiedName
-        )
-    }
-
-    private fun buildFunctionalExprName(element: PsiElement): String {
-        return try {
-            val methodName = findEnclosingMethodName(element)
-            val className = findEnclosingClassName(element)
-            val exprText = element.text?.take(40) ?: "expression"
-            buildString {
-                append(exprText)
-                if (methodName != null) {
-                    append(" in $methodName()")
-                    if (className != null) append(" in $className")
-                }
-            }
-        } catch (_: Exception) { element.text?.take(40) ?: "expression" }
-    }
-
-    private fun findEnclosingMethodName(element: PsiElement): String? {
-        var current = element.parent
-        var depth = 0
-        while (current != null && depth < 20) {
-            if (psiMethodClass?.isInstance(current) == true) {
-                return (current as? PsiNamedElement)?.name
-            }
-            if (current is PsiNamedElement) {
-                val simpleName = current.javaClass.simpleName.lowercase()
-                if (simpleName.contains("method") || simpleName.contains("function")) {
-                    return current.name
-                }
-            }
-            current = current.parent
-            depth++
-        }
-        return null
-    }
-
-    private fun findEnclosingClassName(element: PsiElement): String? {
-        var current = element.parent
-        var depth = 0
-        while (current != null && depth < 30) {
-            if (psiClassClass?.isInstance(current) == true) {
-                return QualifiedNameUtil.getQualifiedName(current) ?: (current as? PsiNamedElement)?.name
-            }
-            current = current.parent
-            depth++
-        }
-        return null
-    }
 }
 
 /**
@@ -431,11 +389,12 @@ internal object ImplementationLocations {
 
     /**
      * The name of a hit whose name is null, for example a Java anonymous class or a Kotlin object
-     * expression: the text of the Go to Implementation list of the IDE for the hit (#277). A hit
+     * expression: the text of the Go to Implementation list of the IDE for the hit (#277). Also the
+     * name of a Java lambda or method reference of the functional expression search (#386). A hit
      * with a blank name keeps that name: for a PHP anonymous class, the list text of PhpStorm holds
      * only the namespace, which is the location part of the list item.
      */
-    private fun listNameOfHitWithNoName(element: PsiElement): String =
+    fun listNameOfHitWithNoName(element: PsiElement): String =
         GotoTargetHandler.computePresentation(element, false).presentableText
 
     private fun buildRustMethodName(element: PsiElement, bareName: String): String {

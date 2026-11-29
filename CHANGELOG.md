@@ -26,6 +26,18 @@ The changelog of the older project, from before the rebrand to IdeSense, is in
   lists it. Its `name` is the text that the Go to Implementation list shows for it (for example
   `Anonymous in make() in JHolder`, the file name for a Kotlin object expression, `anonymous` for a
   TypeScript class expression), and its `qualifiedName` is `null` (#277).
+- `ide_find_implementations` gives the row of a Java lambda (kind `LAMBDA`) or method reference
+  (kind `METHOD_REFERENCE`) the text of the Go to Implementation list of the IDE as its `name`, for
+  example `x -> {...} in plain() in Lambdas`. The name was the first 40 characters of the source
+  text, the enclosing method and the qualified name of the class. The kind, the position and the
+  `qualifiedName` of the row do not change (#386).
+- `ide_explain_symbol` lists the lambdas and method references of a Java functional interface in
+  `implementations`, as `ide_find_implementations` does, inside its limit of 10 implementations.
+  The list was empty, and `implementationsTruncated` was `false` (#393).
+- `ide_find_implementations` no longer gives the lambda and method reference rows of a Java
+  functional interface for a `default` or a `static` method of the interface. Only the single
+  abstract method has them, as in Go to Implementation. `ide_explain_symbol` follows the same
+  rule (#393).
 
 ## [2.2.0] - 2026-11-27
 
