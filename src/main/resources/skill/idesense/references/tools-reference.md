@@ -63,7 +63,7 @@ Search for exact words using IDE's pre-built word index. O(1) lookups, not file 
 **Selection note**: exact-word only (uses word index, not regex). Use `Grep` for regex patterns.
 
 ### ide_find_implementations
-Find flat implementation, inheritor, and override locations for a class/interface/trait/protocol or method — anchored at a declaration or a resolvable reference. `ide_type_hierarchy` with `direction: "subtypes"` gives the subtypes, up to `maxDepth` levels, as a flat list with no parent links. A cursor stops its collection at 5,000 results; `totalCollected` is a collected count.
+Find flat implementation, inheritor, and override locations for a class/interface/trait/protocol or method — anchored at a declaration or a resolvable reference. `ide_type_hierarchy` with `direction: "subtypes"` gives the subtypes, up to `maxDepth` levels, as a flat list with no parent links. A cursor stops its collection at 5,000 results; `totalCollected` is a collected count. An implementation whose element has no name, for example a Java anonymous class or a Kotlin object expression, is a row: its `name` is the text of the Go to Implementation list of the IDE (for example `Anonymous in make() in JHolder`), and it has no qualified name (`qualifiedName` is `null`). A PHP anonymous class is a row with an empty `name`, because the list of PhpStorm shows no name for it.
 
 **Returns**: `{ implementations: [{name, qualifiedName?, file, line, column, kind}], nextCursor?, hasMore, totalCollected, offset, pageSize, stale }`
 
@@ -83,7 +83,7 @@ Get a depth-limited type inheritance hierarchy (supertypes and subtypes), up to 
 
 `supertypes` is a tree. Each entry holds its own `supertypes`, down to `maxDepth` levels. `subtypes` is a flat list. Its entries have no `supertypes` and no link to their parent.
 
-Provide either `className` (name or qualified name; works on every language, an ambiguous name returns `{ candidates, message }`) or `file`+`line`+`column`. **Rust:** the tool returns one level only, whatever `maxDepth` is. For a trait, `supertypes` is empty, because the tool does not find the supertraits, and `subtypes` has the types that implement it. For a struct or an enum, `supertypes` has the traits of its `impl <Trait> for <Type>` blocks. Like `ide_file_structure`, file mode accepts project files only.
+Provide either `className` (name or qualified name; works on every language, an ambiguous name returns `{ candidates, message }`) or `file`+`line`+`column`. **Rust:** the tool returns one level only, whatever `maxDepth` is. For a trait, `supertypes` has the supertraits from the bounds of the trait declaration (`SuperA` and `SuperB` for `trait Sub: SuperA + SuperB`), and `subtypes` has the types that implement it. A supertrait from a `where Self: Trait` clause is not in `supertypes`. For a struct or an enum, `supertypes` has the traits of its `impl <Trait> for <Type>` blocks. Like `ide_file_structure`, file mode accepts project files only.
 **Languages**: Java, Kotlin, Python, JS/TS, Go, PHP, Rust.
 
 ### ide_call_hierarchy
