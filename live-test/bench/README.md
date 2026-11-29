@@ -137,7 +137,13 @@ Requirements:
    file or a pin is absent. `gate` prints one line with PASS or FAIL for each check, and exits 0
    only when each check passes. The gate looks for the agent instruction files only in each tree,
    with its dependency folders. A package cache in the home folder keeps its content as the
-   package manager wrote it, so it can hold an instruction file of another project.
+   package manager wrote it, so it can hold an instruction file of another project. The Go
+   module cache of the vitess image holds five such paths: `AGENTS.md` of
+   `github.com/aws/smithy-go@v1.24.3`, `github.com/clipperhouse/displaywidth@v0.11.0`,
+   `github.com/clipperhouse/uax29/v2@v2.7.0` and `github.com/pelletier/go-toml/v2@v2.3.0`, and
+   `.claude/` of `github.com/DataDog/dd-trace-go/v2@v2.7.2`. The cargo registry of the ruff image
+   holds two: `instrument-hooks/AGENTS.md` and `instrument-hooks/CLAUDE.md` of the crate
+   `codspeed` 5.0.1.
 
    One build and one gate of each image of the wide set, on the machine of the maintainers. The
    values are a guide: another machine or another day can differ. Each build time is with the
@@ -172,6 +178,15 @@ Requirements:
    - The jitsi Maven repository of jitsi-videobridge: it is the `master` branch of a GitHub
      repository. Maven checks the checksums with the policy `warn`, also for Maven Central: a
      file with no checksum or with a bad checksum gives only a warning line.
+   - The yarn of backstage: the `packageManager` field of the tree names `yarn@4.8.1` with no
+     checksum, so corepack downloads that yarn from repo.yarnpkg.com with no check. The warm step
+     compares the download with the release file of the tree, `.yarn/releases/yarn-4.8.1.cjs`,
+     and another file stops the build.
+
+   The Gradle wrapper of spring-framework names no checksum of its distribution. The stage puts
+   the Gradle archive, with its pin and the checksum of the publisher, into the wrapper folder, so
+   the wrapper downloads nothing. The build of spring-framework downloads no JDK: its toolchain
+   takes the JDK 25 of the image, which has the checksum of the Adoptium release file.
 
 7. **Benchmark IDEs.** Build the plugin and start the benchmark IDEs with it:
    `./live-test/run.py bench build -start` (see "The plugin build under test").
