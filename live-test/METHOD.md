@@ -14,8 +14,8 @@ each instrument.
 - **Key.** An answer that no IDE and no plugin made. It comes from the Go compiler library, from
   a Python scan, from reflection in the interpreter of the product, from a run-time trace, or from
   the derivation by hand of a maker, for one question of the wide set (section 3.5).
-  Each key source has a proof by a second method (section 3). The audit and the agent batch use
-  keys.
+  Each key source has a proof by a second method (section 3; for the wide set, where the machine
+  permits it: section 3.5). The audit and the agent batch use keys.
 
 A snapshot shows each change of the output: a field, an error text, a page limit. It cannot show
 an error that the IDE and the tool share. A key shows such an error, but it covers only the lines
@@ -238,15 +238,16 @@ class.
 1. A maker (an agent) picks the target and writes the task. It derives the key with a program on
    a copy of the tree at the pin.
 2. A second, independent method checks the key where the machine permits it. In most cases it is
-   a run-time witness that runs the real code path. A witness must not reach the network.
+   a run-time witness: a run of the real code that records the lines that it reaches. A witness
+   must not reach the network.
    `source` of the key names both methods and the count of required lines that the second method
    saw.
 3. `qfiles check` checks the tracked form of each question and each key (the module text of
    [`bench/wide.py`](bench/wide.py)).
 4. A blind answer: an agent with the small model of the plans gets only the text and the tree,
    with a shell and the toolchains. For a new or changed text, the blind answer is one run of arm
-   `C` (section 6). The blind answers of the first version ran outside the harness, with the same
-   means.
+   `C` (section 6). The blind answers of the 64 questions ran outside the harness when the keys
+   were made, with the same means.
 5. A referee (an agent of a maintainer) decides each line where the blind answer and the key
    differ: an error of the agent, an error of the key, or open. The referee reads the source. The
    key and the notes of the maker are evidence, not authority.
@@ -260,8 +261,10 @@ The blind answer and the referee can find an error that two derivations of one m
 
 - The maker, the blind solver and the referee are models of one provider. They can share an
   error.
-- Rust has no compiler proof on the real code. Its second method is a raw-text scan or a witness
-  with the released ruff 0.16.0, and the pin is 0.16.3.
+- Rust has no compiler proof on the real code. The second method of a Rust key is a raw-text scan
+  with no parser (the kinds `origins`, `overrides` and `writers`), or a run-time check with the
+  released ruff 0.16.0, its binary or its language server (the five other kinds). The pin is
+  0.16.3.
 - Some witnesses are partial: they saw only a part of the required lines (`source` gives the
   count). The Rust `taint` key has a witness only for the lines of `ruff_server`.
 - Some required lines count only by the convention "A thing counts when the code permits it", and
@@ -618,8 +621,10 @@ in "After a batch of the wide set" of [bench/README.md](bench/README.md).
   no key, and nothing about the fields of a result other than its lines.
 - **A batch:** the measures of each arm and the paired differences with their intervals, for the
   questions of its plan, its models and its recorded versions. A difference whose interval holds 0
-  shows no difference. A result does not extend to other questions, other products or other
-  agents.
+  shows no difference. A batch of a plan with only arm `C` gives the level of the control arm for
+  each question, language and kind, and its cost. It gives no paired difference, and it says
+  nothing about the effect of the plugin. A result does not extend to other questions, other
+  products or other agents.
 - **A batch of the wide set:** the measures of each arm for each language and each kind, and the
   paired differences with their intervals over the questions of a language or a kind, for the
   questions of its plan, at the pins of its products. A question with one correct answer is
