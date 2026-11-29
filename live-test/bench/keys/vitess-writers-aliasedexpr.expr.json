@@ -348,7 +348,7 @@
     "rule": "Many other types also have a field with the name `Expr`, and in many writes the variable gets its type only by inference, so only the type of the object tells a write of this field from a write of another field."
   },
   "key_file": null,
-  "source": "A Go program reads the type-checked syntax trees of the 70 packages that are `sqlparser` or import it, and lists each assignment to the field and each keyed element of a composite literal of `AliasedExpr`; it also looks for a take of the address, a store through a pointer, a decoder and a copy of a whole value, and finds 41 writes and 2 copies of a whole value. The second method is an earlier, independent analysis of the SSA form of the whole module that lists each store to the address of the field: it found the same 41 write lines, so it saw 34 of the 34 required lines.",
+  "source": "A Go program reads the type-checked syntax trees of the 70 packages that are `sqlparser` or import it, and lists each assignment to the field and each keyed element of a composite literal of `AliasedExpr`; it also looks for a take of the address, a store through a pointer, a decoder and a copy of a whole value, and finds 41 writes and 2 copies of a whole value. The second method is an independent analysis of the SSA form of the whole module that lists each store to the address of the field: it found the same 41 write lines, so it saw 34 of the 34 required lines.",
   "conventions": 6,
   "chains": {
     "go/vt/sqlparser/ast.go:2446": "the declaration of the field: it writes no default value (the answer sentence counts a declaration that gives one), but a reader can count the zero value that the language gives the field of each new AliasedExpr.",

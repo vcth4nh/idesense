@@ -14,8 +14,10 @@ The folder has two sets of questions:
   makers of the harness made these questions.
 - **The wide set.** It has one product for each of eight languages, and eight kinds of question.
   It has one question for each language and kind. A maker chose each target by hand and derived
-  its key. A second method checked the key, and a review decided each line where a blind answer
-  and the key differ ([METHOD.md](../../METHOD.md), section 3).
+  its key. A second method checked the key. A blind answer is an answer of an agent that gets
+  only the question text and the checkout of the product. A reviewer read the source and decided
+  each line where a blind answer and the key differ. The reviewer is a second agent of a
+  maintainer ([METHOD.md](../../METHOD.md), section 3).
 
 ## Files
 
@@ -55,14 +57,14 @@ task. The answer sentence says which line of each place counts. The task names n
 | `symbol` | The first set: the id of the symbol in the key file that `key_file` names: `go:<package path>.<name>`, `py:<dotted name>`, or `plant:<language>:<tree>:<name>` for a planted name. The wide set: the target of the question in the words of its task |
 | `name` | The first set: the name of the symbol in the question. The wide set: the target part of the question name |
 | `answer` | Three lists of `<path>:<line>`: `required`, `forbidden` and `not_counted` |
-| `pick` | How the question was chosen. `sample` is the kind of the pick: `hard` (a rule chose the symbol for one class of difficult case), `random` or `control` (a seeded choice among the symbols that fit a size condition), or `hand` (a maker chose the target by hand, so that the key is exact). `rule` is the sentence of the rule. For `hand`, `rule` says in one sentence what makes the question hard. See [METHOD.md](../../METHOD.md), section 5.1 |
-| `key_file`, `source` | `key_file`: the file from which the answer comes. It holds one record for each symbol of the tree, it is on the machine of the maintainers and not in git, and the tools of [keygen](../../keygen/README.md) make it again. `source`: one sentence that says how the answer was made, for example `name resolution of the Go compiler library (go/types)`. For the wide set, `key_file` is null, and `source` names the two methods of the maker. You do not need these fields to score an agent |
+| `pick` | How the question was chosen. `sample` is the kind of the pick: `hard` (a rule chose the symbol for one class of difficult case), `random` or `control` (a seeded choice among the symbols that fit a size condition), or `hand` (a maker chose the target by hand and derived the key). `rule` is the sentence of the rule. For `hand`, `rule` says in one sentence what makes the question hard. See [METHOD.md](../../METHOD.md), section 5.1 |
+| `key_file`, `source` | `key_file`: the file from which the answer comes. It holds one record for each symbol of the tree, it is on the machine of the maintainers and not in git, and the tools of [keygen](../../keygen/README.md) make it again. `source`: one sentence that says how the answer was made, for example `name resolution of the Go compiler library (go/types)`. For the wide set, `key_file` is null. `source` has two or three sentences: the derivation of the maker and the second method, with the count of required lines that the second method saw. You do not need these fields to score an agent |
 
 A key of the wide set has five more fields:
 
 | Field | Content |
 |---|---|
-| `conventions` | The version of the conventions that the key follows |
+| `conventions` | The version of the conventions that the key follows. The conventions are in the file `live-test/bench/wide-conventions.txt` |
 | `chains` | One sentence for each line of the three lists: why the line has its class. Read it when an answer and the key differ |
 | `hidden` | The mechanism that the task does not name |
 | `naive` | What a text search and a plain usage search give |
@@ -91,11 +93,17 @@ sets. A question of the wide set needs the checkout of its product at the pin.
    git clone --depth 1 --branch <pin> https://github.com/<repo> <checkout>
    ```
 
-   The benchmark gives the agent a copy with no agent instruction file of the product:
-   `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `.cursorrules` and `.github/copilot-instructions.md`,
-   and the folders `.claude` and `.cursor`. The copy also has no path of the field `left_out` of
-   the product in `live-test/bench/products.json`, for example the folder `.agents` of vitess and
-   ruff. Remove them from the checkout for a run that is comparable with the benchmark.
+   The benchmark gives the agent a copy of the checkout with none of these paths:
+
+   - the files `CLAUDE.md`, `AGENTS.md`, `GEMINI.md` and `.cursorrules`, in each folder;
+   - the file `.github/copilot-instructions.md`;
+   - the folders `.claude`, `.cursor`, `.idea` and `.venv`, in each folder;
+   - each path of the field `left_out` of the product in `live-test/bench/products.json`, for
+     example the folder `.agents` of vitess and ruff.
+
+   Remove them from the checkout for a run that is comparable with the benchmark. Keep the folder
+   `.git`: the score reads the files of the checkout with `git ls-files`. The copy of the
+   benchmark has no `.git` of the product. It is a new git repository with one commit.
 2. **Give the agent the question.** Replace `{root}` with the absolute path of the checkout, and
    give the text to the agent as its task, in the checkout:
 
@@ -174,12 +182,14 @@ planted tree have the paths and the line numbers of the checkout at the pin.
 ## A changed question or key
 
 A maintainer can change a key or the text of a question, in a commit that a maintainer reviews.
-The question keeps its name. Each batch records the SHA-256 of the question file and of the key
-file of each question. `bench qfiles rescore` scores the stored answers again with the present
-keys. After a change of a question text, one run of arm `C` with the small model answers the new
-text before a batch uses it. A batch before the change and a batch after it do not compare for
-this question. To compare a score with a batch of the maintainers, use the files of the same
-commit.
+The question keeps its name. A batch is a set of runs of the benchmark by the maintainers. The
+summaries of the batches are in `live-test/bench/ledger/`. Each batch records the SHA-256 of the
+question file and of the key file of each question. `bench qfiles rescore` scores the stored
+answers again with the present keys. After a change of a question text, the maintainers answer
+the new text one time with the control arm: an agent with no plugin tools. They review each line
+where this answer and the key differ. After this review, a batch can use the text. A batch before
+the change and a batch after it do not compare for this question. To compare a score with a batch
+of the maintainers, use the files of the same commit.
 
 ## More
 
