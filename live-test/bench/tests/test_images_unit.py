@@ -482,7 +482,7 @@ LYCHEE_CHECK = ("composer check-platform-reqs --no-dev && php -r '"
                 r'$map = require "vendor/composer/autoload_classmap.php"; require "vendor/autoload.php"; $n = 0; '
                 r'foreach ($map as $class => $file) { if (str_starts_with($file, getcwd() . "/app/")) { '
                 r'class_exists($class) || interface_exists($class) || trait_exists($class) || enum_exists($class) '
-                r'|| exit(1); $n++; } } echo "$n classes of app/ load\n";' "'")
+                r'|| exit(1); $n++; } } echo "$n classes of app/ load\n"; $n > 0 || exit(1);' "'")
 # The PHP code has no single quote; in products.json the value is this text (JSON writes "\n" as "\\n").
 
 
