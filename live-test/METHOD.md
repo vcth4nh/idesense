@@ -15,8 +15,8 @@ each instrument.
   a Python scan, from reflection in the interpreter of the product or from a run-time trace. A key
   of the wide set comes from a maker: an agent that derives the key of one question one time. No
   tracked program makes such a key again (section 3.5).
-  Each key source has a proof by a second method (section 3; for the wide set, where the machine
-  permits it: section 3.5). The audit and the agent batch use keys.
+  Each key source has a proof by a second method (section 3; for the wide set, section 3.5 tells
+  where the second method is no run of the real code). The audit and the agent batch use keys.
 
 A snapshot shows each change of the output: a field, an error text, a page limit. It cannot show
 an error that the IDE and the tool share. A key shows such an error, but it covers only the lines
@@ -58,7 +58,7 @@ tracked command is made by hand when the key is made.
 | Python callers | `callkeys pycalls`: the uses of the unique-name keys, with the outermost `def` that holds each use (from the syntax tree) | `callkeys tracecheck`: each call site that a trace of the test suite logs for the target and for its direct callers must be in a function of the key. |
 | Go callers through an interface value | `callkeys dynmake`: the static callers, and the callers that a run-time trace of the test suite logs (`gokeys trace` makes a copy of the tree in which each target logs its call stack; no line of a file moves) | Each traced caller must be a static caller, or it must hold a call site of an interface method that the target implements. A target that breaks this rule gets no key. |
 | Go call traces | `gokeys graph`: the call graph of the Linux build from the Go compiler library (`go/types`), with the calls through an embedded field and the calls through an interface of the tree. `tracekeys make` makes the trace key of a target from it. | Three proofs (section 3.4): `gokeys graph -check` compares the graph with the SSA form of the same build; each call that a run-time trace of the test suite logs into a function of the key must be a step of the graph or no step by the rule (for a key of the complete form, a step of the graph must also be a step of the key), and a reader checks the listed lines of the verdicts `key-line`, `package-level` and `dynamic` in the source (section 3.4); for four targets, a second, independent derivation of the keys gives the same lines (section 3.4). |
-| Wide set: the lines of one question | A maker (an agent) derives the key of one question one time, with a program of its own on a copy of the tree at the pin (section 3.5) | A second, independent method where the machine permits it, a check of the tracked form (`qfiles check`), a blind answer and a referee (section 3.5). The second method, the blind answers and the referees ran when the key was made, with no tracked command. |
+| Wide set: the lines of one question | A maker (an agent) derives the key of one question one time, with a program of its own on a copy of the tree at the pin (section 3.5) | A second, independent method (a run of the real code for most keys; section 3.5 tells the other cases), a check of the tracked form (`qfiles check`), a blind answer and a referee (section 3.5). No tracked command makes the second method, the blind answers or the verdicts of the referees again. |
 
 A planted tree exists because a Python method with a common name has no key that a scan can prove.
 The plant makes a common name whose key is known. In such a tree a text search finds the uses of
@@ -239,17 +239,18 @@ short text that says why the line has its class.
 
 1. A maker (an agent) picks the target and writes the task. It derives the key with a program on
    a copy of the tree at the pin.
-2. A second, independent method checks the key where the machine permits it. In most cases it is
-   a run-time witness: a run of the real code that records the lines that it reaches. A witness
-   must not reach the network.
+2. A second, independent method checks the key. In most cases it is a run-time witness: a run of
+   the real code that records the lines that it reaches. A witness must not reach the network. In
+   the other cases it is a second program, a raw-text scan or a run of another release of the
+   product (see the weak points below). For some keys it saw only a part of the required lines.
    `source` of the key names both methods and the count of required lines that the second method
    saw.
 3. `qfiles check` checks the tracked form of each question and each key (the module text of
    [`bench/wide.py`](bench/wide.py)).
 4. A blind answer: an agent gets only the text and the tree, with a shell. Its model is the model
    that the plans of the wide set name. For a new or changed text, the blind answer is one run of
-   arm `C` (section 6.1). The blind answers of the 64 questions ran outside the harness when the
-   keys were made. Those agents had the text, a copy of the tree, a shell and the toolchains of
+   arm `C` (section 6.1). The blind answers of the 64 questions are no records of the harness: agents outside the
+   harness made them. Those agents had the text, a copy of the tree, a shell and the toolchains of
    the languages (for example Go, Python, a JDK, Node, PHP and Rust with cargo). They could not
    build the whole product or install all its dependencies. A run of arm `C` in an image can do
    more.
@@ -260,16 +261,17 @@ short text that says why the line has its class.
    line becomes `not_counted`, or the task gets a plainer text, or the target changes, or the
    conventions change for all questions. A changed text gets a new blind answer (step 4).
 
-The blind answer and the referee can find an error that two derivations of one maker share.
+The blind answer and the referee are other agents than the maker. They can find an error that the
+derivation of the key and the second method share, because one maker made both.
 
 **The known weak points of the proof.**
 
 - The maker, the blind solver and the referee are models of one provider. They can share an
   error.
-- One model made each blind answer: the model that the plans of the wide set name. Where its
-  answers had open lines, the makers changed the set: a plainer task text, a new target, new
-  sentences of the conventions, or more `not_counted` lines. The open lines of another model get
-  this treatment only in the review of a batch (section 6.1). This model is also the model of arm
+- One model made each blind answer: the model that the plans of the wide set name. The set is fitted
+  to this one model. Each line that its blind answers left open is resolved in the set (step 6):
+  by a plainer task text, a new target, new sentences of the conventions, or more `not_counted`
+  lines. An open line of another model shows only in the review of a batch (section 6.1). This model is also the model of arm
   `C` in both plans of the wide set. So the control level of this model does not carry over to
   another model: it can be too low or too high for that model.
 - Rust has no compiler proof on the real code. The Rust product of the set is ruff, and its pin in
@@ -595,7 +597,9 @@ steps:
    section 3.5, step 5. The verdict file `bench/keys/verdicts/<name>.jsonl` keeps each verdict
    with the SHA-256 of the key file that the verdict judged, so that a later batch does not ask
    again. A verdict of another state of the key is old, and the referee decides again.
-3. After a key error, the key changes as above, and the report uses the present keys
+3. After a key error, a key maker changes the key in a commit that a maintainer reviews (the
+   paragraph "A key can change" of section 6, and step 4 of "After a batch of the wide set" in
+   [bench/README.md](bench/README.md)). The report uses the present keys
    (`triage report -rescore`).
 4. After an open line, the rule for an unclear case applies (section 3.5, step 6).
 5. A new blind answer is one run of arm `C` with the model that the plans of the wide set name, in
@@ -671,7 +675,8 @@ in "After a batch of the wide set" of [bench/README.md](bench/README.md).
   too narrow for a small group, so it excludes 0 more often than one time in 20 when the group has
   no real difference. The tables of the paired differences by language and by kind have up to 16
   groups (8 languages and 8 kinds) for each model and pair of arms. Each group has an interval for
-  each of the five measures of `PAIRED`. So some intervals exclude 0 by chance. A group value is a
+  each of the five measures of `PAIRED` (a list in `bench/triage.py`: F1, exact, cost in USD, seconds
+  and tool calls). So some intervals exclude 0 by chance. A group value is a
   hint for where to look, not a proof.
 - **A gain needs room.** When the control is already exact, a plugin arm cannot show a gain. In
   the batch `calls2` (`bench/ledger/2026-11-20-calls2.md`), arm `C` has the mean exact 1.000 for

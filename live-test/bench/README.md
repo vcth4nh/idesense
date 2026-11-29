@@ -464,7 +464,8 @@ The rules of the review are in [METHOD.md](../METHOD.md), section 6.1. These are
    - **A new target.** A new target is a new question with a new name (see "A new question"). The
      commit that adds it also removes the old question, its key and its verdict file. Each plan
      that names the old question gets the new name, in the order that the `rule` of the plan
-     gives. `./live-test/run.py bench qfiles check`, `./live-test/run.py bench verdicts check` and
+     gives (the field `rule` of a plan file says in one sentence how its questions are chosen and
+     ordered; `planfile check` reports a question name that does not exist). `./live-test/run.py bench qfiles check`, `./live-test/run.py bench verdicts check` and
      `./live-test/run.py bench planfile check <plan>` print `0 problems`.
    - **A change of the conventions.** The file `wide-conventions.txt` gets a new version, in a
      commit that a maintainer reviews. A change of its paragraph changes each question text of the
