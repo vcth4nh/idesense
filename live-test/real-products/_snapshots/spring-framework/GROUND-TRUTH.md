@@ -88,18 +88,20 @@ The window observations used IntelliJ IDEA 2026.3 (IU-263.7307.200).
   (`Anonymous in nullReturningBeanPostProcessor() in AnnotationConfigApplicationContextTests`,
   lines 190, 207 and 218). For a nested class the tool gives only the name of the class, and
   the list shows "Name in Outer".
+- **spring-framework: `impls-HandlerMapping-webmvc` has an anonymous class and a lambda.** The
+  tool gives 21 implementations: the 21 entries of Go to Implementation ("Choose Implementation
+  of HandlerMapping (21 found)", IntelliJ IDEA IU-263.7307.200). Two of them have no name of
+  their own, and each has the text of its list entry as its name, with no `qualifiedName`.
+  `Anonymous in mapping in AbstractUrlHandlerMappingTests` (kind `CLASS`) is the anonymous
+  subclass of `AbstractUrlHandlerMapping` in the field `mapping`. The row of the kind `LAMBDA`
+  (`spring-webmvc/src/test/java/org/springframework/web/servlet/handler/HandlerMappingIntrospectorTests.java`,
+  line 178) has the name
+  `request -> {...} in getMatchableWhereHandlerMappingDoesNotImplementMatchableInterface() in HandlerMappingIntrospectorTests`.
+  The list shows `{...}` for the body of a lambda, also when the body is an expression: the
+  source is `request -> new HandlerExecutionChain(new Object())`. For a nested class the tool
+  gives only the name of the class, and the list shows "Name in Outer" (7 of the 21 entries).
 - **spring-framework: parked rows.** Each of these rows shows an open defect (see "Parked
   rows" in `live-test/CONVENTIONS.md`).
-  - `impls-HandlerMapping-webmvc` (#386): the tool gives 21 implementations. Go to
-    Implementation shows "Choose Implementation of HandlerMapping (21 found)". 20 rows are equal
-    to the list, also `Anonymous in mapping in AbstractUrlHandlerMappingTests`, the anonymous
-    subclass of `AbstractUrlHandlerMapping` in the field `mapping`. The row of the kind
-    `LAMBDA`
-    (`spring-webmvc/src/test/java/org/springframework/web/servlet/handler/HandlerMappingIntrospectorTests.java`,
-    line 178) has the name
-    `request -> new HandlerExecutionChain(new in getMatchableWhereHandlerMappingDoesNotImplementMatchableInterface() in org.springframework.web.servlet.handler.HandlerMappingIntrospectorTests`.
-    The list shows
-    `request -> {...} in getMatchableWhereHandlerMappingDoesNotImplementMatchableInterface() in HandlerMappingIntrospectorTests`.
   - `hier-sub-BeanPostProcessor-d20` (#304): the anonymous class at
     `GenericApplicationContextTests.java`, line 615, gets the `qualifiedName`
     `org.springframework.beans.factory.support.BeanDefinitionBuilder#setRole`, a method of
