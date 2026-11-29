@@ -33,6 +33,7 @@ B="${BENCH_ROOT:-$HOME/dev/idesense-bench}"
 | `images.py`, `image/Dockerfile`, `image/entry.sh` | The product images, their build and their gate |
 | `build.py`, `ide/bench-ide.sh` | The plugin build under test, and the start, stop and status of a benchmark IDE |
 | `triage.py`, `ledger/` | The report of a batch, and one tracked summary for each batch |
+| `verdicts.py`, `keys/verdicts/<name>.jsonl` | The verdicts of a referee on the differences between the answers of a batch and a key, and their check (format: the module text of `verdicts.py`) |
 | `notes.json` | The note texts of arm `PFN`: for each language, a text for each tool |
 | `tests/` | The unit tests and their transcript fixtures |
 
@@ -311,15 +312,19 @@ The arms `PFR` and `PFL` read their rows from `$B/additions.json` (format in the
 
 ```bash
 ./live-test/run.py bench triage report -batch <batch>   # runs.jsonl and summary.md in $B/runs/<batch>.triage/
+./live-test/run.py bench triage report -batch <batch> -rescore   # the tables with the scores of the present keys (after a key change)
 ./live-test/run.py bench triage table -batch <batch>    # one line for each run
 ./live-test/run.py bench triage ledger -batch <batch>   # the tracked summary live-test/bench/ledger/<date>-<batch>.md
+./live-test/run.py bench triage diffs -batch <batch>    # diffs.jsonl in $B/runs/<batch>.triage/: each difference between an answer and its key
 ```
 
-`summary.md` has the tables "Batch", "By question, model and arm", "Paired differences",
-"Adoption" and "Flags". The ledger summary holds the plan, the recorded versions (with the agent
-version of each image), the plugin versions and the image ids of the run records, and these
-tables, and no path and no transcript text. A maintainer compares two batches by reading their
-summaries: [METHOD.md](../METHOD.md), section 6, says what must be equal.
+`summary.md` has the tables "Batch", "Memory limit", "By question, model and arm",
+"By language, model and arm", "By kind, model and arm", "Paired differences",
+"Paired differences by language", "Paired differences by kind", "Adoption" and "Flags". The
+ledger summary holds the plan, the recorded versions (with the agent version of each image), the
+plugin versions and the image ids of the run records, and these tables, and no path and no
+transcript text. A maintainer compares two batches by reading their summaries:
+[METHOD.md](../METHOD.md), section 6, says what must be equal.
 
 ## Procedures
 

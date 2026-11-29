@@ -15,8 +15,8 @@ import tempfile
 import unittest
 from unittest import mock
 
-from bench import qfiles, runner, triage
-from common import settings
+from bench import qfiles, runner, triage, verdicts
+from common import manifest, settings, trees
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FIXTURES = os.path.join(HERE, "fixtures", "triage")
@@ -644,6 +644,98 @@ class TablesTest(unittest.TestCase):
                          [(r["arm_label"], r["model"], r["runs"], r["ide_first"], r["share"]) for r in rows])
 
 
+# Three questions of the wide set (the kinds trace and writers) and one of the first set (the family refs).
+KEYS = {"vitess-trace-a": {"lang": "go", "family": "trace"}, "vitess-writers-b": {"lang": "go", "family": "writers"},
+        "ruff-trace-c": {"lang": "rust", "family": "trace"}, "caddy-refs-d": {"lang": "go", "family": "refs"}}
+A, B, C, D = KEYS
+
+
+class GroupTablesTest(unittest.TestCase):
+    def test_group_rows_take_the_mean_over_the_questions(self):
+        records = [run("C", question=A, sc=score(2, 0, 0)), run("C", question=B, sc=score(1, 0, 1)),
+                   run("C", question=B, n=2, sc=score(1, 0, 1)), run("C", "invalid", question=C),
+                   run("C", question=D, sc=score(2, 0, 0))]
+        rows = triage.group_rows(records, KEYS, "lang")
+        self.assertEqual([("first", "go", OPUS, "C"), ("wide", "go", OPUS, "C"), ("wide", "rust", OPUS, "C")],
+                         [(r["set"], r["group"], r["model"], r["arm_label"]) for r in rows])
+        first, go, rust = rows
+        # The exact share of the group is the mean of the questions (1.0 and 0.0), not 1/3 of the runs.
+        self.assertEqual((2, 3, 0, 0.5), (go["questions"], go["runs"], go["excluded"], go["exact"]))
+        self.assertAlmostEqual((1.0 + 2 * 1.0 * 0.5 / 1.5) / 2, go["f1"])
+        self.assertEqual((0, 0, 1, None, None),
+                         (rust["questions"], rust["runs"], rust["excluded"], rust["f1"], rust["exact"]))
+        self.assertEqual((1, 1.0), (first["questions"], first["exact"]))
+        kinds = triage.group_rows(records, KEYS, "family")
+        self.assertEqual([("first", "refs"), ("wide", "trace"), ("wide", "writers")],
+                         [(r["set"], r["group"]) for r in kinds])
+        self.assertEqual((1, 1, 1, 1.0), tuple(kinds[1][k] for k in ("questions", "runs", "excluded", "exact")))
+        self.assertEqual([], triage.paired_group_rows(records, KEYS, "lang"))      # arm C only: no pair
+
+    def test_group_rows_follow_the_order_of_the_sets_the_languages_and_the_kinds(self):
+        keys = {"x-config": {"lang": "rust", "family": "config"}, "x-trace": {"lang": "go", "family": "trace"},
+                "y-refs": {"lang": "python", "family": "refs"}, "y-impls": {"lang": "go", "family": "impls"},
+                "z-trace": {"lang": "cobol", "family": "trace"}}
+        records = [run("C", question=q, sc=score(1, 0, 0)) for q in keys] + [
+            run("PF", question="x-trace", sc=score(1, 0, 0)),
+            run("C", question="x-trace", model=HAIKU, sc=score(1, 0, 0))]
+        self.assertEqual([("first", "go", OPUS, "C"), ("first", "python", OPUS, "C"), ("wide", "go", HAIKU, "C"),
+                          ("wide", "go", OPUS, "C"), ("wide", "go", OPUS, "PF"), ("wide", "rust", OPUS, "C"),
+                          ("wide", "cobol", OPUS, "C")],
+                         [(r["set"], r["group"], r["model"], r["arm_label"])
+                          for r in triage.group_rows(records, keys, "lang")])
+        self.assertEqual([("first", "refs"), ("first", "impls"), ("wide", "trace"), ("wide", "trace"),
+                          ("wide", "trace"), ("wide", "config")],
+                         [(r["set"], r["group"]) for r in triage.group_rows(records, keys, "family")])
+
+    def test_paired_group_rows_have_the_bootstrap_over_the_questions_of_the_group(self):
+        records = [run("C", question=A, sc=score(2, 0, 0)), run("PF", question=A, sc=score(1, 0, 1)),
+                   run("C", question=B, sc=score(1, 0, 1)), run("PF", question=B, sc=score(2, 0, 0))]
+        rows = triage.paired_group_rows(records, KEYS, "lang")
+        self.assertEqual([("wide", "go", OPUS, "PF", "C", 2)],
+                         [(r["set"], r["group"], r["model"], r["arm_label"], r["base_label"], r["questions"])
+                          for r in rows])
+        row = rows[0]
+        self.assertEqual((0.5, 0.5), (row["exact_arm"], row["exact_base"]))
+        self.assertEqual(triage.bootstrap([r["exact_diff"] for r in triage.paired(records)]),
+                         (row["exact_diff"], row["exact_low"], row["exact_high"]))
+
+    def test_memory_rows_count_the_runs_at_the_limit_for_each_product(self):
+        keys = {"vitess-trace-a": {"product": "vitess"}, "ruff-trace-c": {"product": "ruff"}}
+        records = [dict(run("C", question="vitess-trace-a"), oom_killed=True),
+                   dict(run("C", question="vitess-trace-a", n=2), oom_killed=False),
+                   dict(run("C", question="vitess-trace-a", n=3), oom_killed=None),
+                   run("C", question="ruff-trace-c")]                       # no field: an older runner
+        self.assertEqual([{"product": "ruff", "runs": 1, "oom_killed": 0, "not_read": 1, "ids": []},
+                          {"product": "vitess", "runs": 3, "oom_killed": 1, "not_read": 1, "ids": [records[0]["id"]]}],
+                         triage.memory_rows(records, keys))
+
+
+class DiffsTest(unittest.TestCase):
+    def test_differences_of_the_answers_of_a_batch(self):
+        key = {"tree": "t", "answer": {"required": ["a.go:1", "a.go:2"], "forbidden": ["b.go:1"],
+                                       "not_counted": ["c.go:1"]},
+               "chains": {"a.go:1": "ch a1", "a.go:2": "ch a2", "b.go:1": "ch b1", "c.go:1": "ch c1"}}
+        first = {"tree": "t", "answer": {"required": ["a.go:1"], "forbidden": [], "not_counted": []}}   # no chains
+        q = "x-trace-q"
+        c1 = run("C", question=q, answer=["a.go:1", "b.go:1", "c.go:1", "d.go:9", "vendor/x.go:1"])
+        c2 = run("C", question=q, n=2, answer=["a.go:1", "a.go:2"])
+        pf = run("PF", question=q, answer=["a.go:1"])
+        y = run("C", question="y-refs", answer=[])
+        records = [c1, c2, pf, run("C", "timeout", question=q, n=3),
+                   run("C", "invalid", question=q, n=4, answer=["z.go:1"]), y]
+        rows = triage.differences(records, {q: key, "y-refs": first}, {"t": {"a.go", "b.go", "c.go", "d.go"}})
+        self.assertEqual([
+            {"question": q, "line": "a.go:2", "kind": "missed", "runs": 2, "answers": 3, "arms": {"C": 1, "PF": 1},
+             "ids": sorted([c1["id"], pf["id"]]), "chain": "ch a2"},
+            {"question": q, "line": "b.go:1", "kind": "forbidden", "runs": 1, "answers": 3, "arms": {"C": 1},
+             "ids": [c1["id"]], "chain": "ch b1"},
+            {"question": q, "line": "d.go:9", "kind": "not_in_key", "runs": 1, "answers": 3, "arms": {"C": 1},
+             "ids": [c1["id"]], "chain": None},
+            {"question": "y-refs", "line": "a.go:1", "kind": "missed", "runs": 1, "answers": 1, "arms": {"C": 1},
+             "ids": [y["id"]], "chain": None}], rows)
+        self.assertEqual(["C", "PF"], list(rows[0]["arms"]))
+
+
 class ReportTest(unittest.TestCase):
     def setUp(self):
         d = self.tmp = tempfile.mkdtemp()
@@ -653,9 +745,14 @@ class ReportTest(unittest.TestCase):
         slots = os.path.join(d, "slots.json")
         write(slots, json.dumps({"demo": {"slot": "s1", "path": ROOT, "product": "demo"}}))
         self.runs = os.path.join(d, "runs")
+        write(os.path.join(d, "trees", "demo.manifest"),
+              "".join(f"{'0' * 64}  {p}\n" for p in ("pkg/a.go", "pkg/b.go", "pkg/c.go", "pkg/d.go", "pkg/e.go",
+                                                     "pkg/f.go")))
         # The repository root is the temporary folder: no git repository, so no slug (RepoSlugTest).
         for target, name, value in ((qfiles, "KEYS", self.keys), (triage, "SLOTS_FILE", slots),
-                                    (triage, "RUNS", self.runs), (settings, "repo_root", lambda: d)):
+                                    (triage, "RUNS", self.runs), (settings, "repo_root", lambda: d),
+                                    (trees, "TREES", os.path.join(d, "trees")),
+                                    (verdicts, "VERDICTS", os.path.join(self.keys, "verdicts"))):
             patcher = mock.patch.object(target, name, value)
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -673,7 +770,9 @@ class ReportTest(unittest.TestCase):
         self.c.update(versions, started="2026-11-17T23:59:59+00:00")
         self.stopped = run("PS", "stopped", aid="rule", stop=5, first_tools=["ToolSearch", ide("ide_find_usages")],
                            tools={"ToolSearch": 1, ide("ide_find_usages"): 4}, cost=None)
-        self.stopped.update(versions, plugin_version_end="2.2.0-dev.02", started="2026-11-18T00:01:00+00:00")
+        # A stopped run has no answer and no score (the runner writes both only with an answer).
+        self.stopped.update(versions, plugin_version_end="2.2.0-dev.02", started="2026-11-18T00:01:00+00:00",
+                            answer=None)
         put_run(self.batch, self.pf, fixture_lines("transcript.jsonl"), fixture_lines("proxy.jsonl"))
         put_run(self.batch, self.c, [use("u1", "Bash", {"command": "grep -rn Widget ."}), result("u1", "x")])
         put_run(self.batch, self.stopped, [use("u1", "ToolSearch"), use("u2", ide("ide_find_usages"))])
@@ -700,9 +799,12 @@ class ReportTest(unittest.TestCase):
         with open(path, encoding="utf-8") as f:
             text = f.read()
         headings = [line for line in text.splitlines() if line.startswith("## ")]
-        self.assertEqual(["## Batch", "## By question, model and arm", "## Paired differences", "## Adoption",
+        self.assertEqual(["## Batch", "## Memory limit", "## By question, model and arm",
+                          "## By language, model and arm", "## By kind, model and arm", "## Paired differences",
+                          "## Paired differences by language", "## Paired differences by kind", "## Adoption",
                           "## Flags"], headings)
         for line in ("| ok | 2 |", "| stopped | 1 |", "| set aside | 1 |", "| unfinished | 1 |",
+                     "| left out (changed question) | 0 |",
                      "| total cost (USD) | 0.6234 |", f"| `{QUESTION}` | {OPUS} | PF | 1 | ok 1 | 0.400 |",
                      f"| PS-rule-stop-5 | {OPUS} | 1 | 1 | 1.000 |",
                      f"| plugin_wrong_control_right | 1 | `{self.pf['id']}` |"):
@@ -712,6 +814,88 @@ class ReportTest(unittest.TestCase):
         self.assertTrue(paired[0].startswith(f"| {OPUS} | PF | C | `{QUESTION}` | 0.400 | 1.000 | -0.600 |"),
                         paired[0])
         self.assertTrue(paired[1].startswith(f"| {OPUS} | PF | C | all | 0.400 | 1.000 | -0.600 |"), paired[1])
+
+    def test_report_has_the_memory_limit_section(self):
+        killed = dict(run("C", n=2, sc=score(3, 0, 0), answer=self.c["answer"]), oom_killed=True)
+        put_run(self.batch, killed)
+        with open(triage.report(self.batch, self.out), encoding="utf-8") as f:
+            text = f.read()
+        self.assertIn(f"| demo | 4 | 1 | 3 | `{killed['id']}` |", text)
+        with open(os.path.join(self.out, "runs.jsonl"), encoding="utf-8") as f:
+            row = next(r for r in map(json.loads, f) if r["id"] == killed["id"])
+        self.assertEqual(["id", "question", "model", "arm_label", "n", "outcome", "oom_killed"], list(row)[:7])
+        self.assertIs(True, row["oom_killed"])
+
+    def test_memory_limit_names_a_left_out_run_at_the_limit(self):
+        put_run(self.batch, dict(self.pf, question_sha256="0" * 64, oom_killed=True))   # an old text, at the limit
+        put_run(self.batch, dict(self.c, question_sha256="0" * 64, oom_killed=False))   # an old text
+        with mock.patch.object(qfiles, "QUESTIONS", os.path.join(self.tmp, "tracked", "questions")):
+            with open(triage.report(self.batch, self.out), encoding="utf-8") as f:
+                text = f.read()
+            _, ledger_text = self.ledger()
+        sentence = (f"| demo | 1 | 0 | 1 | - |\n\nThe table leaves out 1 run whose question file changed after the run "
+                    f"and whose container reached its memory limit: `{self.pf['id']}`.\n\n## By question")
+        self.assertIn(sentence, text)
+        self.assertIn(sentence, ledger_text)
+
+    def test_report_leaves_out_the_runs_of_a_changed_question(self):
+        questions = os.path.join(self.tmp, "tracked", "questions")
+        write(os.path.join(questions, QUESTION + ".md"), "The task.\n")
+        sha = manifest.file_sha256(os.path.join(questions, QUESTION + ".md"))
+        put_run(self.batch, dict(self.pf, question_sha256="0" * 64))       # the old text
+        put_run(self.batch, dict(self.c, question_sha256=sha))             # the present text
+        later = dict(run("PF", n=2, sc=score(3, 0, 0), answer=self.c["answer"]), question_sha256=sha)
+        put_run(self.batch, later)                                          # the batch went on after the change
+        with mock.patch.object(qfiles, "QUESTIONS", questions):
+            path = triage.report(self.batch, self.out)
+            _, ledger_text = self.ledger()
+        with open(os.path.join(self.out, "runs.jsonl"), encoding="utf-8") as f:
+            self.assertEqual(sorted([self.c["id"], self.stopped["id"], later["id"]]),
+                             [r["id"] for r in map(json.loads, f)])
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        self.assertIn("| left out (changed question) | 1 |", text)
+        self.assertIn(f"The tables leave out 1 run whose question file changed after the run: `{QUESTION}`.", text)
+        self.assertIn("| left-out runs | 1 | 0.5000 |", ledger_text)
+
+    def test_report_with_rescore_uses_the_scores_of_the_present_keys(self):
+        put_run(self.batch, dict(self.pf, score=score(2, 0, 1)))       # a score of an earlier key: f1 0.8
+
+        def pf_line(*options):
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(0, triage.main(["report", "-batch", "b1", *options]))
+            with open(os.path.join(self.runs, "b1.triage", "summary.md"), encoding="utf-8") as f:
+                text = f.read()
+            return text, next(l for l in text.splitlines() if l.startswith(f"| `{QUESTION}` | {OPUS} | PF |"))
+        text, line = pf_line()
+        self.assertTrue(line.startswith(f"| `{QUESTION}` | {OPUS} | PF | 1 | ok 1 | 0.800 |"), line)
+        self.assertNotIn("-rescore", text)
+        text, line = pf_line("-rescore")
+        self.assertTrue(line.startswith(f"| `{QUESTION}` | {OPUS} | PF | 1 | ok 1 | 0.400 |"), line)
+        self.assertIn("The tables show the scores with the present tracked keys (-rescore): 1 run got a score that "
+                      "differs from the stored score. The count holds each run of the tables with an answer, also a "
+                      "run whose score no table uses (an outcome other than ok, for example invalid or error).", text)
+
+    def test_report_with_rescore_gives_a_left_out_run_no_new_score(self):
+        put_run(self.batch, dict(self.pf, score=score(2, 0, 1), question_sha256="0" * 64))   # an old text and key
+        put_run(self.batch, dict(self.c, score=score(2, 0, 1)))                              # an earlier key
+        with mock.patch.object(qfiles, "QUESTIONS", os.path.join(self.tmp, "tracked", "questions")):
+            batch, rows, _ = triage._triage(self.batch, rescore=True)
+            with open(triage.report(self.batch, self.out, rescore=True), encoding="utf-8") as f:
+                text = f.read()
+        self.assertEqual([(self.pf["id"], score(2, 0, 1))], [(r["id"], r["score"]) for r in batch["left_out"]])
+        self.assertEqual(sorted([self.c["id"], self.stopped["id"]]), [row["id"] for row in rows])
+        self.assertNotIn(f"| `{QUESTION}` | {OPUS} | PF |", text)
+        self.assertIn("(-rescore): 1 run got a score that differs from the stored score.", text)
+
+    def test_rescore_gives_the_flag_plugin_wrong_control_right_the_new_scores(self):
+        put_run(self.batch, dict(self.c, score=score(2, 0, 1)))   # not exact; exact with the present key
+        for rescore in (False, True):
+            with self.subTest(rescore=rescore):
+                triage.report(self.batch, self.out, rescore=rescore)
+                with open(os.path.join(self.out, "runs.jsonl"), encoding="utf-8") as f:
+                    pf = next(r for r in map(json.loads, f) if r["id"] == self.pf["id"])
+                self.assertIs(rescore, pf["plugin_wrong_control_right"])
 
     def test_report_reads_records_with_and_without_login(self):
         # A record of a runner before the field `login` has no `login` (self.pf, self.stopped).
@@ -763,6 +947,19 @@ class ReportTest(unittest.TestCase):
             triage.report(self.batch, self.out)
         self.assertIn("'demo-refs-gone'", str(e.exception))
 
+    def test_report_has_the_tables_by_language_and_by_kind(self):
+        with open(triage.report(self.batch, self.out), encoding="utf-8") as f:
+            text = f.read()
+        self.assertIn(f"| first | go | {OPUS} | C | 1 | 1 | 1.000 | 1.000 | 1.000 | 1.000 | 0.1234 | 12.0 | 3.0 | 2.0 "
+                      "| 0.0 | - | 0 |", text)
+        self.assertIn(f"| first | refs | {OPUS} | PF | 1 | 1 | 0.400 |", text)
+        self.assertTrue(any(line.startswith(f"| first | go | {OPUS} | PF | C | 1 | 0.400 | 1.000 | -0.600 |")
+                            for line in text.splitlines()), text)
+        self.assertIn("for a model and an arm. The columns questions, runs and excluded are counts. Each other value "
+                      "is the mean over the questions of the value of each question.", text)
+        self.assertIn("The column runs holds the same runs as the line runs of the section Batch: also the excluded "
+                      "and the stopped runs, but no left-out run.", text)
+
     def test_report_names_the_arms_with_the_base_PF(self):
         with open(triage.report(self.batch, self.out), encoding="utf-8") as f:
             text = f.read()
@@ -788,13 +985,70 @@ class ReportTest(unittest.TestCase):
         with open(os.path.join(self.out, "runs.jsonl"), encoding="utf-8") as f:
             self.assertEqual([keys_run["id"]], [row["id"] for row in map(json.loads, f) if row["repo_access"]])
 
+    # ------------------------------------------------------------ diffs
+
+    def test_diffs_writes_the_list_and_marks_each_verdict(self):
+        sha = manifest.file_sha256(os.path.join(self.keys, QUESTION + ".json"))
+        write(os.path.join(self.keys, "verdicts", QUESTION + ".jsonl"), "".join(json.dumps(o) + "\n" for o in (
+            {"question": QUESTION, "line": "pkg/d.go:20", "kind": "missed", "verdict": "agent error",
+             "reason": "The answer missed a use.", "key_sha256": sha},
+            {"question": QUESTION, "line": "pkg/e.go:2", "kind": "missed", "verdict": "key error",
+             "reason": "The use is test code.", "key_sha256": "0" * 64})))
+        path, counts = triage.diffs(self.batch, self.out)
+        self.assertEqual(os.path.join(self.out, "diffs.jsonl"), path)
+        with open(path, encoding="utf-8") as f:
+            rows = [json.loads(line) for line in f]
+        self.assertEqual(["question", "line", "kind", "key_sha256", "runs", "answers", "arms", "ids", "chain",
+                          "verdict", "reason", "old"], list(rows[0]))
+        self.assertEqual([("pkg/c.go:12", "forbidden", None, None), ("pkg/d.go:20", "missed", "agent error", False),
+                          ("pkg/e.go:2", "missed", "key error", True)],
+                         [(r["line"], r["kind"], r["verdict"], r["old"]) for r in rows])
+        self.assertTrue(all((r["key_sha256"], r["runs"], r["answers"], r["arms"], r["ids"])
+                            == (sha, 1, 2, {"PF": 1}, [self.pf["id"]]) for r in rows), rows)
+        self.assertEqual({"differences": 3, "questions": 1, "present": 1, "old": 1, "none": 1}, counts)
+
+    def test_cli_diffs_prints_the_path_and_the_counts(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(0, triage.main(["diffs", "-batch", "b1"]))
+        self.assertEqual([os.path.join(self.runs, "b1.triage", "diffs.jsonl"),
+                          "3 differences in 1 question: 0 with a verdict of the present key, 0 with a verdict of "
+                          "another key state, 3 with no verdict"], out.getvalue().splitlines())
+
+    def test_diffs_with_a_broken_verdict_file_exits_2(self):
+        verdict = {"question": QUESTION, "line": "pkg/d.go:20", "kind": "missed", "verdict": "open",
+                   "reason": "Not decided.", "key_sha256": "0" * 64}
+        for text, reason in (("{not json", "no JSON object"),
+                             (json.dumps(dict(verdict, line=["pkg/d.go:20"])), "the line is no text"),
+                             (json.dumps(dict(verdict, kind={"k": 1})), "the kind {'k': 1} is not one of")):
+            with self.subTest(reason=reason):
+                write(os.path.join(self.keys, "verdicts", QUESTION + ".jsonl"), text + "\n")
+                out, err = io.StringIO(), io.StringIO()
+                with contextlib.redirect_stderr(err), contextlib.redirect_stdout(out):
+                    self.assertEqual(2, triage.main(["diffs", "-batch", "b1"]))
+                self.assertIn(f"{QUESTION}.jsonl:1: {reason}", err.getvalue())
+                self.assertEqual(("", 1), (out.getvalue(), len(err.getvalue().splitlines())))
+                self.assertFalse(os.path.exists(os.path.join(self.runs, "b1.triage", "diffs.jsonl")))
+
+    def test_diffs_leaves_out_a_run_of_a_changed_question(self):
+        put_run(self.batch, dict(self.pf, question_sha256="0" * 64))       # the old text
+        later = run("PF", n=2, sc=score(2, 0, 1), answer=["pkg/a.go:3", "pkg/d.go:20"])
+        put_run(self.batch, later)
+        with mock.patch.object(qfiles, "QUESTIONS", os.path.join(self.tmp, "tracked", "questions")):
+            path, counts = triage.diffs(self.batch, self.out)
+        with open(path, encoding="utf-8") as f:
+            rows = [json.loads(line) for line in f]
+        self.assertEqual([("pkg/e.go:2", "missed", 1, 2, [later["id"]])],
+                         [(r["line"], r["kind"], r["runs"], r["answers"], r["ids"]) for r in rows])
+        self.assertEqual((1, 1), (counts["differences"], counts["none"]))
+
     # ------------------------------------------------------------ ledger
 
-    def ledger(self, **statuses):
+    def ledger(self, rescore=False, **statuses):
         counts = {"b1": dict(dict.fromkeys(qfiles.STATUSES, 0), equal=3, **statuses), "other": {"different": 5}}
-        with mock.patch.object(qfiles, "rescore", return_value=counts) as rescore:
-            path = triage.ledger(self.batch, self.ledger_dir)
-        rescore.assert_called_once_with(self.runs, batch="b1")
+        with mock.patch.object(qfiles, "rescore", return_value=counts) as patched:
+            path = triage.ledger(self.batch, self.ledger_dir, rescore=rescore)
+        patched.assert_called_once_with(self.runs, batch="b1")
         with open(path, encoding="utf-8") as f:
             return path, f.read()
 
@@ -888,6 +1142,56 @@ class ReportTest(unittest.TestCase):
         _, text = self.ledger(different=1)
         self.assertIn("Note: 1 run was scored with an earlier key. ", text)
 
+    def test_ledger_with_rescore_says_which_scores_the_tables_show(self):
+        _, text = self.ledger(different=2)
+        self.assertIn("The tables show the stored scores.", text)
+        _, text = self.ledger(rescore=True, different=2)
+        self.assertIn("The command `python3 -m bench.triage ledger -batch b1 -rescore` (run from `live-test`)", text)
+        self.assertIn("Note: 2 runs were scored with an earlier key. ", text)
+        self.assertIn("The tables show the scores with the present tracked keys (-rescore).", text)
+        self.assertNotIn("The tables show the stored scores.", text)
+
+    def test_ledger_note_does_not_count_a_left_out_run(self):
+        # Both runs have a score of an earlier key, and qfiles.rescore counts both. The PF run is left out.
+        put_run(self.batch, dict(self.pf, score=score(2, 0, 1), question_sha256="0" * 64))
+        put_run(self.batch, dict(self.c, score=score(2, 0, 1)))
+        with mock.patch.object(qfiles, "QUESTIONS", os.path.join(self.tmp, "tracked", "questions")):
+            _, text = self.ledger(different=2)
+        self.assertIn("| left-out runs | 1 | 0.5000 |", text)
+        self.assertIn("Note: 1 run was scored with an earlier key. ", text)
+
+    def test_ledger_takes_the_date_also_from_a_left_out_run(self):
+        put_run(self.batch, dict(self.c, question_sha256="0" * 64))        # the earliest run answered an old text
+        with mock.patch.object(qfiles, "QUESTIONS", os.path.join(self.tmp, "tracked", "questions")):
+            path, text = self.ledger()
+        self.assertEqual(os.path.join(self.ledger_dir, "2026-11-17-b1.md"), path)
+        self.assertIn("The first run of the batch started on 2026-11-17 (UTC).", text)
+        self.assertIn("| left-out runs | 1 | 0.1234 |", text)
+
+    def test_report_and_ledger_of_a_batch_whose_runs_are_all_left_out(self):
+        for rec in (self.pf, self.c, self.stopped):
+            put_run(self.batch, dict(rec, question_sha256="0" * 64))
+        with mock.patch.object(qfiles, "QUESTIONS", os.path.join(self.tmp, "tracked", "questions")):
+            with open(triage.report(self.batch, self.out), encoding="utf-8") as f:
+                text = f.read()
+            path, ledger_text = self.ledger()
+        with open(os.path.join(self.out, "runs.jsonl"), encoding="utf-8") as f:
+            self.assertEqual("", f.read())
+        self.assertEqual(os.path.join(self.ledger_dir, "2026-11-17-b1.md"), path)
+        for part in (text, ledger_text):
+            self.assertIn("| left out (changed question) | 3 |", part)
+            self.assertIn(f"The tables leave out 3 runs whose question file changed after the run: `{QUESTION}`.",
+                          part)
+            # Each table after "Batch" has no row, and no run has a flag.
+            sections = {section.split("\n", 1)[0]: section for section in part.split("\n## ")}
+            for heading in ("Memory limit", "By question, model and arm", "By language, model and arm",
+                            "By kind, model and arm", "Paired differences", "Paired differences by language",
+                            "Paired differences by kind", "Adoption"):
+                self.assertTrue(sections[heading].rstrip().endswith("---|"), sections[heading])
+            self.assertIn("| ide_calls | 0 | - |", part)
+        self.assertIn("| runs of the batch | 0 | 0.0000 |", ledger_text)
+        self.assertIn("| left-out runs | 3 | 0.6234 |", ledger_text)
+
     def test_ledger_of_a_batch_with_no_start_time_is_a_value_error(self):
         for rec in (self.pf, self.c, self.stopped):
             write(os.path.join(self.batch, rec["id"], "run.json"), json.dumps(dict(rec, started=None)))
@@ -934,7 +1238,7 @@ class ReportTest(unittest.TestCase):
                           "4"], next(line for line in lines if "stop-5" in line).split())
 
     def test_cli_exit_2_for_a_missing_batch(self):
-        for command in ("report", "table", "ledger"):
+        for command in ("report", "table", "ledger", "diffs"):
             with self.subTest(command=command):
                 err = io.StringIO()
                 with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()), \
@@ -947,6 +1251,14 @@ class ReportTest(unittest.TestCase):
         with contextlib.redirect_stdout(out):
             self.assertEqual(0, triage.main(["report", "-batch", "b1"]))
         self.assertEqual(os.path.join(self.runs, "b1.triage", "summary.md"), out.getvalue().strip())
+
+    def test_rescore_with_no_manifest_of_the_tree_exits_2(self):
+        os.remove(os.path.join(self.tmp, "trees", "demo.manifest"))
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(2, triage.main(["report", "-batch", "b1", "-rescore"]))
+        self.assertIn("demo.manifest", err.getvalue())
+        self.assertTrue(err.getvalue().startswith("triage: FileNotFoundError: "))
 
     def test_cli_exit_2_for_a_record_with_no_question_and_no_challenge(self):
         rec = run("P", n=2)
