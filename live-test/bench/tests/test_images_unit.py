@@ -644,6 +644,16 @@ BACKSTAGE_REMOVAL = ('find "$t" -name .git -prune -o -type d -name node_modules 
 
 
 class RecipeTest(unittest.TestCase):
+    def test_the_caddy_and_beets_warm_scripts(self):
+        # The build runs 4 jobs, as vitess; the test baseline keeps one package at a time.
+        caddy = warm_text("caddy")
+        self.assertIn("(cd \"$t\" && go mod download && go build -p 4 ./...)", caddy)
+        self.assertIn("go test -count=1 -p 1 ./... > /tmp/warm.log 2>&1", caddy)
+        self.assertEqual(image.TEST_COMMANDS["caddy"], f"{image.XDG} go test -count=1 -p 1 ./...")
+        # The environment is a dependency folder in the tree, as for django.
+        self.assertEqual(['(cd "$t" && UV_PYTHON_DOWNLOADS=never uv sync --locked --python 3.12)',
+                          'remove_instruction_files "$t/.venv"'], warm_text("beets").splitlines())
+
     def test_the_django_recipe(self):
         self.assertEqual({"versions": {"python_version": "python3 --version | cut -d' ' -f2",
                                        "uv_version": "uv --version | cut -d' ' -f2"},
