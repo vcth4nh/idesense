@@ -209,7 +209,7 @@ class TrackedManifestTest(unittest.TestCase):
         for name, pin in tracked["ides"].items():
             self.assertEqual({"version", "build"}, set(pin), name)
         self.assertEqual({"name": "claude-code", "version": "2.1.326"}, tracked["agent"])
-        self.assertEqual({"base", "node", "go", "uv", "jdk17", "maven", "php", "composer", "vitess_go"},
+        self.assertEqual({"base", "node", "go", "uv", "jdk17", "maven", "php", "composer", "vitess_go", "rust"},
                          set(tracked["image"]))
         self.assertTrue(tracked["image"]["base"].startswith("ubuntu:24.04"), tracked["image"]["base"])
         for tool in ("node", "go", "uv", "jdk17", "php", "composer", "vitess_go"):
@@ -217,6 +217,11 @@ class TrackedManifestTest(unittest.TestCase):
             self.assertRegex(tracked["image"][tool]["sha256"], "^[0-9a-f]{64}$", tool)
         self.assertEqual({"version", "sha512"}, set(tracked["image"]["maven"]))
         self.assertRegex(tracked["image"]["maven"]["sha512"], "^[0-9a-f]{128}$")
+        rust = tracked["image"]["rust"]
+        self.assertEqual({"version", "rustc_sha256", "cargo_sha256", "std_sha256", "src_sha256", "rustfmt_sha256",
+                          "clippy_sha256"}, set(rust))
+        for field in set(rust) - {"version"}:
+            self.assertRegex(rust[field], "^[0-9a-f]{64}$", field)
         self.assertEqual(["claude-haiku-5-5", "claude-opus-5-5"], tracked["models"])
         self.assertEqual(os.path.join(settings.live_test_root(), "manifest.json"), manifest.PATH)
 

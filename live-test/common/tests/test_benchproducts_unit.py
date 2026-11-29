@@ -81,7 +81,7 @@ class TrackedTableTest(unittest.TestCase):
         self.assertEqual([3, 3] + [0] * 8, [e["plants"] for e in benchproducts.PRODUCTS.values()])
         self.assertEqual({"vitess": [".agents/"], "ruff": [".agents/"]},
                          {p: e["left_out"] for p, e in benchproducts.PRODUCTS.items() if e["left_out"]})
-        self.assertEqual(["caddy", "beets", "vitess", "django", "jitsi-videobridge", "webpack", "lychee"],
+        self.assertEqual(["caddy", "beets", "vitess", "django", "jitsi-videobridge", "webpack", "lychee", "ruff"],
                          [p for p, e in benchproducts.PRODUCTS.items() if e["image"]])
 
     def test_the_ides_and_the_derived_values(self):
@@ -109,7 +109,7 @@ class ProblemsTest(unittest.TestCase):
 
     def test_an_image_names_its_setup_files(self):
         self.assertEqual({"caddy": [], "beets": [], "vitess": [], "django": ["constraints.txt"],
-                          "jitsi-videobridge": [], "webpack": [], "lychee": []},
+                          "jitsi-videobridge": [], "webpack": [], "lychee": [], "ruff": []},
                          {p: e["image"]["setup"] for p, e in benchproducts.PRODUCTS.items() if e["image"]})
         table = changed(("products.caddy.image.setup", ["constraints.txt", "a-b_c.1"]))
         self.assertEqual([], benchproducts.problems(table, tracked_folders()))

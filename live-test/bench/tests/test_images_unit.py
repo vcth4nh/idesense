@@ -275,7 +275,11 @@ class BuildTest(unittest.TestCase):
                 f"MAVEN_VERSION={tools['maven']['version']}", f"MAVEN_SHA512={tools['maven']['sha512']}",
                 f"PHP_VERSION={tools['php']['version']}", f"PHP_SHA256={tools['php']['sha256']}",
                 f"COMPOSER_VERSION={tools['composer']['version']}", f"COMPOSER_SHA256={tools['composer']['sha256']}",
-                f"VITESS_GO_VERSION={tools['vitess_go']['version']}", f"VITESS_GO_SHA256={tools['vitess_go']['sha256']}"]
+                f"VITESS_GO_VERSION={tools['vitess_go']['version']}", f"VITESS_GO_SHA256={tools['vitess_go']['sha256']}",
+                f"RUST_VERSION={tools['rust']['version']}", f"RUSTC_SHA256={tools['rust']['rustc_sha256']}",
+                f"CARGO_SHA256={tools['rust']['cargo_sha256']}", f"RUST_STD_SHA256={tools['rust']['std_sha256']}",
+                f"RUST_SRC_SHA256={tools['rust']['src_sha256']}", f"RUSTFMT_SHA256={tools['rust']['rustfmt_sha256']}",
+                f"CLIPPY_SHA256={tools['rust']['clippy_sha256']}"]
         self.assertEqual(["docker", "build", "--progress=plain"]
                          + [part for arg in args for part in ("--build-arg", arg)]
                          + ["-t", "idesense-bench-caddy:p2", "/ctx"], self.build_command())
@@ -562,6 +566,26 @@ class RecipeTest(unittest.TestCase):
         self.assertIn('https://go.dev/dl/go${VITESS_GO_VERSION}.linux-amd64.tar.gz', stage)
         self.assertIn("ENV PATH=/usr/local/go/bin:/home/ubuntu/go/bin:$PATH", stage)
         self.assertIn("go mod download && go build -p 4 ./...", warm_text("vitess"))
+
+    def test_the_ruff_recipe(self):
+        self.assertEqual({"versions": {"rust_version": "rustc --version | cut -d' ' -f2"},
+                          "check": "cargo check --workspace --frozen && "
+                                   "cargo test -p ruff_python_trivia_integration_tests --frozen",
+                          "setup": []},
+                         benchproducts.PRODUCTS["ruff"]["image"])
+        stage = stage_text("ruff")
+        self.assertEqual("FROM base AS ruff-tools", stage.splitlines()[0])
+        for part in ("rustc-${RUST_VERSION}-x86_64-unknown-linux-gnu", "cargo-${RUST_VERSION}-x86_64-unknown-linux-gnu",
+                     "rust-std-${RUST_VERSION}-x86_64-unknown-linux-gnu", "rust-src-${RUST_VERSION}",
+                     "rustfmt-${RUST_VERSION}-x86_64-unknown-linux-gnu",
+                     "clippy-${RUST_VERSION}-x86_64-unknown-linux-gnu", "sha256sum -c",
+                     "https://static.rust-lang.org/dist/", "--prefix=/usr/local --disable-ldconfig"):
+            self.assertIn(part, stage)
+        self.assertNotIn("rustup", "\n".join(dockerfile_code()))
+        self.assertNotIn("rust-analyzer", stage)
+        warm = warm_text("ruff")
+        self.assertIn("cargo fetch --locked && cargo check --workspace --locked -j 4", warm)
+        self.assertIn("cargo test -p ruff_python_trivia_integration_tests --locked -j 4 --no-run", warm)
 
 
 class GateTest(TmpTestCase):

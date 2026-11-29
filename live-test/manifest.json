@@ -62,6 +62,15 @@
     "vitess_go": {
       "version": "1.26.7",
       "sha256": "ffb5f8de10c62550dfddab66b36b57030721e0a44a3218e9e1181d7b59f121ca"
+    },
+    "rust": {
+      "version": "1.97.1",
+      "rustc_sha256": "1c441e430c1cca49dff54a8d59c41038bf6f79f7b8756596cb2f36511a015eba",
+      "cargo_sha256": "90cbeb8adfe8ca0fcbe01a18bd9b99d3e5e98fd29c003032828ebf3ffba0e4ed",
+      "std_sha256": "45b927ecf776b9645ca2ed5b287fc6814824a073c30c7c5d5c0ad4425295ecee",
+      "src_sha256": "59f02b4f23fd8d7193a3cb17ea192255ccf02f1109783d7988521334891d27ae",
+      "rustfmt_sha256": "810f7dcfe64bdaf3e10cbe942274f76cdab2ffca813bfafc75e9d86a6809f039",
+      "clippy_sha256": "66f93a616bc84939e116e960599b3bc122be7b51f6562bad71011a64a9293dc3"
     }
   },
   "models": [

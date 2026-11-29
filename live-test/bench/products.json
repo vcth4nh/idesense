@@ -33,6 +33,9 @@
                                       "node_version": "node --version | sed 's/^v//'"},
                          "check": "composer check-platform-reqs --no-dev && php -r '$map = require \"vendor/composer/autoload_classmap.php\"; require \"vendor/autoload.php\"; $n = 0; foreach ($map as $class => $file) { if (str_starts_with($file, getcwd() . \"/app/\")) { class_exists($class) || interface_exists($class) || trait_exists($class) || enum_exists($class) || exit(1); $n++; } } echo \"$n classes of app/ load\\n\"; $n > 0 || exit(1);'",
                          "setup": []}},
-    "ruff": {"lang": "rust", "ide": null, "plants": 0, "left_out": [".agents/"], "image": null}
+    "ruff": {"lang": "rust", "ide": null, "plants": 0, "left_out": [".agents/"],
+             "image": {"versions": {"rust_version": "rustc --version | cut -d' ' -f2"},
+                       "check": "cargo check --workspace --frozen && cargo test -p ruff_python_trivia_integration_tests --frozen",
+                       "setup": []}}
   }
 }

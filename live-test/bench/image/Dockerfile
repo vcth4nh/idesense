@@ -147,6 +147,38 @@ RUN curl -fsSLo /tmp/go.tar.gz "https://go.dev/dl/go${VITESS_GO_VERSION}.linux-a
  && rm /tmp/go.tar.gz
 ENV PATH=/usr/local/go/bin:/home/ubuntu/go/bin:$PATH
 
+# ruff: Rust from the component archives of the release on static.rust-lang.org, with no rustup. The components are
+# rustc, cargo and rust-std (the "minimal" profile of rustup), rust-src, rustfmt and clippy. A default install of Rust
+# has rustfmt and clippy, and the scripts of ruff call them. The SHA-256 of each archive is that of the channel
+# manifest https://static.rust-lang.org/dist/channel-rust-<RUST_VERSION>.toml, the same value as <archive>.sha256.
+# With no rustup, no proxy rust-analyzer is on the path, and cargo reads no rust-toolchain.toml. Each install.sh
+# installs below /usr/local.
+FROM base AS ruff-tools
+ARG RUST_VERSION
+ARG RUSTC_SHA256
+ARG CARGO_SHA256
+ARG RUST_STD_SHA256
+ARG RUST_SRC_SHA256
+ARG RUSTFMT_SHA256
+ARG CLIPPY_SHA256
+RUN <<'EOF'
+set -eu
+install_component() {
+  curl -fsSLo "/tmp/rust/$1.tar.gz" "https://static.rust-lang.org/dist/$1.tar.gz"
+  echo "$2  /tmp/rust/$1.tar.gz" | sha256sum -c -
+  tar -xzf "/tmp/rust/$1.tar.gz" -C /tmp/rust --no-same-owner
+  "/tmp/rust/$1/install.sh" --prefix=/usr/local --disable-ldconfig
+}
+mkdir /tmp/rust
+install_component "rustc-${RUST_VERSION}-x86_64-unknown-linux-gnu" "${RUSTC_SHA256}"
+install_component "cargo-${RUST_VERSION}-x86_64-unknown-linux-gnu" "${CARGO_SHA256}"
+install_component "rust-std-${RUST_VERSION}-x86_64-unknown-linux-gnu" "${RUST_STD_SHA256}"
+install_component "rust-src-${RUST_VERSION}" "${RUST_SRC_SHA256}"
+install_component "rustfmt-${RUST_VERSION}-x86_64-unknown-linux-gnu" "${RUSTFMT_SHA256}"
+install_component "clippy-${RUST_VERSION}-x86_64-unknown-linux-gnu" "${CLIPPY_SHA256}"
+rm -rf /tmp/rust
+EOF
+
 FROM ${PRODUCT}-tools AS product
 ARG PRODUCT
 ARG SLOTS_ROOT
@@ -185,6 +217,10 @@ EOF
 # composer checks the PHP and the extensions of the image, and it skips only imagick. The .gitignore of the tree names
 # /vendor and node_modules. vitess: as caddy, the module cache and the build cache of one build of each package, with
 # no test run; the go command runs 4 jobs (-p 4). The tree has no vendor folder; both caches are below /home/ubuntu.
+# ruff: each crate of the lock in the registry below /home/ubuntu (`cargo fetch` also gets the crates of the tests and
+# of the other platforms), then the check of each package of the workspace, then the build of the tests of one small
+# crate with no run (ruff_python_trivia_integration_tests; most of its tests are insta snapshot tests). The gate check
+# runs the same check and these tests. cargo runs 4 jobs (-j 4). The .gitignore of the tree names target/.
 # A branch reads a setup file at /tmp/setup/<name>. The function
 # remove_instruction_files removes the agent instruction files below the installed dependency folders that a branch
 # gives it; `find` follows no link. A call with no folder fails and removes nothing. After each branch, the step checks
@@ -221,6 +257,9 @@ for t in */*/; do
       remove_instruction_files "$t/vendor" "$t/node_modules" ;;
     vitess)
       (cd "$t" && go mod download && go build -p 4 ./...) ;;
+    ruff)
+      (cd "$t" && cargo fetch --locked && cargo check --workspace --locked -j 4 \
+        && cargo test -p ruff_python_trivia_integration_tests --locked -j 4 --no-run) ;;
     *)
       echo "unknown PRODUCT '$PRODUCT'" >&2
       exit 2 ;;
