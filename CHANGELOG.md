@@ -31,6 +31,13 @@ The changelog of the older project, from before the rebrand to IdeSense, is in
   example `x -> {...} in plain() in Lambdas`. The name was the first 40 characters of the source
   text, the enclosing method and the qualified name of the class. The kind, the position and the
   `qualifiedName` of the row do not change (#386).
+- `ide_explain_symbol` lists the lambdas and method references of a Java functional interface in
+  `implementations`, as `ide_find_implementations` does, inside its limit of 10 implementations.
+  The list was empty, and `implementationsTruncated` was `false` (#393).
+- `ide_find_implementations` no longer gives the lambda and method reference rows of a Java
+  functional interface for a `default` or a `static` method of the interface. Only the single
+  abstract method has them, as in Go to Implementation. `ide_explain_symbol` follows the same
+  rule (#393).
 
 ## [2.2.0] - 2026-11-27
 
