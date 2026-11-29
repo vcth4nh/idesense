@@ -26,6 +26,11 @@ The changelog of the older project, from before the rebrand to IdeSense, is in
   lists it. Its `name` is the text that the Go to Implementation list shows for it (for example
   `Anonymous in make() in JHolder`, the file name for a Kotlin object expression, `anonymous` for a
   TypeScript class expression), and its `qualifiedName` is `null` (#277).
+- `ide_find_implementations` gives the row of a Java lambda (kind `LAMBDA`) or method reference
+  (kind `METHOD_REFERENCE`) the text of the Go to Implementation list of the IDE as its `name`, for
+  example `x -> {...} in plain() in Lambdas`. The name was the first 40 characters of the source
+  text, the enclosing method and the qualified name of the class. The kind, the position and the
+  `qualifiedName` of the row do not change (#386).
 
 ## [2.2.0] - 2026-11-27
 
