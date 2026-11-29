@@ -474,6 +474,22 @@ class BuildTest(unittest.TestCase):
             self.assertIn("\nARG SLOTS_ROOT\n", stage, stage.splitlines()[0])
 
 
+class RecipeTest(unittest.TestCase):
+    def test_the_django_recipe(self):
+        self.assertEqual({"versions": {"python_version": "python3 --version | cut -d' ' -f2",
+                                       "uv_version": "uv --version | cut -d' ' -f2"},
+                          "check": "UV_OFFLINE=1 uv pip check --python .venv/bin/python && cd tests && "
+                                   "../.venv/bin/python runtests.py --parallel 1 check_framework",
+                          "setup": ["constraints.txt"]}, benchproducts.PRODUCTS["django"]["image"])
+        self.assertEqual("FROM beets-tools AS django-tools", stage_text("django").splitlines()[0])
+        warm = warm_text("django")
+        for part in ("UV_PYTHON_DOWNLOADS=never uv venv --python 3.12 .venv",
+                     "uv pip sync --python .venv/bin/python --only-binary :all: /tmp/setup/constraints.txt",
+                     "uv pip install --python .venv/bin/python --no-deps -e .",
+                     'remove_instruction_files "$t/.venv"'):
+            self.assertIn(part, warm)
+
+
 class GateTest(TmpTestCase):
     def run_gate(self, path=f"{trees.SLOTS_ROOT}/6d51/vitess", left_out=(".agents/",), check_rc=0):
         """The gate of vitess with the check `go vet ./...`, on a fake image where each other check passes. The check

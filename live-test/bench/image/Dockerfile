@@ -66,6 +66,9 @@ RUN curl -fsSLo /tmp/uv.tar.gz "https://github.com/astral-sh/uv/releases/downloa
  && tar -xzf /tmp/uv.tar.gz -C /usr/local/bin --strip-components=1 --no-same-owner \
  && rm /tmp/uv.tar.gz
 
+# django: uv of the beets stage and the Python 3.12 of the base.
+FROM beets-tools AS django-tools
+
 FROM ${PRODUCT}-tools AS product
 ARG PRODUCT
 ARG SLOTS_ROOT
@@ -92,7 +95,9 @@ EOF
 
 # Warm caches. caddy: module cache, build cache, and one run of the baseline test command in each
 # tree (a failed test does not stop the build; the gate checks the tests). beets: the locked
-# environment with the system Python 3.12. A branch reads a setup file at /tmp/setup/<name>. The function
+# environment with the system Python 3.12. django: an environment with the system Python 3.12, the packages of
+# constraints.txt from wheels only, and Django as an editable install, as the setup of Django for its own tests
+# (tests/runtests.py imports django). A branch reads a setup file at /tmp/setup/<name>. The function
 # remove_instruction_files removes the agent instruction files below the installed dependency folders that a branch
 # gives it; `find` follows no link. A call with no folder fails and removes nothing. After each branch, the step
 # checks that git status of the tree is clean, and that each file below /home/ubuntu and the tree belongs to `ubuntu`.
@@ -110,6 +115,11 @@ for t in */*/; do
       rm -rf /tmp/xdg /tmp/warm.log ;;
     beets)
       (cd "$t" && UV_PYTHON_DOWNLOADS=never uv sync --locked --python 3.12) ;;
+    django)
+      (cd "$t" && UV_PYTHON_DOWNLOADS=never uv venv --python 3.12 .venv \
+        && uv pip sync --python .venv/bin/python --only-binary :all: /tmp/setup/constraints.txt \
+        && uv pip install --python .venv/bin/python --no-deps -e .)
+      remove_instruction_files "$t/.venv" ;;
     *)
       echo "unknown PRODUCT '$PRODUCT'" >&2
       exit 2 ;;
