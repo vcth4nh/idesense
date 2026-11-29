@@ -144,6 +144,7 @@ Requirements:
    | Product | The check proves, with no network | Build | Image | Check |
    |---|---|---|---|---|
    | django | the virtual environment has a consistent set of the pinned packages, and Django runs one test package from the tree | 1 min | 1.97GB | 2 s |
+   | webpack | the type check of the project (lib, bin, tooling, setup, examples, declarations) passes with the installed packages | 3 min | 3.79GB | 43 s |
 
 7. **Benchmark IDEs.** Build the plugin and start the benchmark IDEs with it:
    `./live-test/run.py bench build -start` (see "The plugin build under test").
