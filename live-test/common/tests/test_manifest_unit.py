@@ -209,9 +209,10 @@ class TrackedManifestTest(unittest.TestCase):
         for name, pin in tracked["ides"].items():
             self.assertEqual({"version", "build"}, set(pin), name)
         self.assertEqual({"name": "claude-code", "version": "2.1.326"}, tracked["agent"])
-        self.assertEqual({"base", "node", "go", "uv", "jdk17", "maven", "php", "composer"}, set(tracked["image"]))
+        self.assertEqual({"base", "node", "go", "uv", "jdk17", "maven", "php", "composer", "imagick"},
+                         set(tracked["image"]))
         self.assertTrue(tracked["image"]["base"].startswith("ubuntu:24.04"), tracked["image"]["base"])
-        for tool in ("node", "go", "uv", "jdk17", "php", "composer"):
+        for tool in ("node", "go", "uv", "jdk17", "php", "composer", "imagick"):
             self.assertEqual({"version", "sha256"}, set(tracked["image"][tool]), tool)
             self.assertRegex(tracked["image"][tool]["sha256"], "^[0-9a-f]{64}$", tool)
         self.assertEqual({"version", "sha512"}, set(tracked["image"]["maven"]))

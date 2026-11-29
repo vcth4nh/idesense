@@ -101,26 +101,34 @@ RUN curl -fsSLo /tmp/maven.tar.gz "https://repo.maven.apache.org/maven2/org/apac
  && rm /tmp/maven.tar.gz
 ENV JAVA_HOME=/opt/jdk PATH=/opt/jdk/bin:/opt/maven/bin:$PATH MAVEN_OPTS=-Xmx3g
 
-# lychee: PHP from the source archive of php.net, and composer from getcomposer.org. php.net gives no binary of PHP
-# 8.4, and Ubuntu 24.04 has PHP 8.3. The SHA-256 of PHP is that of the .tar.gz file in
-# https://www.php.net/releases/index.php?json&version=8.4. The SHA-256 of composer is that of
-# https://getcomposer.org/download/<COMPOSER_VERSION>/composer.phar.sha256sum. The flags give each extension of the
-# lock of lychee and each extension that the Dockerfile and the CI workflows of lychee install, with three
-# exceptions. imagick and redis are PECL builds, and the image does not have them: only the dev requirements of
-# lychee name imagick, and it needs ImageMagick. opcache is a shared module of PHP 8.4, and no php.ini loads it. The
-# default extensions of PHP 8.4 give the rest. intl needs libicu-dev; pgsql and pdo_pgsql need libpq-dev. pdo_mysql,
-# pdo_pgsql and pgsql connect only to a database server: the image has none, and the tests of lychee use SQLite. The
-# image keeps phpdbg, the debugger of PHP. --with-libdir names the multiarch folder of the libraries: the ldap check
-# of PHP looks for its library in <dir>/<libdir>. PHP goes to /usr/local, the default prefix.
+# lychee: PHP from the source archive of php.net, imagick from PECL, and composer from getcomposer.org. php.net gives
+# no binary of PHP 8.4, and Ubuntu 24.04 has PHP 8.3. The SHA-256 of PHP is that of the .tar.gz file in
+# https://www.php.net/releases/index.php?json&version=8.4. PECL publishes no checksum: the SHA-256 of
+# https://pecl.php.net/get/imagick-<IMAGICK_VERSION>.tgz is that of a first download. The files of that archive are
+# the files of the tag <IMAGICK_VERSION> of https://github.com/Imagick/imagick, and php_imagick.h has the version in
+# place of @PACKAGE_VERSION@. The SHA-256 of composer is that of
+# https://getcomposer.org/download/<COMPOSER_VERSION>/composer.phar.sha256sum. The image has each extension of the
+# lock of lychee and each extension of the PHP setup step of the test job of the lychee CI
+# (.github/workflows/php_tests.yml); the default extensions of PHP 8.4 give a part of them. intl is not in that list,
+# but the test setup of lychee needs it (symfony/string), and the setup-php action of the CI loads it by default. Of
+# the extensions of the Dockerfile of lychee, the image does not have redis (a PECL build), and no ini file loads
+# opcache (a shared module of PHP 8.4). intl needs libicu-dev; pgsql and pdo_pgsql need libpq-dev; imagick needs the
+# ImageMagick development package, and phpize needs autoconf. The file imagick.ini of the scan folder
+# /usr/local/etc/php/conf.d loads imagick; the image has no php.ini. pdo_mysql, pdo_pgsql and pgsql connect only to a
+# database server: the image has none, and the tests of lychee use SQLite. The image keeps phpdbg, the debugger of
+# PHP. --with-libdir names the multiarch folder of the libraries: the ldap check of PHP looks for its library in
+# <dir>/<libdir>. PHP goes to /usr/local, the default prefix.
 FROM base AS lychee-tools
 ARG PHP_VERSION
 ARG PHP_SHA256
+ARG IMAGICK_VERSION
+ARG IMAGICK_SHA256
 ARG COMPOSER_VERSION
 ARG COMPOSER_SHA256
 RUN apt-get update \
  && apt-get install -y --no-install-recommends pkg-config libxml2-dev libsqlite3-dev libssl-dev libcurl4-openssl-dev \
       zlib1g-dev libonig-dev libsodium-dev libzip-dev libldap-dev libpng-dev libjpeg-turbo8-dev libwebp-dev \
-      libfreetype-dev libicu-dev libpq-dev \
+      libfreetype-dev libicu-dev libpq-dev autoconf libmagickwand-dev \
  && rm -rf /var/lib/apt/lists/*
 RUN curl -fsSLo /tmp/php.tar.gz "https://www.php.net/distributions/php-${PHP_VERSION}.tar.gz" \
  && echo "${PHP_SHA256}  /tmp/php.tar.gz" | sha256sum -c - \
@@ -129,6 +137,7 @@ RUN curl -fsSLo /tmp/php.tar.gz "https://www.php.net/distributions/php-${PHP_VER
  && rm /tmp/php.tar.gz \
  && cd /tmp/php \
  && ./configure --enable-option-checking=fatal --disable-cgi --with-libdir=lib/x86_64-linux-gnu \
+      --with-config-file-scan-dir=/usr/local/etc/php/conf.d \
       --enable-bcmath --enable-exif --enable-gd --with-jpeg --with-webp --with-freetype --enable-mbstring \
       --with-openssl --with-curl --with-zlib --with-ldap --with-sodium --with-zip --enable-intl --enable-pcntl \
       --with-pdo-mysql --with-pdo-pgsql --with-pgsql \
@@ -136,6 +145,20 @@ RUN curl -fsSLo /tmp/php.tar.gz "https://www.php.net/distributions/php-${PHP_VER
  && make install \
  && cd / \
  && rm -rf /tmp/php
+RUN curl -fsSLo /tmp/imagick.tgz "https://pecl.php.net/get/imagick-${IMAGICK_VERSION}.tgz" \
+ && echo "${IMAGICK_SHA256}  /tmp/imagick.tgz" | sha256sum -c - \
+ && mkdir /tmp/imagick \
+ && tar -xzf /tmp/imagick.tgz -C /tmp/imagick --strip-components=1 --no-same-owner "imagick-${IMAGICK_VERSION}" \
+ && rm /tmp/imagick.tgz \
+ && cd /tmp/imagick \
+ && phpize \
+ && ./configure --with-imagick \
+ && make -j4 \
+ && make install \
+ && mkdir -p /usr/local/etc/php/conf.d \
+ && echo "extension=imagick" > /usr/local/etc/php/conf.d/imagick.ini \
+ && cd / \
+ && rm -rf /tmp/imagick
 RUN curl -fsSLo /usr/local/bin/composer "https://getcomposer.org/download/${COMPOSER_VERSION}/composer.phar" \
  && echo "${COMPOSER_SHA256}  /usr/local/bin/composer" | sha256sum -c - \
  && chmod 755 /usr/local/bin/composer
@@ -177,7 +200,7 @@ EOF
 # and `dependency:go-offline` does not get it. Then the branch removes the logs of the Kotlin daemon and the JVM
 # files that the build left in /tmp. Maven runs one job. The .gitignore of the tree names target/. lychee: the locked
 # composer packages with no script of the product and no composer plugin, then the locked npm packages with no script.
-# composer checks the PHP and the extensions of the image, and it skips only imagick. The .gitignore of the tree names
+# composer checks the PHP and each extension of the lock in the image. The .gitignore of the tree names
 # /vendor and node_modules. A branch reads a setup file at /tmp/setup/<name>. The function
 # remove_instruction_files removes the agent instruction files below each dependency folder in the tree that a branch
 # gives it; `find` follows no link. A call with no folder fails and removes nothing. A package cache in the home
@@ -213,7 +236,7 @@ for t in */*/; do
         && mvn -B -ntp test -Dtest=ByteBufferUtilsKtTest,RtpExtensionTypeTest,JvbLastNKtTest)
       rm -rf /tmp/kotlin-daemon.* /tmp/hsperfdata_ubuntu ;;
     lychee)
-      (cd "$t" && composer install --no-scripts --no-plugins --no-interaction --no-progress --ignore-platform-req=ext-imagick \
+      (cd "$t" && composer install --no-scripts --no-plugins --no-interaction --no-progress \
         && npm ci --ignore-scripts --no-audit --no-fund)
       remove_instruction_files "$t/vendor" "$t/node_modules" ;;
     *)

@@ -291,7 +291,8 @@ PIN_ARGS = {"BASE_IMAGE": ("image", "base"), "NODE_VERSION": ("image", "node", "
             "JDK17_VERSION": ("image", "jdk17", "version"), "JDK17_SHA256": ("image", "jdk17", "sha256"),
             "MAVEN_VERSION": ("image", "maven", "version"), "MAVEN_SHA512": ("image", "maven", "sha512"),
             "PHP_VERSION": ("image", "php", "version"), "PHP_SHA256": ("image", "php", "sha256"),
-            "COMPOSER_VERSION": ("image", "composer", "version"), "COMPOSER_SHA256": ("image", "composer", "sha256")}
+            "COMPOSER_VERSION": ("image", "composer", "version"), "COMPOSER_SHA256": ("image", "composer", "sha256"),
+            "IMAGICK_VERSION": ("image", "imagick", "version"), "IMAGICK_SHA256": ("image", "imagick", "sha256")}
 
 
 class PinError(Exception):

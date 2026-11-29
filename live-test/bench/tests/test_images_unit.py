@@ -285,7 +285,8 @@ class BuildTest(unittest.TestCase):
                 f"JDK17_VERSION={tools['jdk17']['version']}", f"JDK17_SHA256={tools['jdk17']['sha256']}",
                 f"MAVEN_VERSION={tools['maven']['version']}", f"MAVEN_SHA512={tools['maven']['sha512']}",
                 f"PHP_VERSION={tools['php']['version']}", f"PHP_SHA256={tools['php']['sha256']}",
-                f"COMPOSER_VERSION={tools['composer']['version']}", f"COMPOSER_SHA256={tools['composer']['sha256']}"]
+                f"COMPOSER_VERSION={tools['composer']['version']}", f"COMPOSER_SHA256={tools['composer']['sha256']}",
+                f"IMAGICK_VERSION={tools['imagick']['version']}", f"IMAGICK_SHA256={tools['imagick']['sha256']}"]
         self.assertEqual(["docker", "build", "--progress=plain"]
                          + [part for arg in args for part in ("--build-arg", arg)]
                          + ["-t", "idesense-bench-caddy:p2", "/ctx"], self.build_command())
@@ -489,7 +490,7 @@ class BuildTest(unittest.TestCase):
             self.assertIn("\nARG SLOTS_ROOT\n", stage, stage.splitlines()[0])
 
 
-LYCHEE_CHECK = ("composer check-platform-reqs --no-dev && php -r '"
+LYCHEE_CHECK = ("composer check-platform-reqs && php -r '"
                 r'$map = require "vendor/composer/autoload_classmap.php"; require "vendor/autoload.php"; $n = 0; '
                 r'foreach ($map as $class => $file) { if (str_starts_with($file, getcwd() . "/app/")) { '
                 r'class_exists($class) || interface_exists($class) || trait_exists($class) || enum_exists($class) '
@@ -562,14 +563,22 @@ class RecipeTest(unittest.TestCase):
                      "--with-curl", "--with-zlib", "--with-ldap", "--with-sodium", "--with-zip", "--enable-intl",
                      "--enable-pcntl", "--with-pdo-mysql", "--with-pdo-pgsql", "--with-pgsql", " libicu-dev ",
                      " libpq-dev ", "make -j4", "https://www.php.net/distributions/php-${PHP_VERSION}.tar.gz",
-                     "https://getcomposer.org/download/${COMPOSER_VERSION}/composer.phar"):
+                     "https://getcomposer.org/download/${COMPOSER_VERSION}/composer.phar",
+                     "--with-config-file-scan-dir=/usr/local/etc/php/conf.d"):
             self.assertIn(flag, stage)
+        # imagick: the PECL archive of the pinned release, its SHA-256 checked, built with phpize; one file of the
+        # scan folder loads it.
+        for part in (" autoconf ", " libmagickwand-dev ", "ARG IMAGICK_VERSION", "ARG IMAGICK_SHA256",
+                     'curl -fsSLo /tmp/imagick.tgz "https://pecl.php.net/get/imagick-${IMAGICK_VERSION}.tgz"',
+                     'echo "${IMAGICK_SHA256}  /tmp/imagick.tgz" | sha256sum -c -', " && phpize \\\n",
+                     'echo "extension=imagick" > /usr/local/etc/php/conf.d/imagick.ini'):
+            self.assertIn(part, stage)
         # The image keeps phpdbg, the debugger of PHP.
         self.assertNotIn("--disable-phpdbg", stage)
         warm = warm_text("lychee")
-        self.assertIn("composer install --no-scripts --no-plugins --no-interaction --no-progress "
-                      "--ignore-platform-req=ext-imagick", warm)
-        self.assertNotIn("--ignore-platform-reqs", warm)
+        # composer checks each platform requirement of the lock, imagick too.
+        self.assertIn("composer install --no-scripts --no-plugins --no-interaction --no-progress \\\n", warm)
+        self.assertNotIn("--ignore-platform-req", warm)
         self.assertIn("npm ci --ignore-scripts --no-audit --no-fund", warm)
         self.assertIn('remove_instruction_files "$t/vendor" "$t/node_modules"', warm)
 
