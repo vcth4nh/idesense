@@ -135,6 +135,16 @@ Requirements:
    The build reads the pins of [`live-test/manifest.json`](../manifest.json) and stops when the
    file or a pin is absent. `gate` prints one line with PASS or FAIL for each check, and exits 0
    only when each check passes.
+
+   One build and one gate of each image of the wide set, on the machine of the maintainers. The
+   values are a guide: another machine or another day can differ. "Image" is the disk use that
+   `docker image ls` shows. The check command of each product is `image.check` in
+   [`products.json`](products.json).
+
+   | Product | The check proves, with no network | Build | Image | Check |
+   |---|---|---|---|---|
+   | django | the virtual environment has a consistent set of the pinned packages, and Django runs one test package from the tree | 1 min | 1.97GB | 2 s |
+
 7. **Benchmark IDEs.** Build the plugin and start the benchmark IDEs with it:
    `./live-test/run.py bench build -start` (see "The plugin build under test").
 8. **Proxy.** Start the proxy in a terminal of its own (or in the background: see "Before and
