@@ -95,7 +95,8 @@ class VerdictsTest(unittest.TestCase):
                  ([v("a.go:3", "missed", reason="One. Two. Three.")],
                   f"{at}:1: the reason is not one or two sentences"),
                  ([v("a.go:3", "missed", reason="No end")], f"{at}:1: the reason is not one or two sentences"),
-                 ([v("a.go:3", "missed", reason="The line tests `1 + 2 * 3 > 6` first.")],   # the example of part B
+                 # a code span that is no name, path, position, signature or command
+                 ([v("a.go:3", "missed", reason="The line tests `1 + 2 * 3 > 6` first.")],
                   f"{at}:1: the reason: the code span `1 + 2 * 3 > 6` is no name, path, position, signature or "
                   "command"),
                  ([v("a.go:3", "missed", sha="x")],
