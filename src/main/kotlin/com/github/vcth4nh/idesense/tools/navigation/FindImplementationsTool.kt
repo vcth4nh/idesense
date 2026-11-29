@@ -16,6 +16,7 @@ import com.github.vcth4nh.idesense.tools.schema.SchemaBuilder
 import com.github.vcth4nh.idesense.util.ProjectUtils
 import com.github.vcth4nh.idesense.util.PsiUtils
 import com.github.vcth4nh.idesense.util.QualifiedNameUtil
+import com.intellij.codeInsight.navigation.GotoTargetHandler
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.diagnostic.logger
 import com.intellij.openapi.project.Project
@@ -390,22 +391,32 @@ internal object ImplementationLocations {
         val line = lineIndex + 1
         val column = offset - document.getLineStartOffset(lineIndex) + 1
 
-        val qualifiedName = QualifiedNameUtil.getQualifiedName(element)
         val name: String
         val kind: String
+        val qualifiedName: String?
         if (rsImplItemClass?.isInstance(element) == true) {
             name = buildRustImplName(element)
             kind = "IMPL"
+            qualifiedName = QualifiedNameUtil.getQualifiedName(element)
         } else if (rsFunctionClass?.isInstance(element) == true) {
             val namedElement = element as? PsiNamedElement ?: return null
             val bareName = namedElement.name ?: return null
             kind = LanguageServices.getKind(element)
             name = if (kind == "METHOD") buildRustMethodName(element, bareName) else bareName
+            qualifiedName = QualifiedNameUtil.getQualifiedName(element)
         } else {
             val namedElement = element as? PsiNamedElement ?: return null
-            val bareName = namedElement.name ?: return null
+            val bareName = namedElement.name
             kind = LanguageServices.getKind(element)
-            name = bareName
+            if (bareName == null) {
+                name = listNameOfHitWithNoName(element)
+                // No qualified name: the walk of QualifiedNameUtil to the parents gives the name of
+                // the declaration that holds the hit.
+                qualifiedName = null
+            } else {
+                name = bareName
+                qualifiedName = QualifiedNameUtil.getQualifiedName(element)
+            }
         }
 
         return ImplementationLocation(
@@ -417,6 +428,15 @@ internal object ImplementationLocations {
             qualifiedName = qualifiedName
         )
     }
+
+    /**
+     * The name of a hit whose name is null, for example a Java anonymous class or a Kotlin object
+     * expression: the text of the Go to Implementation list of the IDE for the hit (#277). A hit
+     * with a blank name keeps that name: for a PHP anonymous class, the list text of PhpStorm holds
+     * only the namespace, which is the location part of the list item.
+     */
+    private fun listNameOfHitWithNoName(element: PsiElement): String =
+        GotoTargetHandler.computePresentation(element, false).presentableText
 
     private fun buildRustMethodName(element: PsiElement, bareName: String): String {
         return try {
