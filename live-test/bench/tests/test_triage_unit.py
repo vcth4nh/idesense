@@ -15,7 +15,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from bench import qfiles, runner, triage
+from bench import qfiles, runner, triage, verdicts
 from common import manifest, settings, trees
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -710,6 +710,32 @@ class GroupTablesTest(unittest.TestCase):
                          triage.memory_rows(records, keys))
 
 
+class DiffsTest(unittest.TestCase):
+    def test_differences_of_the_answers_of_a_batch(self):
+        key = {"tree": "t", "answer": {"required": ["a.go:1", "a.go:2"], "forbidden": ["b.go:1"],
+                                       "not_counted": ["c.go:1"]},
+               "chains": {"a.go:1": "ch a1", "a.go:2": "ch a2", "b.go:1": "ch b1", "c.go:1": "ch c1"}}
+        first = {"tree": "t", "answer": {"required": ["a.go:1"], "forbidden": [], "not_counted": []}}   # no chains
+        q = "x-trace-q"
+        c1 = run("C", question=q, answer=["a.go:1", "b.go:1", "c.go:1", "d.go:9", "vendor/x.go:1"])
+        c2 = run("C", question=q, n=2, answer=["a.go:1", "a.go:2"])
+        pf = run("PF", question=q, answer=["a.go:1"])
+        y = run("C", question="y-refs", answer=[])
+        records = [c1, c2, pf, run("C", "timeout", question=q, n=3),
+                   run("C", "invalid", question=q, n=4, answer=["z.go:1"]), y]
+        rows = triage.differences(records, {q: key, "y-refs": first}, {"t": {"a.go", "b.go", "c.go", "d.go"}})
+        self.assertEqual([
+            {"question": q, "line": "a.go:2", "kind": "missed", "runs": 2, "answers": 3, "arms": {"C": 1, "PF": 1},
+             "ids": sorted([c1["id"], pf["id"]]), "chain": "ch a2"},
+            {"question": q, "line": "b.go:1", "kind": "forbidden", "runs": 1, "answers": 3, "arms": {"C": 1},
+             "ids": [c1["id"]], "chain": "ch b1"},
+            {"question": q, "line": "d.go:9", "kind": "not_in_key", "runs": 1, "answers": 3, "arms": {"C": 1},
+             "ids": [c1["id"]], "chain": None},
+            {"question": "y-refs", "line": "a.go:1", "kind": "missed", "runs": 1, "answers": 1, "arms": {"C": 1},
+             "ids": [y["id"]], "chain": None}], rows)
+        self.assertEqual(["C", "PF"], list(rows[0]["arms"]))
+
+
 class ReportTest(unittest.TestCase):
     def setUp(self):
         d = self.tmp = tempfile.mkdtemp()
@@ -725,7 +751,8 @@ class ReportTest(unittest.TestCase):
         # The repository root is the temporary folder: no git repository, so no slug (RepoSlugTest).
         for target, name, value in ((qfiles, "KEYS", self.keys), (triage, "SLOTS_FILE", slots),
                                     (triage, "RUNS", self.runs), (settings, "repo_root", lambda: d),
-                                    (trees, "TREES", os.path.join(d, "trees"))):
+                                    (trees, "TREES", os.path.join(d, "trees")),
+                                    (verdicts, "VERDICTS", os.path.join(self.keys, "verdicts"))):
             patcher = mock.patch.object(target, name, value)
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -920,6 +947,43 @@ class ReportTest(unittest.TestCase):
         triage.report(self.batch, self.out)
         with open(os.path.join(self.out, "runs.jsonl"), encoding="utf-8") as f:
             self.assertEqual([keys_run["id"]], [row["id"] for row in map(json.loads, f) if row["repo_access"]])
+
+    # ------------------------------------------------------------ diffs
+
+    def test_diffs_writes_the_list_and_marks_each_verdict(self):
+        sha = manifest.file_sha256(os.path.join(self.keys, QUESTION + ".json"))
+        write(os.path.join(self.keys, "verdicts", QUESTION + ".jsonl"), "".join(json.dumps(o) + "\n" for o in (
+            {"question": QUESTION, "line": "pkg/d.go:20", "kind": "missed", "verdict": "agent error",
+             "reason": "The answer missed a use.", "key_sha256": sha},
+            {"question": QUESTION, "line": "pkg/e.go:2", "kind": "missed", "verdict": "key error",
+             "reason": "The use is test code.", "key_sha256": "0" * 64})))
+        path, counts = triage.diffs(self.batch, self.out)
+        self.assertEqual(os.path.join(self.out, "diffs.jsonl"), path)
+        with open(path, encoding="utf-8") as f:
+            rows = [json.loads(line) for line in f]
+        self.assertEqual(["question", "line", "kind", "key_sha256", "runs", "answers", "arms", "ids", "chain",
+                          "verdict", "reason", "old"], list(rows[0]))
+        self.assertEqual([("pkg/c.go:12", "forbidden", None, None), ("pkg/d.go:20", "missed", "agent error", False),
+                          ("pkg/e.go:2", "missed", "key error", True)],
+                         [(r["line"], r["kind"], r["verdict"], r["old"]) for r in rows])
+        self.assertTrue(all((r["key_sha256"], r["runs"], r["answers"], r["arms"], r["ids"])
+                            == (sha, 1, 2, {"PF": 1}, [self.pf["id"]]) for r in rows), rows)
+        self.assertEqual({"differences": 3, "questions": 1, "present": 1, "old": 1, "none": 1}, counts)
+
+    def test_cli_diffs_prints_the_path_and_the_counts(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(0, triage.main(["diffs", "-batch", "b1"]))
+        self.assertEqual([os.path.join(self.runs, "b1.triage", "diffs.jsonl"),
+                          "3 differences in 1 question: 0 with a verdict of the present key, 0 with a verdict of "
+                          "another key state, 3 with no verdict"], out.getvalue().splitlines())
+
+    def test_diffs_with_a_broken_verdict_file_exits_2(self):
+        write(os.path.join(self.keys, "verdicts", QUESTION + ".jsonl"), "{not json\n")
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(2, triage.main(["diffs", "-batch", "b1"]))
+        self.assertIn(f"{QUESTION}.jsonl:1: no JSON object", err.getvalue())
 
     # ------------------------------------------------------------ ledger
 
@@ -1116,7 +1180,7 @@ class ReportTest(unittest.TestCase):
                           "4"], next(line for line in lines if "stop-5" in line).split())
 
     def test_cli_exit_2_for_a_missing_batch(self):
-        for command in ("report", "table", "ledger"):
+        for command in ("report", "table", "ledger", "diffs"):
             with self.subTest(command=command):
                 err = io.StringIO()
                 with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()), \

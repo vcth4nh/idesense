@@ -3,6 +3,7 @@
     python3 -m bench.triage report -batch <name> [-out <dir>] [-rescore]   (run from live-test)
     python3 -m bench.triage table -batch <name>
     python3 -m bench.triage ledger -batch <name> [-out <dir>] [-rescore]
+    python3 -m bench.triage diffs -batch <name> [-out <dir>]
 
 The input is a batch folder `RUNS/<batch>/` of `bench.runner`: one folder for each run, with `run.json`,
 `transcript.jsonl` and `proxy.jsonl`. A folder `<run id>.invalid-<k>` or `<run id>.api-error-<k>` is a try that the
@@ -129,8 +130,27 @@ sentence with the count of the runs whose new score differs from the stored scor
 ledger says that the tables show the scores of the present keys. With no option, the tables show the stored scores: a
 report of an earlier batch gives the same numbers again.
 
+`diffs` writes `<-out>/diffs.jsonl` (default `-out`: `RUNS/<batch>.triage/`), the list for the referee of
+`bench.verdicts`. It has one JSON object for each distinct difference between an answer and its tracked key. Only the
+runs with an outcome of ANSWER_OUTCOMES count. As in the report, a run that `batch_of` leaves out (a changed question
+file) is in no row. An answer line whose path is no file of the master manifest of its tree (`qfiles.tree_files`) is
+`outside`, as in the score, and it is no difference. The kind of a difference is one of `verdicts.KINDS`: `missed` for a
+`required` line that the answer does not hold, `forbidden` for a `forbidden` line of the answer, and `not_in_key` for an
+answer line with no class. A `not_counted` line is no difference. The fields, in this order: `question`, `line`
+(`path:line`), `kind`, `key_sha256` (the SHA-256 of the present key file, `verdicts.key_sha256`), `runs` (the runs with
+the difference), `answers` (the runs of the question with an outcome of ANSWER_OUTCOMES), `arms` ({arm label: the runs
+with the difference}, in the order of `_arm_order`), `ids` (the sorted ids of the runs with the difference), `chain`
+(`chains[line]` of the key when `chains` is an object with the line, else null), `verdict` and `reason` (of the verdict
+of the line and the kind in `verdicts.VERDICTS`), and `old` (true when the `key_sha256` of that verdict is not the
+SHA-256 of the present key file, else false). With no verdict, `verdict`, `reason` and `old` are null. The rows are
+sorted by question, path, line number and the order of `verdicts.KINDS`. The file is local data of the batch: it holds
+lines `path:line` and the texts of the tracked keys and verdicts, and no source text. `diffs` prints the path, then the
+line `<d> differences in <q> questions: <n> with a verdict of the present key, <n> with a verdict of another key state,
+<n> with no verdict` (with `difference` and `question` for a count of 1).
+
 Exit codes: 0 done; 2 the batch folder does not exist, or a key or a run cannot be read, or (`ledger`) no run has a
-start time, or (`ledger`, `-rescore`) the master manifest of a tree cannot be read.
+start time, or (`ledger`, `-rescore`, `diffs`) the master manifest of a tree cannot be read, or (`diffs`) a verdict
+file cannot be read (`verdicts.load`).
 """
 import argparse
 import collections
@@ -142,7 +162,7 @@ import re
 import subprocess
 import sys
 
-from bench import claude_code, qfiles, runner, score, sets, wide
+from bench import claude_code, qfiles, runner, score, sets, verdicts, wide
 from common import benchproducts, manifest, settings, trees
 
 RUNS = runner.RUNS
@@ -775,6 +795,20 @@ def _flags_section(rows: list[dict]) -> str:
     return _md(["flag", "runs", f"ids (at most {FLAG_IDS})"], out)
 
 
+def _keys(records: list[dict]) -> dict[str, dict]:
+    """The tracked key of each question of the records (`qfiles.load_key`); a ValueError for a question with no
+    key."""
+    tracked = {}
+    for rec in records:
+        name = rec["question"]
+        if name not in tracked:
+            try:
+                tracked[name] = qfiles.load_key(name, qfiles.KEYS)
+            except FileNotFoundError:
+                raise ValueError(f"{qfiles.KEYS}: no key of the question {name!r} (run {rec['id']})") from None
+    return tracked
+
+
 def _triage(batch_dir: str, rescore: bool = False) -> tuple[dict, list[dict], dict]:
     """The batch (`batch_of`), the rows of runs.jsonl and the tracked key of each question of its runs. With
     `rescore`, the runs have the scores of the present tracked keys (module text)."""
@@ -789,15 +823,9 @@ def _triage(batch_dir: str, rescore: bool = False) -> tuple[dict, list[dict], di
                 batch["rescored"] += status == "different"
     slots = trees.load_slots(SLOTS_FILE)
     slug = repo_slug()
-    tracked, run_flags = {}, []
+    tracked, run_flags = _keys(batch["runs"]), []
     for rec in batch["runs"]:
-        name = rec["question"]
-        if name not in tracked:
-            try:
-                tracked[name] = qfiles.load_key(name, qfiles.KEYS)
-            except FileNotFoundError:
-                raise ValueError(f"{qfiles.KEYS}: no key of the question {name!r} (run {rec['id']})") from None
-        key = tracked[name]
+        key = tracked[rec["question"]]
         try:
             with open(os.path.join(rec["folder"], "transcript.jsonl"), "rb") as f:
                 lines = f.readlines()
@@ -1014,6 +1042,66 @@ def _table_lines(records: list[dict]) -> list[str]:
     return ["  ".join(cell.ljust(w) for cell, w in zip(row, widths)).rstrip() for row in rows]
 
 
+# ---------------------------------------------------------------- diffs
+
+def differences(records: list[dict], keys: dict[str, dict], files: dict[str, set[str]]) -> list[dict]:
+    """One row for each distinct difference between the answers of the ANSWER_OUTCOMES runs and their keys: the
+    fields `question` to `chain` of diffs.jsonl, in the order of its rows (module text). `files` holds the files of
+    each tree."""
+    found: dict[tuple, list] = {}
+    answers, classes = collections.Counter(), {}
+    for rec in records:
+        if rec.get("outcome") not in ANSWER_OUTCOMES:
+            continue
+        name = rec["question"]
+        key = keys[name]
+        answers[name] += 1
+        if name not in classes:
+            classes[name] = score.line_classes(key)
+        inside = {site for site in _answer(rec) if site[0] in files[key["tree"]]}
+        lines = [(site, "missed") for site, cls in classes[name].items() if cls == "required" and site not in inside]
+        lines += [(site, "forbidden") for site in inside if classes[name].get(site) == "forbidden"]
+        lines += [(site, "not_in_key") for site in inside if site not in classes[name]]
+        for (path, line), kind in lines:
+            found.setdefault((name, path, line, verdicts.KINDS.index(kind)), []).append(rec)
+    rows = []
+    for (name, path, line, kind), recs in sorted(found.items()):
+        entry, chains = f"{path}:{line}", keys[name].get("chains")
+        arms = collections.Counter(arm_label(rec) for rec in recs)
+        rows.append({"question": name, "line": entry, "kind": verdicts.KINDS[kind], "runs": len(recs),
+                     "answers": answers[name], "arms": {label: arms[label] for label in sorted(arms, key=_arm_order)},
+                     "ids": sorted(rec["id"] for rec in recs),
+                     "chain": chains.get(entry) if isinstance(chains, dict) else None})
+    return rows
+
+
+def diffs(batch_dir: str, out_dir: str) -> tuple[str, dict[str, int]]:
+    """Write `<out_dir>/diffs.jsonl` (module text); return its path and the counts `differences`, `questions`,
+    `present`, `old` and `none` of its rows."""
+    records = batch_of(batch_dir)["runs"]
+    keys = _keys(records)
+    files = {tree: qfiles.tree_files(tree) for tree in sorted({key["tree"] for key in keys.values()})}
+    shas, found, out = {}, {}, []
+    for row in differences(records, keys, files):
+        name = row["question"]
+        if name not in shas:
+            shas[name] = verdicts.key_sha256(name, qfiles.KEYS)
+            found[name] = verdicts.load(name, verdicts.VERDICTS)
+        verdict = found[name].get((row["line"], row["kind"]))
+        out.append({"question": name, "line": row["line"], "kind": row["kind"], "key_sha256": shas[name],
+                    "runs": row["runs"], "answers": row["answers"], "arms": row["arms"], "ids": row["ids"],
+                    "chain": row["chain"], "verdict": None if verdict is None else verdict.get("verdict"),
+                    "reason": None if verdict is None else verdict.get("reason"),
+                    "old": None if verdict is None else verdict.get("key_sha256") != shas[name]})
+    os.makedirs(out_dir, exist_ok=True)
+    path = os.path.join(out_dir, "diffs.jsonl")
+    with open(path, "w", encoding="utf-8") as f:
+        for row in out:
+            f.write(json.dumps(row, ensure_ascii=False) + "\n")
+    return path, {"differences": len(out), "questions": len(shas), "present": sum(r["old"] is False for r in out),
+                  "old": sum(r["old"] is True for r in out), "none": sum(r["old"] is None for r in out)}
+
+
 # ---------------------------------------------------------------- CLI
 
 def main(argv: list[str] | None = None) -> int:
@@ -1031,6 +1119,10 @@ def main(argv: list[str] | None = None) -> int:
     for command in (rep, led):
         command.add_argument("-rescore", action="store_true",
                              help="score each run again with the present tracked keys (as qfiles rescore)")
+    dif = sub.add_parser("diffs", help="write diffs.jsonl: each difference between an answer and its key",
+                         allow_abbrev=False)
+    dif.add_argument("-batch", required=True, help="the folder below RUNS")
+    dif.add_argument("-out", help="output folder (default: RUNS/<batch>.triage)")
     args = parser.parse_args(argv)
     batch_dir = os.path.join(RUNS, args.batch)
     if not os.path.isdir(batch_dir):
@@ -1040,6 +1132,14 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "table":
             for line in _table_lines(load_batch(batch_dir)["runs"]):
                 print(line)
+            return 0
+        if args.command == "diffs":
+            path, n = diffs(batch_dir, args.out or os.path.join(RUNS, args.batch + ".triage"))
+            d, q = n["differences"], n["questions"]
+            print(path)
+            print(f"{d} difference{'' if d == 1 else 's'} in {q} question{'' if q == 1 else 's'}: {n['present']} "
+                  f"with a verdict of the present key, {n['old']} with a verdict of another key state, {n['none']} "
+                  "with no verdict")
             return 0
         if args.command == "ledger":
             path = ledger(batch_dir, args.out or LEDGER, args.rescore)

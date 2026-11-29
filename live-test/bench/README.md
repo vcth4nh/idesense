@@ -312,6 +312,7 @@ The arms `PFR` and `PFL` read their rows from `$B/additions.json` (format in the
 ./live-test/run.py bench triage report -batch <batch> -rescore   # the tables with the scores of the present keys (after a key change)
 ./live-test/run.py bench triage table -batch <batch>    # one line for each run
 ./live-test/run.py bench triage ledger -batch <batch>   # the tracked summary live-test/bench/ledger/<date>-<batch>.md
+./live-test/run.py bench triage diffs -batch <batch>    # diffs.jsonl in $B/runs/<batch>.triage/: each difference between an answer and its key
 ```
 
 `summary.md` has the tables "Batch", "Memory limit", "By question, model and arm",
