@@ -81,6 +81,16 @@ repository, and an entry here.
   two equal rows only for a small result: a list that loads in the background keeps its rows in a
   `TreeSet` that compares the row texts (`BackgroundUpdaterTaskBase`,
   `GotoTargetHandler.createComparator`; GoLand 262.8665, `lib/intellij.platform.lang.impl.jar`).
+- **Each implementation where the Go to Implementation popup joins rows** (`ide_find_implementations`).
+  The popup keeps one row for implementations whose rows show the same texts: its list is a `TreeSet`,
+  and the comparator compares a string that joins the presentable text, the container text and the
+  location text of a row (`BackgroundUpdaterTaskBase`, `GotoTargetHandler.createComparator`,
+  `GotoTargetHandler.GotoData.getComparingObject`; IU-263.7307.200,
+  `lib/intellij.platform.lang.impl.jar`). The tool gives each implementation, as the Find tool window
+  of the action does. For `Expression` of JetBrains/Exposed 1.5.0 the popup title says "186 found",
+  and the tool and the Find tool window give 189: a module has two copies of two test files, so 3
+  pairs of object expressions have equal row texts. The join keeps one of two declarations that are
+  in different files and drops the other, so the tool does not mirror it (#388).
 - **`ide_find_super_methods` at a method that a Go interface declares.** The tool returns that method
   with an empty hierarchy: a method of an interface has no super method. Go to Super of GoLand works
   on the interface type at this position. The tool gives the type result for a position on the type
