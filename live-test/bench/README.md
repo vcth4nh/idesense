@@ -160,6 +160,7 @@ Requirements:
    | lychee | PHP has each extension of the lock (also of the dev packages), each class below app/ loads from vendor, and one PHPUnit test passes (its setup boots the app and migrates a new SQLite database) | 11 min | 4GB | 4 s |
    | vitess | the module cache has each module of the build, and the code compiles | 6 min | 6.14GB | 98 s |
    | ruff | the registry has each crate of the check, the workspace type-checks, and the tests of one small crate pass | 10 min | 7.1GB | 13 s |
+   | spring-framework | Gradle, its plugins and the main dependencies come from the Gradle home, each main source set is up to date, and one test class of `spring-core-test` passes | 7 min | 4.82GB | 27 s |
 
    In the webpack image, `yarn lint` and `yarn test` stop at their first step `lint:agents`: that
    script reads `AGENTS.md`, and the image leaves that file out. `yarn test:base` and a direct
@@ -184,6 +185,10 @@ Requirements:
      checksum, so corepack downloads that yarn from repo.yarnpkg.com with no check. The warm step
      compares the download with the release file of the tree, `.yarn/releases/yarn-4.8.1.cjs`,
      and another file stops the build.
+   - The Gradle plugins and the dependencies of spring-framework: the tree has no
+     `gradle/verification-metadata.xml`, so Gradle checks no checksum and no signature of a
+     download. The downloads come from Maven Central, the Gradle Plugin Portal and
+     `https://repo.spring.io/release`.
 
    The Gradle wrapper of spring-framework names no checksum of its distribution. The stage puts
    the Gradle archive, with its pin and the checksum of the publisher, into the wrapper folder, so
