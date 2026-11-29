@@ -33,6 +33,7 @@ B="${BENCH_ROOT:-$HOME/dev/idesense-bench}"
 | `images.py`, `image/Dockerfile`, `image/entry.sh` | The product images, their build and their gate |
 | `build.py`, `ide/bench-ide.sh` | The plugin build under test, and the start, stop and status of a benchmark IDE |
 | `triage.py`, `ledger/` | The report of a batch, and one tracked summary for each batch |
+| `verdicts.py`, `keys/verdicts/<name>.jsonl` | The verdicts of a referee on the differences between the answers of a batch and a key, and their check (format: the module text of `verdicts.py`) |
 | `notes.json` | The note texts of arm `PFN`: for each language, a text for each tool |
 | `tests/` | The unit tests and their transcript fixtures |
 
