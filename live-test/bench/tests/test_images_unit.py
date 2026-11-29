@@ -611,8 +611,17 @@ LYCHEE_CHECK = ("composer check-platform-reqs && php -r '"
 # One small test of each module of jitsi-videobridge: rtp, jitsi-media-transform, jvb.
 JITSI_TESTS = "ByteBufferUtilsKtTest,RtpExtensionTypeTest,JvbLastNKtTest"
 SPRING_TEST = ":spring-core-test:test --tests org.springframework.core.test.tools.TestCompilerTests"
+# A test class of spring-core: its compile needs the test fixtures of spring-core and their dependencies.
+SPRING_CORE_TEST = ":spring-core:test --tests org.springframework.util.StringUtilsTests"
 SPRING_GRADLE = ("./gradlew --offline --no-daemon --no-configuration-cache --no-scan --max-workers=4 "
-                 f"-Pkotlin.compiler.execution.strategy=out-of-process classes {SPRING_TEST} --rerun")
+                 f"-Pkotlin.compiler.execution.strategy=out-of-process classes {SPRING_TEST} --rerun "
+                 f"{SPRING_CORE_TEST} --rerun")
+# Each module of the lock of the setup must be in the Gradle home.
+SPRING_LOCK_CHECK = (
+    'missing="$(while IFS=: read -r g m v; do [ -d "/home/ubuntu/.gradle/caches/modules-2/files-2.1/$g/$m/$v" ] '
+    '|| echo "$g:$m:$v"; done < /tmp/setup/dependencies.lock)"\n'
+    'if [ -n "$missing" ]; then echo "modules of dependencies.lock that are not in the Gradle home:" >&2; '
+    'echo "$missing" >&2; exit 1; fi')
 BACKSTAGE_TEST = ("CI=1 YARN_ENABLE_NETWORK=0 COREPACK_ENABLE_NETWORK=0 "
                   "yarn test packages/cli-common/src/isChildPath.test.ts")
 BACKSTAGE_CHECK = ("echo '{\"extends\": \"./tsconfig.json\", \"include\": [\"packages/backend/src\"], "
@@ -742,7 +751,8 @@ class RecipeTest(unittest.TestCase):
                                                        "| sed -n 's/^ *java.version = //p'",
                                        "gradle_version": "ls /home/ubuntu/.gradle/wrapper/dists "
                                                          r"| sed -n 's/^gradle-\(.*\)-bin$/\1/p'"},
-                          "check": SPRING_GRADLE, "setup": []}, benchproducts.PRODUCTS["spring-framework"]["image"])
+                          "check": SPRING_GRADLE, "setup": ["resolve-dependencies.init.gradle", "dependencies.lock"]},
+                         benchproducts.PRODUCTS["spring-framework"]["image"])
         stage = stage_text("spring-framework")
         self.assertEqual("FROM base AS spring-framework-tools", stage.splitlines()[0])
         for part in ("/home/ubuntu/.gradle/wrapper/dists/gradle-${GRADLE_VERSION}-bin/${GRADLE_DIST}",
@@ -752,13 +762,45 @@ class RecipeTest(unittest.TestCase):
                      "ENV JAVA_HOME=/opt/jdk PATH=/opt/jdk/bin:$PATH"):
             self.assertIn(part, stage)
         warm = warm_text("spring-framework")
+        # The init script of the setup resolves the compile and runtime classpaths of each source set of each module,
+        # main and test; xjc generates the JAXB classes of the tests of spring-oxm with its own tool classpath.
         self.assertIn("./gradlew --no-daemon --no-configuration-cache --no-build-cache --no-scan --max-workers=4 "
-                      "-Pkotlin.compiler.execution.strategy=out-of-process classes", warm)
+                      "-Pkotlin.compiler.execution.strategy=out-of-process \\\n"
+                      "  -I /tmp/setup/resolve-dependencies.init.gradle resolveDependenciesForIde classes :spring-oxm:xjc "
+                      f"\\\n  {SPRING_TEST} \\\n  {SPRING_CORE_TEST})", warm)
         self.assertNotIn("in-process", warm)
-        self.assertIn(f"{SPRING_TEST})", warm)
+        # The test code of spring-core only: no testClasses of each module.
+        self.assertNotIn("testClasses", warm)
+        self.assertIn(SPRING_LOCK_CHECK, warm)
         self.assertIn(TMP_REMOVAL, warm_step(), "the warm step removes /tmp/hsperfdata_ubuntu")
         self.assertIn("test \"$(find /home/ubuntu/.gradle/wrapper/dists -mindepth 2 -maxdepth 2 -type d | wc -l)\" -eq 1",
                       warm)
+        # The files of the build in the Gradle home that are no cache: the stored build scan, the logs of the daemon,
+        # the Kotlin build statistics and the temporary files.
+        self.assertTrue(warm.endswith(
+            "\nrm -rf /home/ubuntu/.gradle/build-scan-data /home/ubuntu/.gradle/kotlin-profile /home/ubuntu/.gradle/.tmp"
+            "\nrm -f /home/ubuntu/.gradle/daemon/*/daemon-*.out.log"), warm)
+
+    def test_the_spring_framework_lock_check_stops_at_a_module_of_the_lock_that_is_absent(self):
+        # The test runs the text of the check (a loop of `test -d`) on a temporary folder, not the warm script.
+        self.assertIn(SPRING_LOCK_CHECK, warm_text("spring-framework"))
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp)
+        files = os.path.join(tmp, "files-2.1")
+        write(tmp, "dependencies.lock", "org.a:core:1.0\ntools.b.c:d-e:2.1.3\n")
+        os.makedirs(os.path.join(files, "org.a", "core", "1.0", "abc123"))
+        check = (SPRING_LOCK_CHECK.replace("/home/ubuntu/.gradle/caches/modules-2/files-2.1", files)
+                 .replace("/tmp/setup/dependencies.lock", os.path.join(tmp, "dependencies.lock")))
+        self.assertNotEqual(SPRING_LOCK_CHECK, check)
+
+        def run():
+            r = subprocess.run(["sh", "-c", "set -eu\n" + check], capture_output=True, text=True, timeout=30)
+            return r.returncode, r.stdout, r.stderr
+
+        self.assertEqual((1, "", "modules of dependencies.lock that are not in the Gradle home:\ntools.b.c:d-e:2.1.3\n"),
+                         run())
+        os.makedirs(os.path.join(files, "tools.b.c", "d-e", "2.1.3"))
+        self.assertEqual((0, "", ""), run())
 
     def test_the_gradle_folder_is_the_wrapper_folder_of_the_pinned_distribution(self):
         gradle = manifest.load()["image"]["gradle"]

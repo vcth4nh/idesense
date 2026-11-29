@@ -160,7 +160,7 @@ Requirements:
    | lychee | PHP has each extension of the lock (also of the dev packages), each class below app/ loads from vendor, and one PHPUnit test passes (its setup boots the app and migrates a new SQLite database) | 11 min | 4GB | 4 s |
    | vitess | the module cache has each module of the build, and the code compiles | 6 min | 6.14GB | 98 s |
    | ruff | the registry has each crate of the check, the workspace type-checks, and the tests of one small crate pass | 10 min | 7.1GB | 13 s |
-   | spring-framework | Gradle, its plugins and the main dependencies come from the Gradle home, each main source set is up to date, and one test class of `spring-core-test` passes | 7 min | 4.82GB | 27 s |
+   | spring-framework | Gradle, its plugins and the dependencies of each module, main and test, come from the Gradle home, each main source set is up to date, and one test class of `spring-core-test` and one of `spring-core` (with the test fixtures of `spring-core`) pass | 7 min | 4.82GB | 27 s |
    | backstage | the type check of the example backend and of each package that it imports passes, and one jest test file of `packages/cli-common` passes through `yarn test` | 6 min | 6.37GB | 26 s |
 
    In the webpack image, `yarn lint` and `yarn test` stop at their first step `lint:agents`: that
