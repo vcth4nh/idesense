@@ -1,0 +1,22 @@
+{
+  "rule": "For each language in the order go, python, java, kotlin, typescript, javascript, php, rust, the question of the wide set of the kind at the same place in the order trace, overrides, writers, origins, wrapper, dispatch, taint, config: one question of each language and of each kind.",
+  "questions": [
+    "vitess-trace-utf8mb4-0900-ai-ci.collate",
+    "django-overrides-check.command",
+    "spring-framework-writers-exittypedescriptor",
+    "jitsi-videobridge-origins-endpoint.sendmessage",
+    "backstage-wrapper-backend.init",
+    "webpack-dispatch-mjs-parser",
+    "lychee-taint-photo-title-console",
+    "ruff-config-ecosystem-bugbear"
+  ],
+  "arms": [
+    {
+      "arm": "C"
+    }
+  ],
+  "models": [
+    "claude-haiku-5-5"
+  ],
+  "runs": 1
+}
