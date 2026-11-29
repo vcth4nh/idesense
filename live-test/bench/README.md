@@ -312,13 +312,13 @@ The arms `PFR` and `PFL` read their rows from `$B/additions.json` (format in the
 ./live-test/run.py bench triage ledger -batch <batch>   # the tracked summary live-test/bench/ledger/<date>-<batch>.md
 ```
 
-`summary.md` has the tables "Batch", "By question, model and arm", "By language, model and arm",
-"By kind, model and arm", "Paired differences", "Paired differences by language",
-"Paired differences by kind", "Adoption" and "Flags". The ledger summary holds the plan, the
-recorded versions (with the agent version of each image), the plugin versions and the image ids
-of the run records, and these tables, and no path and no transcript text. A maintainer compares
-two batches by reading their summaries: [METHOD.md](../METHOD.md), section 6, says what must be
-equal.
+`summary.md` has the tables "Batch", "Memory limit", "By question, model and arm",
+"By language, model and arm", "By kind, model and arm", "Paired differences",
+"Paired differences by language", "Paired differences by kind", "Adoption" and "Flags". The
+ledger summary holds the plan, the recorded versions (with the agent version of each image), the
+plugin versions and the image ids of the run records, and these tables, and no path and no
+transcript text. A maintainer compares two batches by reading their summaries:
+[METHOD.md](../METHOD.md), section 6, says what must be equal.
 
 ## Procedures
 

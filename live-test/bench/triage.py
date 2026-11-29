@@ -20,12 +20,22 @@ of a run is the tracked key of its question (`qfiles.load_key`), and its line cl
 (`trees.load_slots`). A site of an IDE result with an absolute path below the root is made relative to the root, as
 `score.parse_sites` does; another site stays as it is. A line that is in no answer list of the key has no class.
 
+A run is left out when its question file changed after the run (`old_text`): its `question_sha256` is a text, and
+it is not the SHA-256 of the present question file (`qfiles.question_path`), or that file does not exist. Such a
+run answered another text. `batch_of` moves it from the runs to `left_out`, so no table and no line of `runs.jsonl`
+holds it. The section "Batch" counts it and names its question, and the ledger gives its cost. `table` lists it. A
+record with no `question_sha256` stays. The other runs of the question stay too: a batch can go on after a change
+of the text.
+
 `report` writes into `-out` (default `RUNS/<batch>.triage/`):
 - `runs.jsonl`: one JSON object for each run, sorted by id: `id`, `question`, `model`, `arm_label`, `n`, `outcome`,
-  the measures (`measures`), the flags (`flags`) and `plugin_wrong_control_right` (`batch_flags`). A set of sites is
-  a sorted list of `path:line`.
+  `oom_killed` (of `run.json`; null with no field), the measures (`measures`), the flags (`flags`) and
+  `plugin_wrong_control_right` (`batch_flags`). A set of sites is a sorted list of `path:line`.
 - `summary.md`, with one Markdown table in each section: "Batch" (the run count of each outcome, set aside,
-  unfinished, the total cost of the runs), "By question, model and arm" (`summary_rows`), "By language, model and
+  unfinished, left out (changed question), the total cost of the runs; then a sentence that names the questions of
+  the left-out runs), "Memory limit" (`memory_rows`: for each product, the runs, the runs at the memory limit
+  (`oom_killed` true), the runs with no value (`not read`: `oom_killed` null or absent) and at most FLAG_IDS ids of
+  the runs at the limit), "By question, model and arm" (`summary_rows`), "By language, model and
   arm" and "By kind, model and arm" (`group_rows`), "Paired differences" (`paired`: each plugin arm - C, and each arm
   of PF_BASED (PFN, PFR, PFL, PFG, PFI and PFS) - PF; after the lines of the questions of a model, an arm and a base,
   the line `all` has the means over the questions and, for each difference, its mean and its 95 % interval from
@@ -103,10 +113,10 @@ product, the agent version of each image record (`claude_versions`; an older rec
 of `live-test/manifest.json` at the batch start), `plan_models`, `image_ids`, the repository commit with the word
 `dirty`, the login kind, and the IDEs BENCH_IDES of `machine_ides`), then, also for a batch with no recorded
 manifest, the plugin versions and the image ids of each product and the models of the run records (the values that
-the runs had); the sections of summary.md after its batch folder line; the total cost of the runs
-and, when the batch has set-aside tries, of the tries (`cost_usd` of their `run.json`). It holds no path and no text
-of a transcript: no table of summary.md holds a free text field of a run (the flag `ide_error_texts` shows the run
-count and the run ids). `ledger` writes nothing else.
+the runs had); the sections of summary.md after its batch folder line; the total cost of the runs, of the left-out
+runs when there are any, and, when the batch has set-aside tries, of the tries (`cost_usd` of their `run.json`). It
+holds no path and no text of a transcript: no table of summary.md holds a free text field of a run (the flag
+`ide_error_texts` shows the run count and the run ids). `ledger` writes nothing else.
 
 Exit codes: 0 done; 2 the batch folder does not exist, or a key or a run cannot be read, or (`ledger`) no run has a
 start time.
@@ -122,7 +132,7 @@ import subprocess
 import sys
 
 from bench import claude_code, qfiles, runner, score, sets, wide
-from common import benchproducts, settings, trees
+from common import benchproducts, manifest, settings, trees
 
 RUNS = runner.RUNS
 SLOTS_FILE = trees.SLOTS_FILE
@@ -202,6 +212,31 @@ def load_batch(batch_dir: str) -> dict:
         runs.append(rec)
     runs.sort(key=lambda r: r["id"])
     return {"runs": runs, "set_aside": set_aside, "unfinished": unfinished}
+
+
+def old_text(records: list[dict]) -> list[dict]:
+    """The records whose `question_sha256` is a text that is not the SHA-256 of the present question file (None
+    with no file), in their order. One file read for each question."""
+    present, out = {}, []
+    for rec in records:
+        digest = rec.get("question_sha256")
+        if not isinstance(digest, str):
+            continue
+        name = rec["question"]
+        if name not in present:
+            present[name] = manifest.file_sha256(qfiles.question_path(name, qfiles.QUESTIONS))
+        if digest != present[name]:
+            out.append(rec)
+    return out
+
+
+def batch_of(batch_dir: str) -> dict:
+    """`load_batch`, with the records of `old_text` moved from "runs" to the new list "left_out" (module text)."""
+    batch = load_batch(batch_dir)
+    old = {rec["id"] for rec in old_text(batch["runs"])}
+    batch["left_out"] = [rec for rec in batch["runs"] if rec["id"] in old]
+    batch["runs"] = [rec for rec in batch["runs"] if rec["id"] not in old]
+    return batch
 
 
 def _count(tools: dict | None, pred) -> int | None:
@@ -592,6 +627,21 @@ def adoption_rows(records) -> list[dict]:
     return rows
 
 
+def memory_rows(records: list[dict], keys: dict[str, dict]) -> list[dict]:
+    """One row for each product (`keys[question]["product"]`), sorted by name: `product`, `runs`, `oom_killed` (the
+    runs with `oom_killed` true), `not_read` (the runs with null or no `oom_killed`) and `ids` (the sorted ids of
+    the runs with `oom_killed` true)."""
+    groups: dict[str, list] = {}
+    for rec in records:
+        groups.setdefault(keys[rec["question"]]["product"], []).append(rec)
+    rows = []
+    for product, recs in sorted(groups.items()):
+        ids = sorted(rec["id"] for rec in recs if rec.get("oom_killed") is True)
+        rows.append({"product": product, "runs": len(recs), "oom_killed": len(ids),
+                     "not_read": sum(1 for rec in recs if rec.get("oom_killed") is None), "ids": ids})
+    return rows
+
+
 # ---------------------------------------------------------------- report
 
 def _fmt(value, key: str) -> str:
@@ -622,13 +672,29 @@ def _flagged(value) -> bool:
     return bool(value)
 
 
+def _ids(ids: list[str]) -> str:
+    """At most FLAG_IDS run ids in backticks, `, ...` after them when there are more, or `-` with no id."""
+    return ", ".join(f"`{i}`" for i in ids[:FLAG_IDS]) + (", ..." if len(ids) > FLAG_IDS else "") or "-"
+
+
 def _batch_section(batch: dict) -> str:
-    runs = batch["runs"]
+    runs, left_out = batch["runs"], batch["left_out"]
     rows = [[outcome, str(n)] for outcome, n in sorted(collections.Counter(r.get("outcome") for r in runs).items())]
     rows += [["runs", str(len(runs))], ["set aside", str(batch["set_aside"])],
-             ["unfinished", str(batch["unfinished"])],
+             ["unfinished", str(batch["unfinished"])], ["left out (changed question)", str(len(left_out))],
              ["total cost (USD)", _fmt(sum(r.get("cost_usd") or 0 for r in runs), "cost_usd")]]
-    return _md(["outcome", "runs"], rows)
+    text = _md(["outcome", "runs"], rows)
+    if left_out:
+        names = ", ".join(f"`{q}`" for q in sorted({r["question"] for r in left_out}))
+        text += (f"\n\nThe tables leave out {len(left_out)} run{'' if len(left_out) == 1 else 's'} whose question "
+                 f"file changed after the run: {names}.")
+    return text
+
+
+def _memory_section(records, keys: dict[str, dict]) -> str:
+    return _md(["product", "runs", "at the limit", "not read", f"ids (at most {FLAG_IDS})"],
+               [[r["product"], str(r["runs"]), str(r["oom_killed"]), str(r["not_read"]), _ids(r["ids"])]
+                for r in memory_rows(records, keys)])
 
 
 def _summary_section(records) -> str:
@@ -694,14 +760,13 @@ def _flags_section(rows: list[dict]) -> str:
     out = []
     for flag in FLAGS:
         ids = [row["id"] for row in rows if _flagged(row[flag])]
-        shown = ", ".join(f"`{i}`" for i in ids[:FLAG_IDS]) + (", ..." if len(ids) > FLAG_IDS else "")
-        out.append([flag, str(len(ids)), shown or "-"])
+        out.append([flag, str(len(ids)), _ids(ids)])
     return _md(["flag", "runs", f"ids (at most {FLAG_IDS})"], out)
 
 
 def _triage(batch_dir: str) -> tuple[dict, list[dict], dict]:
-    """The batch (`load_batch`), the rows of runs.jsonl and the tracked key of each question of the batch."""
-    batch = load_batch(batch_dir)
+    """The batch (`batch_of`), the rows of runs.jsonl and the tracked key of each question of its runs."""
+    batch = batch_of(batch_dir)
     slots = trees.load_slots(SLOTS_FILE)
     slug = repo_slug()
     tracked, run_flags = {}, []
@@ -724,7 +789,8 @@ def _triage(batch_dir: str) -> tuple[dict, list[dict], dict]:
     rows = []
     for rec, rec_flags in zip(batch["runs"], run_flags):
         rows.append({"id": rec["id"], "question": rec["question"], "model": rec["model"], "arm_label": arm_label(rec),
-                     "n": rec.get("n"), "outcome": rec.get("outcome"), **measures(rec), **rec_flags,
+                     "n": rec.get("n"), "outcome": rec.get("outcome"), "oom_killed": rec.get("oom_killed"),
+                     **measures(rec), **rec_flags,
                      "plugin_wrong_control_right": rec["plugin_wrong_control_right"]})
     return batch, rows, tracked
 
@@ -746,6 +812,11 @@ def _tables(batch: dict, rows: list[dict], keys: dict[str, dict]) -> list[str]:
             _paired_group_section(records, keys, field)]
     return [
         "## Batch", _batch_section(batch),
+        "## Memory limit",
+        "The runs whose container reached its memory limit (oom_killed of run.json), for each product. not read: the "
+        "record has no value, because the runner could not read the state of the container or an older runner wrote "
+        "the record.",
+        _memory_section(records, keys),
         "## By question, model and arm", _summary_section(records),
         *by_group,
         "## Paired differences",
@@ -862,6 +933,9 @@ def _set_aside_cost(batch_dir: str) -> float:
 def _cost_section(batch_dir: str, batch: dict) -> str:
     runs = batch["runs"]
     rows = [["runs of the batch", str(len(runs)), _fmt(sum(r.get("cost_usd") or 0 for r in runs), "cost_usd")]]
+    if batch["left_out"]:
+        rows.append(["left-out runs", str(len(batch["left_out"])),
+                     _fmt(sum(r.get("cost_usd") or 0 for r in batch["left_out"]), "cost_usd")])
     if batch["set_aside"]:
         rows.append(["set-aside tries", str(batch["set_aside"]), _fmt(_set_aside_cost(batch_dir), "cost_usd")])
     return _md(["part", "count", "USD"], rows)

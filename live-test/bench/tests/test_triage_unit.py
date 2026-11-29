@@ -16,7 +16,7 @@ import unittest
 from unittest import mock
 
 from bench import qfiles, runner, triage
-from common import settings
+from common import manifest, settings
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FIXTURES = os.path.join(HERE, "fixtures", "triage")
@@ -699,6 +699,16 @@ class GroupTablesTest(unittest.TestCase):
         self.assertEqual(triage.bootstrap([r["exact_diff"] for r in triage.paired(records)]),
                          (row["exact_diff"], row["exact_low"], row["exact_high"]))
 
+    def test_memory_rows_count_the_runs_at_the_limit_for_each_product(self):
+        keys = {"vitess-trace-a": {"product": "vitess"}, "ruff-trace-c": {"product": "ruff"}}
+        records = [dict(run("C", question="vitess-trace-a"), oom_killed=True),
+                   dict(run("C", question="vitess-trace-a", n=2), oom_killed=False),
+                   dict(run("C", question="vitess-trace-a", n=3), oom_killed=None),
+                   run("C", question="ruff-trace-c")]                       # no field: an older runner
+        self.assertEqual([{"product": "ruff", "runs": 1, "oom_killed": 0, "not_read": 1, "ids": []},
+                          {"product": "vitess", "runs": 3, "oom_killed": 1, "not_read": 1, "ids": [records[0]["id"]]}],
+                         triage.memory_rows(records, keys))
+
 
 class ReportTest(unittest.TestCase):
     def setUp(self):
@@ -756,10 +766,12 @@ class ReportTest(unittest.TestCase):
         with open(path, encoding="utf-8") as f:
             text = f.read()
         headings = [line for line in text.splitlines() if line.startswith("## ")]
-        self.assertEqual(["## Batch", "## By question, model and arm", "## By language, model and arm",
-                          "## By kind, model and arm", "## Paired differences", "## Paired differences by language",
-                          "## Paired differences by kind", "## Adoption", "## Flags"], headings)
+        self.assertEqual(["## Batch", "## Memory limit", "## By question, model and arm",
+                          "## By language, model and arm", "## By kind, model and arm", "## Paired differences",
+                          "## Paired differences by language", "## Paired differences by kind", "## Adoption",
+                          "## Flags"], headings)
         for line in ("| ok | 2 |", "| stopped | 1 |", "| set aside | 1 |", "| unfinished | 1 |",
+                     "| left out (changed question) | 0 |",
                      "| total cost (USD) | 0.6234 |", f"| `{QUESTION}` | {OPUS} | PF | 1 | ok 1 | 0.400 |",
                      f"| PS-rule-stop-5 | {OPUS} | 1 | 1 | 1.000 |",
                      f"| plugin_wrong_control_right | 1 | `{self.pf['id']}` |"):
@@ -769,6 +781,37 @@ class ReportTest(unittest.TestCase):
         self.assertTrue(paired[0].startswith(f"| {OPUS} | PF | C | `{QUESTION}` | 0.400 | 1.000 | -0.600 |"),
                         paired[0])
         self.assertTrue(paired[1].startswith(f"| {OPUS} | PF | C | all | 0.400 | 1.000 | -0.600 |"), paired[1])
+
+    def test_report_has_the_memory_limit_section(self):
+        killed = dict(run("C", n=2, sc=score(3, 0, 0), answer=self.c["answer"]), oom_killed=True)
+        put_run(self.batch, killed)
+        with open(triage.report(self.batch, self.out), encoding="utf-8") as f:
+            text = f.read()
+        self.assertIn(f"| demo | 4 | 1 | 3 | `{killed['id']}` |", text)
+        with open(os.path.join(self.out, "runs.jsonl"), encoding="utf-8") as f:
+            row = next(r for r in map(json.loads, f) if r["id"] == killed["id"])
+        self.assertEqual(["id", "question", "model", "arm_label", "n", "outcome", "oom_killed"], list(row)[:7])
+        self.assertIs(True, row["oom_killed"])
+
+    def test_report_leaves_out_the_runs_of_a_changed_question(self):
+        questions = os.path.join(self.tmp, "tracked", "questions")
+        write(os.path.join(questions, QUESTION + ".md"), "The task.\n")
+        sha = manifest.file_sha256(os.path.join(questions, QUESTION + ".md"))
+        put_run(self.batch, dict(self.pf, question_sha256="0" * 64))       # the old text
+        put_run(self.batch, dict(self.c, question_sha256=sha))             # the present text
+        later = dict(run("PF", n=2, sc=score(3, 0, 0), answer=self.c["answer"]), question_sha256=sha)
+        put_run(self.batch, later)                                          # the batch went on after the change
+        with mock.patch.object(qfiles, "QUESTIONS", questions):
+            path = triage.report(self.batch, self.out)
+            _, ledger_text = self.ledger()
+        with open(os.path.join(self.out, "runs.jsonl"), encoding="utf-8") as f:
+            self.assertEqual(sorted([self.c["id"], self.stopped["id"], later["id"]]),
+                             [r["id"] for r in map(json.loads, f)])
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        self.assertIn("| left out (changed question) | 1 |", text)
+        self.assertIn(f"The tables leave out 1 run whose question file changed after the run: `{QUESTION}`.", text)
+        self.assertIn("| left-out runs | 1 | 0.5000 |", ledger_text)
 
     def test_report_reads_records_with_and_without_login(self):
         # A record of a runner before the field `login` has no `login` (self.pf, self.stopped).
