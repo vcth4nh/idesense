@@ -171,7 +171,10 @@ USER ubuntu
 WORKDIR ${SLOTS_ROOT}
 
 # Each tree: a new repository with one commit of all its files. `add -f` also commits a file that a `.gitignore` of
-# the tree names.
+# the tree names. The commit runs no automatic gc: for a large tree, the commit starts `git gc --auto` in the
+# background, and the end of the RUN step stops it, with gc.pid and gc.log.lock left in .git, the objects loose and
+# the refs packed. Then `repack -a -d` puts each object into one pack and packs no ref, as in a new clone; `-n` writes
+# no file for a dumb server.
 RUN <<'EOF'
 set -eu
 export GIT_AUTHOR_NAME=dev GIT_AUTHOR_EMAIL=dev@localhost GIT_AUTHOR_DATE=2026-01-01T00:00:00Z
@@ -180,7 +183,8 @@ for t in */*/; do
   t="${t%/}"
   git -C "$t" init -q
   git -C "$t" add -A -f
-  git -C "$t" commit -q -m "Initial commit"
+  git -C "$t" -c gc.auto=0 commit -q -m "Initial commit"
+  git -C "$t" repack -a -d -n -q --threads=4
   printf '.venv/\n.claude/\nCLAUDE.md\n' >> "$t/.git/info/exclude"
   # No file of the tree is untracked or ignored: the commit has each file.
   test -z "$(git -C "$t" status --porcelain --ignored)"

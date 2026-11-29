@@ -380,6 +380,52 @@ class BuildTest(unittest.TestCase):
         self.assertIn('  git -C "$t" add -A -f', code)
         self.assertNotIn('  git -C "$t" add -A', code)
 
+    def git_env(self, home):
+        return {**os.environ, "HOME": home, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+
+    def test_the_git_step_packs_the_repository_and_leaves_no_gc_file(self):
+        # For a large tree, a commit starts `git gc --auto` in the background, and the end of the RUN step stops it.
+        code = dockerfile_code()
+        self.assertIn('  git -C "$t" -c gc.auto=0 commit -q -m "Initial commit"', code)
+        at = code.index("RUN <<'EOF'")
+        step = "\n".join(code[at + 1:code.index("EOF", at)])
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        tree = os.path.join(root, "0aaa", "demo")
+        for rel in ("main.go", "sub/a.txt", "build/out.bin"):
+            write(tree, rel, f"text of {rel}\n")
+        write(tree, ".gitignore", "build/\n")
+        env = self.git_env(root)
+
+        subprocess.run(["sh", "-c", step], cwd=root, env=env, check=True, capture_output=True)
+
+        r = subprocess.run(["bash", "-c", image.git_packed_script(tree)], env=env, capture_output=True, text=True)
+        self.assertEqual((True, "exit 0, loose objects 0, branch ref refs/heads/master is a file, gc files none"),
+                         image.git_packed_result(r.stdout, r.returncode))
+        self.assertFalse(os.path.exists(os.path.join(tree, ".git", "packed-refs")))
+        self.assertFalse(os.path.exists(os.path.join(tree, ".git", "info", "refs")), "no file for a dumb server")
+        counts = dict(line.split(": ") for line in git(tree, "count-objects", "-v").splitlines())
+        self.assertEqual(("8", "1"), (counts["in-pack"], counts["packs"]), "4 files, 3 trees and 1 commit in one pack")
+
+    def test_the_git_packed_check_finds_the_files_of_a_stopped_gc(self):
+        repo = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, repo)
+        write(repo, "a.txt", "alpha\n")
+        env = self.git_env(repo)
+        for args in (["init", "-q"], ["add", "a.txt"], ["-c", "user.name=x", "-c", "user.email=x@x", "-c", "gc.auto=0",
+                                                         "commit", "-q", "-m", "m"], ["pack-refs", "--all"]):
+            subprocess.run(["git", "-C", repo, *args], env=env, check=True, capture_output=True)
+        write(repo, ".git/gc.pid", "1 host\n")
+        write(repo, ".git/gc.log.lock", "")
+
+        r = subprocess.run(["bash", "-c", image.git_packed_script(repo)], env=env, capture_output=True, text=True)
+
+        self.assertEqual((False, "exit 0, loose objects 3, branch ref refs/heads/master is no file, "
+                                 "gc files ['.git/gc.pid', '.git/gc.log.lock']"),
+                         image.git_packed_result(r.stdout, r.returncode))
+        self.assertEqual((False, "exit 1, loose objects unknown, branch ref unknown is no file, gc files none"),
+                         image.git_packed_result("", 1))
+
     def test_the_warm_step_mounts_the_setup_folder_and_checks_each_tree(self):
         code = dockerfile_code()
         at = code.index("RUN --mount=type=bind,source=setup,target=/tmp/setup <<'EOF'")
@@ -602,6 +648,8 @@ class GateTest(TmpTestCase):
                 return done(0, "6d51\n")
             if script.startswith(f"cd {path} && git rev-list "):
                 return done(0, f"1\n{image.COMMIT}\n")
+            if script == image.git_packed_script(path):
+                return done(0, "ref refs/heads/master file\nloose 0\n")
             return done()
 
         def after_entry(name, slot, aid):
@@ -635,6 +683,8 @@ class GateTest(TmpTestCase):
         self.assertTrue(any(f"{path}/.agents" in c.script for c in bash_calls), "the left-out path of the product")
         # The check looks in the tree only (not in a package cache of the home folder), and its name says so.
         self.assertIn("PASS  no instruction file in the tree vitess  found: none", out)
+        self.assertIn("PASS  git packed vitess  exit 0, loose objects 0, branch ref refs/heads/master is a file, "
+                      "gc files none", out)
         self.assertEqual(["none", "skill"], sorted({aid for _, _, aid in after_entry_calls}))
         self.assertEqual(0, code, out)
 

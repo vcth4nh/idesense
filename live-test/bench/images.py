@@ -36,7 +36,9 @@ FAIL for each check. It exits 0 only when each check passes. The check `claude -
 agent version of `live-test/manifest.json`. A product of TEST_COMMANDS runs its test baseline in each tree, and the
 output goes to BENCH/scratch/image-gate/<product>/<tree>-tests.log. Another product runs the `check` command of its
 recipe in each tree, with no network and the bound CHECK_LIMIT, and the output goes to
-BENCH/scratch/image-gate/<product>/<tree>-check.log. This check passes with exit 0. The check `no language server`
+BENCH/scratch/image-gate/<product>/<tree>-check.log. This check passes with exit 0. The repository of each tree is
+as a new clone: each object is in one pack, the ref of the branch is a file, and `.git` has no `gc.pid` and no
+`gc.log*` file (the check `git packed`). The check `no language server`
 looks on PATH and in `.venv/bin` of each tree for each name of LANGUAGE_SERVERS, the language servers of the
 languages of the table. The check of the instruction files looks in each tree, with the dependency folders inside
 the tree (`.venv`, `node_modules`, `vendor`), for each name of INSTRUCTION_NAMES, for
@@ -454,6 +456,34 @@ def pytest_failed(out: str) -> list[str]:
     return [line[len("FAILED "):].split(" - ", 1)[0] for line in out.splitlines() if line.startswith("FAILED ")]
 
 
+def git_packed_script(path: str) -> str:
+    """The script of the gate check `git packed` in the tree at path; `git_packed_result` reads its output."""
+    return f"""cd {shlex.quote(path)} || exit 1
+ref="$(git symbolic-ref HEAD)" || exit 1
+if [ -f ".git/$ref" ]; then echo "ref $ref file"; else echo "ref $ref none"; fi
+git count-objects -v | sed -n 's/^count: /loose /p'
+for f in .git/gc.pid .git/gc.log*; do if [ -e "$f" ]; then echo "gc $f"; fi; done
+"""
+
+
+def git_packed_result(out: str, returncode: int) -> tuple[bool, str]:
+    """(PASS?, detail) for the output of `git_packed_script`: PASS with exit 0, 0 loose objects, the ref of the branch
+    as a file and no gc.pid or gc.log* file in .git."""
+    ref, loose, gc = "", None, []
+    for line in out.splitlines():
+        kind, _, rest = line.partition(" ")
+        if kind == "ref":
+            ref = rest
+        elif kind == "loose":
+            loose = rest
+        elif kind == "gc":
+            gc.append(rest)
+    name, _, form = ref.partition(" ")
+    ok = returncode == 0 and loose == "0" and form == "file" and not gc
+    return ok, (f"exit {returncode}, loose objects {loose or 'unknown'}, branch ref {name or 'unknown'} "
+                f"{'is a file' if form == 'file' else 'is no file'}, gc files {gc or 'none'}")
+
+
 def _skill_listing(prefix: str) -> list[str]:
     """`sha256sum` lines for the files of the skill folder, below prefix, sorted by path."""
     lines = []
@@ -559,6 +589,10 @@ def gate(product: str) -> int:
         commits, commit, status = lines[0:1], lines[1:2], lines[2:]
         check(f"git {tree}", r.returncode == 0 and commits == ["1"] and commit == [COMMIT] and not status,
               f"commits {commits}, {commit}, git status lines {len(status)}")
+
+    for tree in tree_names(product):
+        r = bash(name, git_packed_script(slots[tree]["path"]))
+        check(f"git packed {tree}", *git_packed_result(r.stdout, r.returncode))
 
     aid_files = {"none": [], "skill": _skill_listing(".claude/skills/idesense")}
     server = benchproducts.server_name(product)
