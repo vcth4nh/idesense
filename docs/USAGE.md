@@ -268,7 +268,7 @@ An example for the JavaScript method `area` that overrides `Shape.area`:
 
 ```json
 "notes": [
-  "'area' overrides or implements Shape.area (src/normal.js:16:5). The result also holds the usages of this base declaration, because a call through it can run 'area'. 1 of the 5 usages has match BASE."
+  "'area' overrides or implements Shape.area (src/normal.js:16:5). The result also holds the usages of this base declaration, because a call through it can run 'area'. A usage with match BASE can also refer to another declaration that overrides or implements the base declaration. 1 of the 5 usages has match BASE."
 ]
 ```
 

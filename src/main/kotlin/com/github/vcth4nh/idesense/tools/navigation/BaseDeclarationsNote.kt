@@ -25,7 +25,8 @@ internal object BaseDeclarationsNote {
         val text = StringBuilder()
         if (bases.size == 1) {
             text.append("$symbol overrides or implements ${describe(bases[0])}. ")
-            text.append("The result also holds the usages of this base declaration, because a call through it can run $symbol.")
+            text.append("The result also holds the usages of this base declaration, because a call through it can run $symbol. ")
+            text.append("A usage with match ${UsageMatch.BASE} can also refer to another declaration that overrides or implements the base declaration.")
         } else {
             text.append("$symbol overrides or implements ${bases.size} base declarations: ")
             text.append(bases.take(MAX_NAMED).joinToString(", ") { describe(it) })
@@ -33,7 +34,8 @@ internal object BaseDeclarationsNote {
                 text.append(" and ${bases.size - MAX_NAMED} more (${ToolNames.FIND_SUPER_METHODS} lists them)")
             }
             text.append(". ")
-            text.append("The result also holds the usages of these base declarations, because a call through one of them can run $symbol.")
+            text.append("The result also holds the usages of these base declarations, because a call through one of them can run $symbol. ")
+            text.append("A usage with match ${UsageMatch.BASE} can also refer to another declaration that overrides or implements one of them.")
         }
         if (collected > 0) {
             val usages = if (cut) "the first $collected usages" else "the $collected usages"
