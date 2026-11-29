@@ -38,7 +38,7 @@ A key of the wide set has the fields `qfiles.KEY_FIELDS`, then the fields EXTRA_
     "conventions": <the version of the conventions file that the key follows>,
     "chains": {"<path>:<line>": "<why the line has its class>", ...},
     "hidden": "<the mechanism that the task does not name>",
-    "naive": "<what a text search and a plain usage search give>",
+    "naive": "<what the maker expects a text search, a plain usage search and a call hierarchy to give: a prediction>",
     "inputs": ["<an input value that the task gives>", ...]
 
 `key_problems` checks these facts of a key. Its `tree` is its product, and its `lang` is one of LANGS. `pick` is
