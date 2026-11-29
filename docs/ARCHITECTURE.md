@@ -657,7 +657,9 @@ tool/method, disabled tool). `AbstractMcpTool.createErrorResult(message)` wraps 
 `e.errorType`, logged at INFO (client-caused, e.g. dumb mode); `catch (Exception)` →
 `ide_service_timeout` at WARN when `McpErrors.serviceTimeoutIn(e)` finds a
 `TimeoutCancellationException` in an active call (#333), `index_out_of_sync` at WARN when
-`McpErrors.isIndexMismatch(e)`, else `internal_error` at ERROR.
+`McpErrors.isIndexMismatch(e)`, `index_not_ready` at WARN when
+`McpErrors.isPlatformIndexNotReady(e)` finds the `IndexNotReadyException` of the platform (#399), else
+`internal_error` at ERROR.
 A cancellation (a `CancellationException` or a `ControlFlowException`) has two cases in the catch
 blocks of `JsonRpcHandler` (`cancellationInActiveCall`, #127). When the coroutine of the call is
 cancelled, the cancellation leaves the block with no log entry and no answer. Before it leaves,
@@ -683,7 +685,7 @@ the check of `SymbolAnchor.parse` in `ide_find_usages`, `ide_call_hierarchy` and
 `ide_explain_symbol`, with no `violations`) · `tool_error` (generic `createErrorResult`) ·
 `internal_error` (the generic catch of `processToolCall`) · `index_not_ready`
 (`IndexNotReadyException` from `AbstractMcpTool.requireSmartMode`, the only `McpException` that a
-tool throws) · `invalid_scope` (`McpErrors.invalidScope`, an unsupported `scope` value) ·
+tool throws; the generic catch gives the same body for the platform `IndexNotReadyException`, #399) · `invalid_scope` (`McpErrors.invalidScope`, an unsupported `scope` value) ·
 `scope_matches_no_files` (`McpErrors.scopeMatchesNoFiles`, see "Where a tool differs from the IDE
 on purpose") · `index_out_of_sync` (`McpErrors.indexOutOfSync`, for the platform failure "PSI and
 index do not match"; the platform calls `rebuildStub()` on the file before it throws (`FileTrees`,
@@ -716,7 +718,7 @@ Each entry gives the contract, the consequence for the code, and the class that 
   that moment. A search in a later plain read action can run in dumb mode: the platform
   `IndexNotReadyException` then gives an empty result (platform code catches it, for example
   `ExecutorsQuery`, and `HierarchyTreeWalker.walkRecursive` takes an empty child list), a
-  find-usages warning, or `internal_error` (#195, #267). The start of dumb mode is a write action
+  find-usages warning, or `index_not_ready` when it leaves the tool (#195, #267, #399). The start of dumb mode is a write action
   (`DumbServiceImpl.incrementDumbCounter`, `app-client.jar`, ideaIC-2025.1.3). A write action
   cancels a coroutine read action and runs its whole block again
   (`InternalReadAction.tryReadCancellable` turns `ReadAction.CannotReadException` into

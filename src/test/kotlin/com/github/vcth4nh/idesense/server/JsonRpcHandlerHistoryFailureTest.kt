@@ -1,6 +1,8 @@
 package com.github.vcth4nh.idesense.server
 
+import com.github.vcth4nh.idesense.constants.ErrorMessages
 import com.github.vcth4nh.idesense.constants.JsonRpcMethods
+import com.github.vcth4nh.idesense.exceptions.IndexNotReadyException as PluginIndexNotReadyException
 import com.github.vcth4nh.idesense.history.CommandHistoryService
 import com.github.vcth4nh.idesense.history.CommandStatus
 import com.github.vcth4nh.idesense.server.models.ContentBlock
@@ -12,6 +14,7 @@ import com.github.vcth4nh.idesense.tools.McpTool
 import com.github.vcth4nh.idesense.tools.ToolRegistry
 import com.intellij.ide.startup.ServiceNotReadyException
 import com.intellij.openapi.progress.ProcessCanceledException
+import com.intellij.openapi.project.IndexNotReadyException
 import com.intellij.serviceContainer.AlreadyDisposedException
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import kotlinx.coroutines.CompletableDeferred
@@ -252,6 +255,82 @@ class JsonRpcHandlerHistoryFailureTest : BasePlatformTestCase() {
             assertNull("No answer after the cancellation of the call", answer)
             assertEquals(listOf(CommandStatus.CANCELLED), updates)
             assertEquals(emptyList<String>(), log.entries)
+        }
+    }
+
+    // The IndexNotReadyException of the platform, thrown by code of the IDE inside a call, gets the
+    // body of the exception of the plugin: index_not_ready with the wait instruction, one warning
+    // and no error in the log. The cause chain and the plugin exception give the same answer.
+    fun testThePlatformIndexNotReadyExceptionGetsIndexNotReady() {
+        val expected = json.parseToJsonElement(resultText(callThrowing(PluginIndexNotReadyException(ErrorMessages.INDEX_NOT_READY)).first)).jsonObject
+        assertEquals("index_not_ready", expected["error"]?.jsonPrimitive?.content)
+        assertEquals(ErrorMessages.INDEX_NOT_READY, expected["message"]?.jsonPrimitive?.content)
+        for (thrown in listOf<Exception>(
+            IndexNotReadyException.create(),
+            IllegalStateException("wrapper", IndexNotReadyException.create())
+        )) {
+            val (answer, log) = callThrowing(thrown)
+            val body = json.parseToJsonElement(resultText(answer)).jsonObject
+            assertEquals(expected, body)
+            assertEquals(emptyList<String>(), log.entries.filter { it.startsWith("ERROR ") })
+            assertTrue("One warning with the tool name: ${log.entries}", log.entries.single().startsWith("WARN") && log.entries.single().contains(ThrowingTool.NAME))
+        }
+    }
+
+    // The helper needs an Application to build the platform exception, so it is tested here.
+    fun testPlatformIndexNotReadyDetectedDirectlyAndAsCause() {
+        val platform = IndexNotReadyException.create()
+        assertTrue(McpErrors.isPlatformIndexNotReady(platform))
+        assertTrue(McpErrors.isPlatformIndexNotReady(IllegalStateException("wrapper", platform)))
+        assertFalse(McpErrors.isPlatformIndexNotReady(PluginIndexNotReadyException("plugin class")))
+        assertFalse(McpErrors.isPlatformIndexNotReady(RuntimeException()))
+    }
+
+    // The history entry gets the status ERROR and the text of the answer, not the platform text.
+    fun testThePlatformIndexNotReadyExceptionStoresTheAnswerTextInTheHistory() {
+        val updates = mutableListOf<Pair<CommandStatus, String?>>()
+        val handler = JsonRpcHandler(
+            toolRegistry = ToolRegistry().apply { register(ThrowingTool(IndexNotReadyException.create())) },
+            recordHistory = { _, _ -> },
+            updateHistory = { _, _, status, result, _ -> updates += status to result }
+        )
+        LogRecorder().recordCall(handler, ThrowingTool.NAME)
+        assertEquals(listOf(CommandStatus.ERROR to ErrorMessages.INDEX_NOT_READY), updates)
+    }
+
+    fun testAnotherRuntimeExceptionStaysInternalError() {
+        val (answer, log) = callThrowing(RuntimeException("boom"))
+        val body = json.parseToJsonElement(resultText(answer)).jsonObject
+        assertEquals("internal_error", body["error"]?.jsonPrimitive?.content)
+        assertEquals("boom", body["message"]?.jsonPrimitive?.content)
+        assertTrue(log.entries.single().startsWith("ERROR "))
+    }
+
+    private fun callThrowing(thrown: Exception): Pair<String, LogRecorder> {
+        val handler = JsonRpcHandler(
+            toolRegistry = ToolRegistry().apply { register(ThrowingTool(thrown)) },
+            recordHistory = { _, _ -> },
+            updateHistory = { _, _, _, _, _ -> }
+        )
+        val log = LogRecorder()
+        return log.recordCall(handler, ThrowingTool.NAME)!! to log
+    }
+
+    /** A tool whose call throws [thrown]. */
+    private class ThrowingTool(private val thrown: Exception) : McpTool {
+        override val name: String = NAME
+        override val description: String = "Test tool that throws"
+        override val inputSchema: JsonObject = buildJsonObject {
+            put("type", "object")
+        }
+
+        override suspend fun execute(
+            project: com.intellij.openapi.project.Project,
+            arguments: JsonObject
+        ): ToolCallResult = throw thrown
+
+        companion object {
+            const val NAME = "ide_test_throwing"
         }
     }
 
