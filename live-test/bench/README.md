@@ -137,8 +137,9 @@ Requirements:
    file or a pin is absent. `gate` prints one line with PASS or FAIL for each check, and exits 0
    only when each check passes. The gate looks for the agent instruction files only in each tree,
    with its dependency folders. A package cache in the home folder keeps its content as the
-   package manager wrote it, so it can hold an instruction file of another project. These
-   package caches hold such paths. We examined each of the ten images. The package caches of beets, django, jitsi-videobridge, lychee, spring-framework and backstage hold none:
+   package manager wrote it, so it can hold an instruction file of another project. Each of the
+   ten images was examined. The package caches of beets, django, jitsi-videobridge, lychee,
+   spring-framework and backstage hold no such path. These package caches hold such paths:
 
    - caddy, the Go module cache (6 paths): `AGENTS.md` of `github.com/alecthomas/chroma/v2@v2.27.0`,
      `github.com/cloudflare/circl@v1.6.5` and `go.opentelemetry.io/otel@v1.46.0`; `CLAUDE.md` of
