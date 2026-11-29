@@ -52,9 +52,14 @@ These results look wrong, but the IDE returns the same. Do not change the probe 
   (`exposed-core/src/main/kotlin/org/jetbrains/exposed/v1/core/dao/id/IdTable.kt`, line 163)
   has the name `IdTable.kt`, the kind `OBJECT` and no `qualifiedName`. The list shows it as
   `IdTable.kt` with the location "(in placeholder)".
-- **exposed: parked rows.** Each of these rows shows an open defect (see "Parked rows" in
-  `live-test/CONVENTIONS.md`).
-
-  | Row | Issue | Defect |
-  |---|---|---|
-  | `impls-Expression-paged` | #388 | the tool gives 189 implementations (100 on the first page). The popup of Go to Implementation says "Choose Implementation of Expression (186 found)", and the Find tool window of the same action says "189 results". The popup shows one row for two entries with equal text, location and module: 3 pairs of object expressions in `exposed-r2dbc-tests`. The owner of the repository decides which count the tool gives |
+- **exposed: `impls-Expression-paged` has 3 implementations more than the popup counts.** The
+  tool gives 189 implementations, 100 on the first page: the 189 results of Go to Implementation
+  in the Find tool window (IntelliJ IDEA IU-263.7307.200). The popup of the same action says
+  "Choose Implementation of Expression (186 found)". It shows one row for two entries that have
+  the same name, the same location and the same module. `exposed-r2dbc-tests` has two copies of
+  `DefaultsTest.kt` and of `SQLServerDefaultsTest.kt`, below `javatime/` and below
+  `kotlindatetime/`. So 3 pairs of object expressions have equal texts, in the functions `abs`,
+  `nowExpression` and `databaseGeneratedTimestamp`. The tool keeps each row on purpose (see "Each
+  implementation where the Go to Implementation popup joins rows" in `docs/ARCHITECTURE.md`).
+  When the Kotlin search of the IDE fails, the IDE and the tool give a short list: 58 in place
+  of 189, and "55 found" in the popup (#387).
