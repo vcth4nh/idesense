@@ -489,6 +489,22 @@ class RecipeTest(unittest.TestCase):
                      'remove_instruction_files "$t/.venv"'):
             self.assertIn(part, warm)
 
+    def test_the_webpack_recipe(self):
+        self.assertEqual({"versions": {"node_version": "node --version | sed 's/^v//'"},
+                          "check": "node --max-old-space-size=4096 node_modules/typescript/bin/tsc -p tsconfig.json",
+                          "setup": []}, benchproducts.PRODUCTS["webpack"]["image"])
+        stage = stage_text("webpack")
+        self.assertEqual("FROM base AS webpack-tools", stage.splitlines()[0])
+        self.assertIn("RUN corepack enable", stage)
+        self.assertIn("ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0 COREPACK_ENABLE_AUTO_PIN=0 YARN_DISABLE_SELF_UPDATE_CHECK=true",
+                      stage)
+        warm = warm_text("webpack")
+        for part in ("yarn install --frozen-lockfile --ignore-scripts --non-interactive --no-progress",
+                     "ln -s .. node_modules/webpack",
+                     'test -z "$(git -C "$t" config --get core.hooksPath)"',
+                     'remove_instruction_files "$t/node_modules"'):
+            self.assertIn(part, warm)
+
 
 class GateTest(TmpTestCase):
     def run_gate(self, path=f"{trees.SLOTS_ROOT}/6d51/vitess", left_out=(".agents/",), check_rc=0):

@@ -69,6 +69,14 @@ RUN curl -fsSLo /tmp/uv.tar.gz "https://github.com/astral-sh/uv/releases/downloa
 # django: uv of the beets stage and the Python 3.12 of the base.
 FROM beets-tools AS django-tools
 
+# webpack: yarn through corepack of the Node of the base. `corepack enable` runs as root and puts its shims into
+# /opt/node/bin. Corepack takes yarn 1.22.22 from the npm registry, as the packageManager field of the tree names it,
+# and checks the SHA-512 of that field. The environment stops the download prompt of corepack, stops corepack from a
+# change of package.json, and stops yarn from a write of ~/.yarnrc.
+FROM base AS webpack-tools
+RUN corepack enable
+ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0 COREPACK_ENABLE_AUTO_PIN=0 YARN_DISABLE_SELF_UPDATE_CHECK=true
+
 FROM ${PRODUCT}-tools AS product
 ARG PRODUCT
 ARG SLOTS_ROOT
@@ -97,10 +105,13 @@ EOF
 # tree (a failed test does not stop the build; the gate checks the tests). beets: the locked
 # environment with the system Python 3.12. django: an environment with the system Python 3.12, the packages of
 # constraints.txt from wheels only, and Django as an editable install, as the setup of Django for its own tests
-# (tests/runtests.py imports django). A branch reads a setup file at /tmp/setup/<name>. The function
+# (tests/runtests.py imports django). webpack: the locked packages with no script of the product or of a package, then
+# the link node_modules/webpack -> .., as `yarn link webpack` of the lint job of the webpack CI and setup/setup.js make
+# it. Two example configs of the type check require webpack. The install runs no prepare script, so husky sets no git
+# hooks path; the branch checks it. A branch reads a setup file at /tmp/setup/<name>. The function
 # remove_instruction_files removes the agent instruction files below the installed dependency folders that a branch
-# gives it; `find` follows no link. A call with no folder fails and removes nothing. After each branch, the step
-# checks that git status of the tree is clean, and that each file below /home/ubuntu and the tree belongs to `ubuntu`.
+# gives it; `find` follows no link. A call with no folder fails and removes nothing. After each branch, the step checks
+# that git status of the tree is clean, and that each file below /home/ubuntu and the tree belongs to `ubuntu`.
 RUN --mount=type=bind,source=setup,target=/tmp/setup <<'EOF'
 set -eu
 remove_instruction_files() { [ "$#" -gt 0 ] || return 1; find "$@" \( -name CLAUDE.md -o -name AGENTS.md -o -name GEMINI.md -o -name .cursorrules -o -name .claude -o -name .cursor -o -name .idea \) -prune -exec rm -rf {} +; }
@@ -120,6 +131,11 @@ for t in */*/; do
         && uv pip sync --python .venv/bin/python --only-binary :all: /tmp/setup/constraints.txt \
         && uv pip install --python .venv/bin/python --no-deps -e .)
       remove_instruction_files "$t/.venv" ;;
+    webpack)
+      (cd "$t" && yarn install --frozen-lockfile --ignore-scripts --non-interactive --no-progress \
+        && ln -s .. node_modules/webpack)
+      test -z "$(git -C "$t" config --get core.hooksPath)"
+      remove_instruction_files "$t/node_modules" ;;
     *)
       echo "unknown PRODUCT '$PRODUCT'" >&2
       exit 2 ;;

@@ -18,7 +18,10 @@
     "spring-framework": {"lang": "java", "ide": null, "plants": 0, "left_out": [], "image": null},
     "jitsi-videobridge": {"lang": "kotlin", "ide": null, "plants": 0, "left_out": [], "image": null},
     "backstage": {"lang": "typescript", "ide": null, "plants": 0, "left_out": [], "image": null},
-    "webpack": {"lang": "javascript", "ide": null, "plants": 0, "left_out": [], "image": null},
+    "webpack": {"lang": "javascript", "ide": null, "plants": 0, "left_out": [],
+                "image": {"versions": {"node_version": "node --version | sed 's/^v//'"},
+                          "check": "node --max-old-space-size=4096 node_modules/typescript/bin/tsc -p tsconfig.json",
+                          "setup": []}},
     "lychee": {"lang": "php", "ide": null, "plants": 0, "left_out": [], "image": null},
     "ruff": {"lang": "rust", "ide": null, "plants": 0, "left_out": [".agents/"], "image": null}
   }
