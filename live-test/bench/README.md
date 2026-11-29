@@ -161,7 +161,7 @@ Requirements:
 
    | Product | The check proves, with no network | Build | Image | Check |
    |---|---|---|---|---|
-   | django | the virtual environment has a consistent set of the pinned packages, and Django runs one test package from the tree | 1 min | 1.93GB | 3 s |
+   | django | the virtual environment has a consistent set of the pinned packages, and Django runs one test package from the tree | 1 min | 1.93GB | 2 s |
    | webpack | the type check of the project (lib, bin, tooling, setup, examples, declarations) passes with the installed packages | 3 min | 3.7GB | 44 s |
    | jitsi-videobridge | the main and test code (Java and Kotlin) of the three modules (`rtp`, `jitsi-media-transform` and `jvb`) compiles from the local Maven repository, and one small test of each module passes | 8 min | 3.3GB | 100 s |
    | lychee | PHP has each extension of the lock (also of the dev packages), each class below app/ loads from vendor, and one PHPUnit test passes (its setup boots the app and migrates a new SQLite database) | 11 min | 4GB | 4 s |
