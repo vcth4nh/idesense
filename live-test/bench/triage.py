@@ -36,7 +36,8 @@ of the text.
   unfinished, left out (changed question), the total cost of the runs; then a sentence that names the questions of
   the left-out runs), "Memory limit" (`memory_rows`: for each product, the runs, the runs at the memory limit
   (`oom_killed` true), the runs with no value (`not read`: `oom_killed` null or absent) and at most FLAG_IDS ids of
-  the runs at the limit), "By question, model and arm" (`summary_rows`), "By language, model and
+  the runs at the limit; then, when a left-out run reached the limit, a sentence with the count and at most FLAG_IDS
+  ids of these left-out runs), "By question, model and arm" (`summary_rows`), "By language, model and
   arm" and "By kind, model and arm" (`group_rows`), "Paired differences" (`paired`: each plugin arm - C, and each arm
   of PF_BASED (PFN, PFR, PFL, PFG, PFI and PFS) - PF; after the lines of the questions of a model, an arm and a base,
   the line `all` has the means over the questions and, for each difference, its mean and its 95 % interval from
@@ -126,9 +127,11 @@ does (`qfiles._rescored`: the stored answer, the tracked key and the master mani
 with the status `equal` or `different` gets the new score. A run with no answer keeps its stored score. The tables (of
 summary.md and of the ledger), the measures of `runs.jsonl` and the flag `plugin_wrong_control_right` then use the new
 scores. A left-out run gets no new score, and it is in no table. After the line of the batch folder, summary.md has a
-sentence with the count of the runs whose new score differs from the stored score. The last sentence of the note of the
-ledger says that the tables show the scores of the present keys. With no option, the tables show the stored scores: a
-report of an earlier batch gives the same numbers again.
+sentence with the count of the runs whose new score differs from the stored score. The count holds each run of the
+tables with an answer, also a run whose score no table uses (an outcome that is not in ANSWER_OUTCOMES, for example
+`invalid` or `error`). The note of the ledger counts in the same way. The last sentence of the note of the ledger
+says that the tables show the scores of the present keys. With no option, the tables show the stored scores: a report
+of an earlier batch gives the same numbers again.
 
 `diffs` writes `<-out>/diffs.jsonl` (default `-out`: `RUNS/<batch>.triage/`), the list for the referee of
 `bench.verdicts`. It has one JSON object for each distinct difference between an answer and its tracked key. Only the
@@ -722,10 +725,15 @@ def _batch_section(batch: dict) -> str:
     return text
 
 
-def _memory_section(records, keys: dict[str, dict]) -> str:
-    return _md(["product", "runs", "at the limit", "not read", f"ids (at most {FLAG_IDS})"],
+def _memory_section(batch: dict, keys: dict[str, dict]) -> str:
+    text = _md(["product", "runs", "at the limit", "not read", f"ids (at most {FLAG_IDS})"],
                [[r["product"], str(r["runs"]), str(r["oom_killed"]), str(r["not_read"]), _ids(r["ids"])]
-                for r in memory_rows(records, keys)])
+                for r in memory_rows(batch["runs"], keys)])
+    ids = sorted(rec["id"] for rec in batch["left_out"] if rec.get("oom_killed") is True)
+    if ids:
+        text += (f"\n\nThe table leaves out {len(ids)} run{'' if len(ids) == 1 else 's'} whose question file changed "
+                 f"after the run and whose container reached its memory limit: {_ids(ids)}.")
+    return text
 
 
 def _summary_section(records) -> str:
@@ -864,7 +872,7 @@ def _tables(batch: dict, rows: list[dict], keys: dict[str, dict]) -> list[str]:
         "The runs whose container reached its memory limit (oom_killed of run.json), for each product. not read: the "
         "record has no value, because the runner could not read the state of the container or an older runner wrote "
         "the record.",
-        _memory_section(records, keys),
+        _memory_section(batch, keys),
         "## By question, model and arm", _summary_section(records),
         *by_group,
         "## Paired differences",
@@ -889,7 +897,9 @@ def report(batch_dir: str, out_dir: str, rescore: bool = False) -> str:
     if rescore:
         n = batch["rescored"]
         parts.append(f"The tables show the scores with the present tracked keys (-rescore): {n} run"
-                     f"{'' if n == 1 else 's'} got a score that differs from the stored score.")
+                     f"{'' if n == 1 else 's'} got a score that differs from the stored score. The count holds each "
+                     "run of the tables with an answer, also a run whose score no table uses (an outcome other than "
+                     f"{', '.join(ANSWER_OUTCOMES)}, for example invalid or error).")
     text = "\n\n".join(parts + _tables(batch, rows, keys)) + "\n"
     path = os.path.join(out_dir, "summary.md")
     with open(path, "w", encoding="utf-8") as f:
@@ -1008,10 +1018,11 @@ def ledger(batch_dir: str, out_dir: str, rescore: bool = False) -> str:
                          if run in left_out and status == "different")
     parts = [
         f"# Batch `{name}`",
-        f"The summary of the benchmark batch `{name}`. The command `python3 -m bench.triage ledger -batch {name}` "
-        "(run from `live-test`) wrote it from the run folders of the batch. The run folders stay in the data root, "
-        "outside the repository. The tables are the tables of `summary.md` of `python3 -m bench.triage report`. The "
-        "module text of `bench/triage.py` defines each table, column and flag. The first run of the batch started on "
+        f"The summary of the benchmark batch `{name}`. The command `python3 -m bench.triage ledger -batch {name}"
+        f"{' -rescore' if rescore else ''}` (run from `live-test`) wrote it from the run folders of the batch. The run "
+        "folders stay in the data root, outside the repository. The tables are the tables of `summary.md` of "
+        "`python3 -m bench.triage report`. The module text of `bench/triage.py` defines each table, column and flag. "
+        "The first run of the batch started on "
         f"{date} (UTC)."]
     if different:
         parts.append(f"Note: {different} run{' was' if different == 1 else 's were'} scored with an earlier key. The "

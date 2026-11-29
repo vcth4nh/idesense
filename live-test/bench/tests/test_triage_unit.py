@@ -826,6 +826,18 @@ class ReportTest(unittest.TestCase):
         self.assertEqual(["id", "question", "model", "arm_label", "n", "outcome", "oom_killed"], list(row)[:7])
         self.assertIs(True, row["oom_killed"])
 
+    def test_memory_limit_names_a_left_out_run_at_the_limit(self):
+        put_run(self.batch, dict(self.pf, question_sha256="0" * 64, oom_killed=True))   # an old text, at the limit
+        put_run(self.batch, dict(self.c, question_sha256="0" * 64, oom_killed=False))   # an old text
+        with mock.patch.object(qfiles, "QUESTIONS", os.path.join(self.tmp, "tracked", "questions")):
+            with open(triage.report(self.batch, self.out), encoding="utf-8") as f:
+                text = f.read()
+            _, ledger_text = self.ledger()
+        sentence = (f"| demo | 1 | 0 | 1 | - |\n\nThe table leaves out 1 run whose question file changed after the run "
+                    f"and whose container reached its memory limit: `{self.pf['id']}`.\n\n## By question")
+        self.assertIn(sentence, text)
+        self.assertIn(sentence, ledger_text)
+
     def test_report_leaves_out_the_runs_of_a_changed_question(self):
         questions = os.path.join(self.tmp, "tracked", "questions")
         write(os.path.join(questions, QUESTION + ".md"), "The task.\n")
@@ -861,7 +873,29 @@ class ReportTest(unittest.TestCase):
         text, line = pf_line("-rescore")
         self.assertTrue(line.startswith(f"| `{QUESTION}` | {OPUS} | PF | 1 | ok 1 | 0.400 |"), line)
         self.assertIn("The tables show the scores with the present tracked keys (-rescore): 1 run got a score that "
-                      "differs from the stored score.", text)
+                      "differs from the stored score. The count holds each run of the tables with an answer, also a "
+                      "run whose score no table uses (an outcome other than ok, for example invalid or error).", text)
+
+    def test_report_with_rescore_gives_a_left_out_run_no_new_score(self):
+        put_run(self.batch, dict(self.pf, score=score(2, 0, 1), question_sha256="0" * 64))   # an old text and key
+        put_run(self.batch, dict(self.c, score=score(2, 0, 1)))                              # an earlier key
+        with mock.patch.object(qfiles, "QUESTIONS", os.path.join(self.tmp, "tracked", "questions")):
+            batch, rows, _ = triage._triage(self.batch, rescore=True)
+            with open(triage.report(self.batch, self.out, rescore=True), encoding="utf-8") as f:
+                text = f.read()
+        self.assertEqual([(self.pf["id"], score(2, 0, 1))], [(r["id"], r["score"]) for r in batch["left_out"]])
+        self.assertEqual(sorted([self.c["id"], self.stopped["id"]]), [row["id"] for row in rows])
+        self.assertNotIn(f"| `{QUESTION}` | {OPUS} | PF |", text)
+        self.assertIn("(-rescore): 1 run got a score that differs from the stored score.", text)
+
+    def test_rescore_gives_the_flag_plugin_wrong_control_right_the_new_scores(self):
+        put_run(self.batch, dict(self.c, score=score(2, 0, 1)))   # not exact; exact with the present key
+        for rescore in (False, True):
+            with self.subTest(rescore=rescore):
+                triage.report(self.batch, self.out, rescore=rescore)
+                with open(os.path.join(self.out, "runs.jsonl"), encoding="utf-8") as f:
+                    pf = next(r for r in map(json.loads, f) if r["id"] == self.pf["id"])
+                self.assertIs(rescore, pf["plugin_wrong_control_right"])
 
     def test_report_reads_records_with_and_without_login(self):
         # A record of a runner before the field `login` has no `login` (self.pf, self.stopped).
@@ -979,11 +1013,31 @@ class ReportTest(unittest.TestCase):
                           "another key state, 3 with no verdict"], out.getvalue().splitlines())
 
     def test_diffs_with_a_broken_verdict_file_exits_2(self):
-        write(os.path.join(self.keys, "verdicts", QUESTION + ".jsonl"), "{not json\n")
-        err = io.StringIO()
-        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(2, triage.main(["diffs", "-batch", "b1"]))
-        self.assertIn(f"{QUESTION}.jsonl:1: no JSON object", err.getvalue())
+        verdict = {"question": QUESTION, "line": "pkg/d.go:20", "kind": "missed", "verdict": "open",
+                   "reason": "Not decided.", "key_sha256": "0" * 64}
+        for text, reason in (("{not json", "no JSON object"),
+                             (json.dumps(dict(verdict, line=["pkg/d.go:20"])), "the line is no text"),
+                             (json.dumps(dict(verdict, kind={"k": 1})), "the kind {'k': 1} is not one of")):
+            with self.subTest(reason=reason):
+                write(os.path.join(self.keys, "verdicts", QUESTION + ".jsonl"), text + "\n")
+                out, err = io.StringIO(), io.StringIO()
+                with contextlib.redirect_stderr(err), contextlib.redirect_stdout(out):
+                    self.assertEqual(2, triage.main(["diffs", "-batch", "b1"]))
+                self.assertIn(f"{QUESTION}.jsonl:1: {reason}", err.getvalue())
+                self.assertEqual(("", 1), (out.getvalue(), len(err.getvalue().splitlines())))
+                self.assertFalse(os.path.exists(os.path.join(self.runs, "b1.triage", "diffs.jsonl")))
+
+    def test_diffs_leaves_out_a_run_of_a_changed_question(self):
+        put_run(self.batch, dict(self.pf, question_sha256="0" * 64))       # the old text
+        later = run("PF", n=2, sc=score(2, 0, 1), answer=["pkg/a.go:3", "pkg/d.go:20"])
+        put_run(self.batch, later)
+        with mock.patch.object(qfiles, "QUESTIONS", os.path.join(self.tmp, "tracked", "questions")):
+            path, counts = triage.diffs(self.batch, self.out)
+        with open(path, encoding="utf-8") as f:
+            rows = [json.loads(line) for line in f]
+        self.assertEqual([("pkg/e.go:2", "missed", 1, 2, [later["id"]])],
+                         [(r["line"], r["kind"], r["runs"], r["answers"], r["ids"]) for r in rows])
+        self.assertEqual((1, 1), (counts["differences"], counts["none"]))
 
     # ------------------------------------------------------------ ledger
 
@@ -1089,6 +1143,7 @@ class ReportTest(unittest.TestCase):
         _, text = self.ledger(different=2)
         self.assertIn("The tables show the stored scores.", text)
         _, text = self.ledger(rescore=True, different=2)
+        self.assertIn("The command `python3 -m bench.triage ledger -batch b1 -rescore` (run from `live-test`)", text)
         self.assertIn("Note: 2 runs were scored with an earlier key. ", text)
         self.assertIn("The tables show the scores with the present tracked keys (-rescore).", text)
         self.assertNotIn("The tables show the stored scores.", text)

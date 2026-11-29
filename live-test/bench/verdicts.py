@@ -27,7 +27,8 @@ a run container. The flag `repo_access` of `bench.triage` looks for the text `be
 of this folder holds that text. `qfiles` reads no subfolder of `bench/keys/`.
 
 `load` gives `{(line, kind): verdict}` of the file of a question, and `{}` when the file does not exist. A file
-that is no UTF-8 text is a ValueError, and so is a line that is no JSON object (also a blank line).
+that is no UTF-8 text is a ValueError, and so is a line that is no JSON object (also a blank line). A line whose
+`line` is no text, or whose `kind` is not one of KINDS, is a ValueError too. `load` does no other check.
 
 `problems` gives the problems of the folder, [] when there is none. Each text starts with `verdicts/<file>`, and
 with `:<n>` for the line n. A file that is not `<question>.jsonl` with a `qfiles.NAME` is a problem. So is a file
@@ -102,7 +103,11 @@ def load(question: str, folder: str = VERDICTS) -> dict[tuple[str, str], dict]:
     for n, obj in objects:
         if obj is None:
             raise ValueError(f"{path}:{n}: no JSON object")
-        out[(obj.get("line"), obj.get("kind"))] = obj
+        if not isinstance(obj.get("line"), str):
+            raise ValueError(f"{path}:{n}: the line is no text")
+        if obj.get("kind") not in KINDS:
+            raise ValueError(f"{path}:{n}: the kind {obj.get('kind')!r} is not one of {', '.join(KINDS)}")
+        out[(obj["line"], obj["kind"])] = obj
     return out
 
 

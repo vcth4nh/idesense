@@ -64,6 +64,22 @@ class VerdictsTest(unittest.TestCase):
             verdicts.load("demo-trace-a", self.folder)
         self.assertEqual(f"{path}:2: no JSON object", str(caught.exception))
 
+    def test_load_of_a_line_whose_line_is_no_text_or_whose_kind_is_wrong(self):
+        path = os.path.join(self.folder, "demo-trace-a.jsonl")
+        no_line = {k: x for k, x in self.v("a.go:3", "missed").items() if k != "line"}
+        cases = [(self.v(["a.go:3"], "missed"), "the line is no text"),
+                 (self.v({"a.go": 3}, "missed"), "the line is no text"),
+                 (no_line, "the line is no text"),
+                 (self.v("a.go:3", ["missed"]), "the kind ['missed'] is not one of missed, forbidden, not_in_key"),
+                 (self.v("a.go:3", {"k": 1}), "the kind {'k': 1} is not one of missed, forbidden, not_in_key"),
+                 (self.v("a.go:3", "false"), "the kind 'false' is not one of missed, forbidden, not_in_key")]
+        for item, reason in cases:
+            with self.subTest(reason=reason, item=item):
+                self.put(self.v("a.go:5", "forbidden"), item)
+                with self.assertRaises(ValueError) as caught:
+                    verdicts.load("demo-trace-a", self.folder)
+                self.assertEqual(f"{path}:2: {reason}", str(caught.exception))
+
     def test_each_bad_line_gives_one_problem(self):
         v, at = self.v, "verdicts/demo-trace-a.jsonl"
         cases = [(["{not json"], f"{at}:1: no JSON object"),
