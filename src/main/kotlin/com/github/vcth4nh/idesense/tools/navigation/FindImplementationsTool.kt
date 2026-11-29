@@ -82,8 +82,13 @@ class FindImplementationsTool : AbstractMcpTool() {
                     .invoke(null, targetClass) as? Boolean ?: false
                 if (!isFunctional) return
 
-                val searchMethod = functionalExpressionSearchClass!!.getMethod("search", psiClass, com.intellij.psi.search.SearchScope::class.java)
-                val query = searchMethod.invoke(null, targetClass, searchScope)
+                // A method target gets the search of the method, as in Go to Implementation: only the
+                // single abstract method has functional expressions.
+                val isMethod = psiMethod.isInstance(target)
+                val searchMethod = functionalExpressionSearchClass!!.getMethod(
+                    "search", if (isMethod) psiMethod else psiClass, com.intellij.psi.search.SearchScope::class.java
+                )
+                val query = searchMethod.invoke(null, if (isMethod) target else targetClass, searchScope)
                 val forEachMethod = query.javaClass.getMethod("forEach", com.intellij.util.Processor::class.java)
                 forEachMethod.invoke(query, com.intellij.util.Processor<PsiElement> { funExpr ->
                     collector.addInCallback { convertFunctionalExprToLocation(funExpr, project) }
