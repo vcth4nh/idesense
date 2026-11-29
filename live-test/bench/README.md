@@ -166,7 +166,7 @@ Requirements:
    | jitsi-videobridge | the main and test code (Java and Kotlin) of the three modules (`rtp`, `jitsi-media-transform` and `jvb`) compiles from the local Maven repository, and one small test of each module passes | 8 min | 3.3GB | 100 s |
    | lychee | PHP has each extension of the lock (also of the dev packages), each class below app/ loads from vendor, and one PHPUnit test passes (its setup boots the app and migrates a new SQLite database) | 11 min | 4GB | 4 s |
    | vitess | the module cache has each module of the build, the code compiles, and the tests of one small package (`go/sqlescape`) pass | 7 min | 6.12GB | 101 s |
-   | ruff | the registry has each crate of the check, the workspace type-checks, and the tests of one small crate pass | 10 min | 7.1GB | 13 s |
+   | ruff | the registry has each crate of the check, the workspace type-checks, and the tests of one small crate pass | 11 min | 7.06GB | 12 s |
    | spring-framework | Gradle, its plugins and the dependencies of each module, main and test, come from the Gradle home, each main source set is up to date, and one test class of `spring-core-test` and one of `spring-core` (with the test fixtures of `spring-core`) pass | 9 min | 5.15GB | 26 s |
    | backstage | the type check of the example backend and of each package that it imports passes, and two jest test files pass through `yarn test`: one of `packages/cli-common`, and one of `plugins/catalog-backend` with a SQLite test database | 6 min | 6.38GB | 37 s |
 
