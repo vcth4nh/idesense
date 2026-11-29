@@ -101,6 +101,40 @@ RUN curl -fsSLo /tmp/maven.tar.gz "https://repo.maven.apache.org/maven2/org/apac
  && rm /tmp/maven.tar.gz
 ENV JAVA_HOME=/opt/jdk PATH=/opt/jdk/bin:/opt/maven/bin:$PATH MAVEN_OPTS=-Xmx3g
 
+# lychee: PHP from the source archive of php.net, and composer from getcomposer.org. php.net gives no binary of PHP
+# 8.4, and Ubuntu 24.04 has PHP 8.3. The SHA-256 of PHP is that of the .tar.gz file in
+# https://www.php.net/releases/index.php?json&version=8.4. The SHA-256 of composer is that of
+# https://getcomposer.org/download/<COMPOSER_VERSION>/composer.phar.sha256sum. The flags give each extension of the
+# lock of lychee except imagick, and the default extensions of PHP 8.4 give the rest. Only the dev requirements of
+# lychee name imagick, and it needs ImageMagick. --with-libdir names the multiarch folder of the libraries: the ldap
+# check of PHP looks for its library in <dir>/<libdir>. PHP goes to /usr/local, the default prefix.
+FROM base AS lychee-tools
+ARG PHP_VERSION
+ARG PHP_SHA256
+ARG COMPOSER_VERSION
+ARG COMPOSER_SHA256
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends pkg-config libxml2-dev libsqlite3-dev libssl-dev libcurl4-openssl-dev \
+      zlib1g-dev libonig-dev libsodium-dev libzip-dev libldap-dev libpng-dev libjpeg-turbo8-dev libwebp-dev \
+      libfreetype-dev \
+ && rm -rf /var/lib/apt/lists/*
+RUN curl -fsSLo /tmp/php.tar.gz "https://www.php.net/distributions/php-${PHP_VERSION}.tar.gz" \
+ && echo "${PHP_SHA256}  /tmp/php.tar.gz" | sha256sum -c - \
+ && mkdir /tmp/php \
+ && tar -xzf /tmp/php.tar.gz -C /tmp/php --strip-components=1 --no-same-owner \
+ && rm /tmp/php.tar.gz \
+ && cd /tmp/php \
+ && ./configure --enable-option-checking=fatal --disable-cgi --disable-phpdbg --with-libdir=lib/x86_64-linux-gnu \
+      --enable-bcmath --enable-exif --enable-gd --with-jpeg --with-webp --with-freetype --enable-mbstring \
+      --with-openssl --with-curl --with-zlib --with-ldap --with-sodium --with-zip \
+ && make -j4 \
+ && make install \
+ && cd / \
+ && rm -rf /tmp/php
+RUN curl -fsSLo /usr/local/bin/composer "https://getcomposer.org/download/${COMPOSER_VERSION}/composer.phar" \
+ && echo "${COMPOSER_SHA256}  /usr/local/bin/composer" | sha256sum -c - \
+ && chmod 755 /usr/local/bin/composer
+
 FROM ${PRODUCT}-tools AS product
 ARG PRODUCT
 ARG SLOTS_ROOT
@@ -134,8 +168,10 @@ EOF
 # it. Two example configs of the type check require webpack. The install runs no prepare script, so husky sets no git
 # hooks path; the branch checks it. jitsi-videobridge: the dependencies and plugins of the three modules
 # (`dependency:go-offline`, the command of the setup), then one compile of the main code, so that ~/.m2 has each
-# artifact of the offline check. Maven runs one job. The .gitignore of the tree names target/. A branch reads a setup
-# file at /tmp/setup/<name>. The function
+# artifact of the offline check. Maven runs one job. The .gitignore of the tree names target/. lychee: the locked
+# composer packages with no script of the product and no composer plugin, then the locked npm packages with no script.
+# composer checks the PHP and the extensions of the image, and it skips only imagick. The .gitignore of the tree names
+# /vendor and node_modules. A branch reads a setup file at /tmp/setup/<name>. The function
 # remove_instruction_files removes the agent instruction files below the installed dependency folders that a branch
 # gives it; `find` follows no link. A call with no folder fails and removes nothing. After each branch, the step checks
 # that git status of the tree is clean, and that each file below /home/ubuntu and the tree belongs to `ubuntu`.
@@ -165,6 +201,10 @@ for t in */*/; do
       remove_instruction_files "$t/node_modules" ;;
     jitsi-videobridge)
       (cd "$t" && mvn -B -ntp dependency:go-offline && mvn -B -ntp compile) ;;
+    lychee)
+      (cd "$t" && composer install --no-scripts --no-plugins --no-interaction --no-progress --ignore-platform-req=ext-imagick \
+        && npm ci --ignore-scripts --no-audit --no-fund)
+      remove_instruction_files "$t/vendor" "$t/node_modules" ;;
     *)
       echo "unknown PRODUCT '$PRODUCT'" >&2
       exit 2 ;;

@@ -272,7 +272,9 @@ class BuildTest(unittest.TestCase):
                 f"GO_VERSION={tools['go']['version']}", f"GO_SHA256={tools['go']['sha256']}",
                 f"UV_VERSION={tools['uv']['version']}", f"UV_SHA256={tools['uv']['sha256']}",
                 f"JDK17_VERSION={tools['jdk17']['version']}", f"JDK17_SHA256={tools['jdk17']['sha256']}",
-                f"MAVEN_VERSION={tools['maven']['version']}", f"MAVEN_SHA512={tools['maven']['sha512']}"]
+                f"MAVEN_VERSION={tools['maven']['version']}", f"MAVEN_SHA512={tools['maven']['sha512']}",
+                f"PHP_VERSION={tools['php']['version']}", f"PHP_SHA256={tools['php']['sha256']}",
+                f"COMPOSER_VERSION={tools['composer']['version']}", f"COMPOSER_SHA256={tools['composer']['sha256']}"]
         self.assertEqual(["docker", "build", "--progress=plain"]
                          + [part for arg in args for part in ("--build-arg", arg)]
                          + ["-t", "idesense-bench-caddy:p2", "/ctx"], self.build_command())
@@ -476,6 +478,14 @@ class BuildTest(unittest.TestCase):
             self.assertIn("\nARG SLOTS_ROOT\n", stage, stage.splitlines()[0])
 
 
+LYCHEE_CHECK = ("composer check-platform-reqs --no-dev && php -r '"
+                r'$map = require "vendor/composer/autoload_classmap.php"; require "vendor/autoload.php"; $n = 0; '
+                r'foreach ($map as $class => $file) { if (str_starts_with($file, getcwd() . "/app/")) { '
+                r'class_exists($class) || interface_exists($class) || trait_exists($class) || enum_exists($class) '
+                r'|| exit(1); $n++; } } echo "$n classes of app/ load\n";' "'")
+# The PHP code has no single quote; in products.json the value is this text (JSON writes "\n" as "\\n").
+
+
 class RecipeTest(unittest.TestCase):
     def test_the_django_recipe(self):
         self.assertEqual({"versions": {"python_version": "python3 --version | cut -d' ' -f2",
@@ -519,6 +529,27 @@ class RecipeTest(unittest.TestCase):
                      "https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/${MAVEN_VERSION}/"):
             self.assertIn(part, stage)
         self.assertIn("mvn -B -ntp dependency:go-offline && mvn -B -ntp compile", warm_text("jitsi-videobridge"))
+
+    def test_the_lychee_recipe(self):
+        self.assertEqual({"versions": {"php_version": "php -r 'echo PHP_VERSION, PHP_EOL;'",
+                                       "composer_version": "composer --no-ansi --version | head -1 | cut -d' ' -f3",
+                                       "node_version": "node --version | sed 's/^v//'"},
+                          "check": LYCHEE_CHECK, "setup": []}, benchproducts.PRODUCTS["lychee"]["image"])
+        stage = stage_text("lychee")
+        self.assertEqual("FROM base AS lychee-tools", stage.splitlines()[0])
+        for flag in ("--enable-option-checking=fatal", "--disable-cgi", "--disable-phpdbg",
+                     "--with-libdir=lib/x86_64-linux-gnu", "--enable-bcmath", "--enable-exif", "--enable-gd",
+                     "--with-jpeg", "--with-webp", "--with-freetype", "--enable-mbstring", "--with-openssl",
+                     "--with-curl", "--with-zlib", "--with-ldap", "--with-sodium", "--with-zip", "make -j4",
+                     "https://www.php.net/distributions/php-${PHP_VERSION}.tar.gz",
+                     "https://getcomposer.org/download/${COMPOSER_VERSION}/composer.phar"):
+            self.assertIn(flag, stage)
+        warm = warm_text("lychee")
+        self.assertIn("composer install --no-scripts --no-plugins --no-interaction --no-progress "
+                      "--ignore-platform-req=ext-imagick", warm)
+        self.assertNotIn("--ignore-platform-reqs", warm)
+        self.assertIn("npm ci --ignore-scripts --no-audit --no-fund", warm)
+        self.assertIn('remove_instruction_files "$t/vendor" "$t/node_modules"', warm)
 
 
 class GateTest(TmpTestCase):

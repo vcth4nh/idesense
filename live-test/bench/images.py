@@ -280,7 +280,9 @@ PIN_ARGS = {"BASE_IMAGE": ("image", "base"), "NODE_VERSION": ("image", "node", "
             "GO_VERSION": ("image", "go", "version"), "GO_SHA256": ("image", "go", "sha256"),
             "UV_VERSION": ("image", "uv", "version"), "UV_SHA256": ("image", "uv", "sha256"),
             "JDK17_VERSION": ("image", "jdk17", "version"), "JDK17_SHA256": ("image", "jdk17", "sha256"),
-            "MAVEN_VERSION": ("image", "maven", "version"), "MAVEN_SHA512": ("image", "maven", "sha512")}
+            "MAVEN_VERSION": ("image", "maven", "version"), "MAVEN_SHA512": ("image", "maven", "sha512"),
+            "PHP_VERSION": ("image", "php", "version"), "PHP_SHA256": ("image", "php", "sha256"),
+            "COMPOSER_VERSION": ("image", "composer", "version"), "COMPOSER_SHA256": ("image", "composer", "sha256")}
 
 
 class PinError(Exception):
