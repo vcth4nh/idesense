@@ -643,7 +643,42 @@ BACKSTAGE_REMOVAL = ('find "$t" -name .git -prune -o -type d -name node_modules 
                      '| while IFS= read -r d; do remove_instruction_files "$d"; done')
 
 
+# The checksum check of each tool archive, by stage: a check that fails stops the build.
+ARCHIVE_CHECKS = {
+    "base": [' && echo "${NODE_SHA256}  /tmp/node.tar.gz" | sha256sum -c - \\'],
+    "caddy": [' && echo "${GO_SHA256}  /tmp/go.tar.gz" | sha256sum -c - \\'],
+    "beets": [' && echo "${UV_SHA256}  /tmp/uv.tar.gz" | sha256sum -c - \\'],
+    "jitsi-videobridge": [' && echo "${JDK17_SHA256}  /tmp/jdk.tar.gz" | sha256sum -c - \\',
+                          ' && echo "${MAVEN_SHA512}  /tmp/maven.tar.gz" | sha512sum -c - \\'],
+    "lychee": [' && echo "${PHP_SHA256}  /tmp/php.tar.gz" | sha256sum -c - \\',
+               ' && echo "${IMAGICK_SHA256}  /tmp/imagick.tgz" | sha256sum -c - \\',
+               ' && echo "${COMPOSER_SHA256}  /usr/local/bin/composer" | sha256sum -c - \\'],
+    "vitess": [' && echo "${VITESS_GO_SHA256}  /tmp/go.tar.gz" | sha256sum -c - \\'],
+    "ruff": ['  echo "$2  /tmp/rust/$1.tar.gz" | sha256sum -c -',
+             'install_component "rustc-${RUST_VERSION}-x86_64-unknown-linux-gnu" "${RUSTC_SHA256}"',
+             'install_component "cargo-${RUST_VERSION}-x86_64-unknown-linux-gnu" "${CARGO_SHA256}"',
+             'install_component "rust-std-${RUST_VERSION}-x86_64-unknown-linux-gnu" "${RUST_STD_SHA256}"',
+             'install_component "rust-src-${RUST_VERSION}" "${RUST_SRC_SHA256}"',
+             'install_component "rustfmt-${RUST_VERSION}-x86_64-unknown-linux-gnu" "${RUSTFMT_SHA256}"',
+             'install_component "clippy-${RUST_VERSION}-x86_64-unknown-linux-gnu" "${CLIPPY_SHA256}"'],
+    "spring-framework": [' && echo "${JDK25_SHA256}  /tmp/jdk.tar.gz" | sha256sum -c - \\',
+                         ' && echo "${GRADLE_SHA256}  ${dist}/gradle-${GRADLE_VERSION}-bin.zip" | sha256sum -c - \\'],
+}
+
+
 class RecipeTest(unittest.TestCase):
+    def test_each_tool_archive_is_checked_against_its_pin(self):
+        code = dockerfile_code()
+        at = code.index("FROM ${BASE_IMAGE} AS base")
+        base = code[at:next(i for i in range(at + 1, len(code)) if code[i].startswith("FROM "))]
+        for stage, lines in ARCHIVE_CHECKS.items():
+            text = base if stage == "base" else stage_text(stage).splitlines()
+            for line in lines:
+                self.assertIn(line, text, stage)
+        # Each checksum pin has its check line.
+        named = set(re.findall(r"\$\{([A-Z0-9_]+_SHA(?:256|512))\}", "\n".join(sum(ARCHIVE_CHECKS.values(), []))))
+        self.assertEqual({arg for arg in image.PIN_ARGS if arg.endswith(("_SHA256", "_SHA512"))}, named)
+
     def test_the_caddy_and_beets_warm_scripts(self):
         # The build runs 4 jobs, as vitess; the test baseline keeps one package at a time.
         caddy = warm_text("caddy")
