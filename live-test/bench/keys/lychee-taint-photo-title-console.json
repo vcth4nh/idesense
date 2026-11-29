@@ -20,7 +20,6 @@
       "app/Console/Commands/ImageProcessing/ExtractColourPalette.php:68",
       "app/Console/Commands/ImageProcessing/GenerateThumbs.php:129",
       "app/Console/Commands/ImageProcessing/Takedate.php:82",
-      "app/Console/Commands/ImageProcessing/Takedate.php:100",
       "app/Console/Commands/ImageProcessing/VideoData.php:87"
     ],
     "forbidden": [
@@ -43,14 +42,16 @@
       "app/Jobs/ExtractColoursJob.php:56",
       "app/Metadata/Renamer/Renamer.php:240"
     ],
-    "not_counted": []
+    "not_counted": [
+      "app/Console/Commands/ImageProcessing/Takedate.php:100"
+    ]
   },
   "pick": {
     "sample": "hand",
     "rule": "The title goes through a database column to console commands, and two of the ways carry it in a field of a data object."
   },
   "key_file": null,
-  "source": "A field-sensitive taint analysis with function summaries on the parse tree (PHP-Parser 5.6.2) follows the field `Photo::title` to the console output calls of Laravel and Symfony; it gives 12 lines in 8 files, and a check by hand covers the reads with an unknown receiver type. The second method runs the real commands with a fake database whose photo rows hold a marker title and records the call line of each console write with the marker; it saw 12 of the 12 required lines.",
+  "source": "A field-sensitive taint analysis with function summaries on the parse tree (PHP-Parser 5.6.2) follows the field `Photo::title` to the console output calls of Laravel and Symfony; it gives 12 lines in 8 files (the 11 required lines and the line app/Console/Commands/ImageProcessing/Takedate.php:100, which is not counted), and a check by hand covers the reads with an unknown receiver type. The second method runs the real commands with a fake database whose photo rows hold a marker title and records the call line of each console write with the marker; it saw the 11 required lines, and also Takedate.php:100.",
   "conventions": 6,
   "chains": {
     "app/Actions/Diagnostics/Pipes/Checks/DBIntegrityCheck.php:44": "`DiagnosticData::error` makes the item (code of this repository); it prints nothing.",
@@ -69,7 +70,7 @@
     "app/Console/Commands/ImageProcessing/ExtractColourPalette.php:68": "The same loop: when the job of the photo throws, it prints the field `title` through the method `error` of the framework.",
     "app/Console/Commands/ImageProcessing/GenerateThumbs.php:129": "The command `GenerateThumbs` reads photos with an Eloquent query on `Photo` (line 97) and, when the size variant factory made a variant, prints the field `title` through `line`.",
     "app/Console/Commands/ImageProcessing/Takedate.php:82": "The command `Takedate` reads photos (lines 161 and 194) and passes each photo to its method `printWarning` (for example line 215); this method prints the field `title` through the method `writeln` of a Symfony `ConsoleSectionOutput` (the property `msg_section`, line 63).",
-    "app/Console/Commands/ImageProcessing/Takedate.php:100": "The same command passes the photo to its method `printInfo` (lines 209, 212, 221, 224); this method prints the field `title` through `writeln` of the `ConsoleSectionOutput`.",
+    "app/Console/Commands/ImageProcessing/Takedate.php:100": "The method `printInfo` of the same command prints the field `title` through `writeln` of the `ConsoleSectionOutput`. Each call of `printInfo` needs a flag of the command. The calls at lines 209 and 212 need `--force`: without it, the query keeps only photos with no `taken_at` (line 166), so the call of `equalTo` at line 208 throws before them. The calls at lines 221 and 224 need `--set-upload-time` (line 218). The conventions make an option or a flag a setting, and a setting that the task does not name is not set. But a reader can also take the flags of an operator command as an input, so the task and the conventions do not decide the line.",
     "app/Console/Commands/ImageProcessing/Takedate.php:209": "a call of the private method `printInfo` of the same command, code of this repository; the print is at line 100.",
     "app/Console/Commands/ImageProcessing/Takedate.php:215": "a call of the private method `printWarning`, code of this repository; the print is at line 82.",
     "app/Console/Commands/ImageProcessing/VideoData.php:87": "The command `VideoData` reads the videos without a thumbnail (line 68; a video is a `Photo` too) and prints the field `title` through `line`.",
@@ -85,6 +86,6 @@
     "app/Metadata/Renamer/Renamer.php:240": "`Log::error` writes the input of a renamer rule into a log file, not on the console."
   },
   "hidden": "The title goes from the request field title (PhotoController::update and ::rename, app/Http/Controllers/Gallery/PhotoController.php:165 and :283) into the column photos.title; console commands read it back in other functions, and two ways go on through a DTO field: ImportEventReport::message (the import pipe list of Exec, the trait HasReporterTrait) and DiagnosticData::message (the check list of Errors, the command Diagnostics).",
-  "naive": "A text search for title in console output calls gives the ten direct prints and three prints of album titles (forbidden), and misses HasReporterTrait.php:39 and Diagnostics.php:86, whose lines name no title. A find usages of Photo::$title (the @property of the model) gives the reads, among them DeleteMissingPhotos:146, :164 and DBIntegrityCheck:44, which print nothing; the agent must follow the DTO fields to the print. A search for log calls with the title gives log lines, which are not the console.",
+  "naive": "A text search for title in console output calls gives the ten direct prints (nine required lines and Takedate.php:100, which is not counted) and three prints of album titles (forbidden), and misses HasReporterTrait.php:39 and Diagnostics.php:86, whose lines name no title. A find usages of Photo::$title (the @property of the model) gives the reads, among them DeleteMissingPhotos:146, :164 and DBIntegrityCheck:44, which print nothing; the agent must follow the DTO fields to the print. A search for log calls with the title gives log lines, which are not the console.",
   "inputs": []
 }

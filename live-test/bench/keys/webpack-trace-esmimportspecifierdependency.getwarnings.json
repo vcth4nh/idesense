@@ -18,7 +18,6 @@
       "lib/dependencies/esm/ESMImportDependency.js:168",
       "lib/dependencies/esm/ESMImportDependency.js:292",
       "lib/dependencies/esm/ESMImportDependency.js:354",
-      "lib/dependencies/esm/ESMImportDependency.js:370",
       "lib/dependencies/esm/ESMImportDependency.js:387",
       "lib/dependencies/esm/ESMImportDependency.js:408",
       "lib/dependencies/esm/ESMImportSpecifierDependency.js:183",
@@ -88,6 +87,7 @@
       "lib/sharing/ConsumeSharedModule.js:244"
     ],
     "not_counted": [
+      "lib/dependencies/esm/ESMImportDependency.js:370",
       "lib/graph/ExportsInfo.js:215",
       "lib/graph/ModuleGraph.js:101",
       "lib/util/SortableSet.js:38"
@@ -98,7 +98,7 @@
     "rule": "Most of the work is in the inherited method `getLinkingErrors`, which reaches its callees through dispatch on the imported module, getters, a default parameter function and callbacks of the built-in `map`, and the defaults exclude the overrides in the module federation classes."
   },
   "key_file": null,
-  "source": "A program on the TypeScript checker, which uses the JSDoc types of the source, computes the transitive call graph from `getWarnings` with open dispatch to overrides and to getters; a reading by hand resolves four indirect calls and removes the functions that the default settings and the lazy-barrel roles exclude. The second method is V8 precise coverage during 80 calls of `getWarnings` in default builds of four small user projects. It saw 40 of the 44 required lines and no other line except the start `getWarnings` itself; each of the four lines that it did not see counts because the code permits it.",
+  "source": "A program on the TypeScript checker, which uses the JSDoc types of the source, computes the transitive call graph from `getWarnings` with open dispatch to overrides and to getters; a reading by hand resolves four indirect calls and removes the functions that the default settings and the lazy-barrel roles exclude. The second method is V8 precise coverage during 80 calls of `getWarnings` in default builds of four small user projects. It saw 40 of the 43 required lines and no other line except the start `getWarnings` itself; each of the three lines that it did not see counts because the code permits it.",
   "conventions": 6,
   "chains": {
     "lib/Compilation.js:1806": "Forbidden: A function with the same name (getModule) that the call graph from getWarnings does not reach: another class or object, and no call on the way selects it.",
@@ -124,9 +124,9 @@
     "lib/dependencies/esm/ESMImportDependency.js:168": "getDeferredExports reads the getter lazyRole of each lazy dependency of a side-effect-free imported module; a lazy import declaration (ESMImportSideEffectDependency, providedExports on by default) selects the getter of ESMImportDependency.",
     "lib/dependencies/esm/ESMImportDependency.js:292": "_getErrors calls the method getLinkingErrors, which ESMImportSpecifierDependency inherits from ESMImportDependency.",
     "lib/dependencies/esm/ESMImportDependency.js:354": "For an imported name that the imported module does not provide, getLinkingErrors makes the text of the error; the built-in Array map calls this callback for each name of the path (a call that the run time makes into code of this repository).",
-    "lib/dependencies/esm/ESMImportDependency.js:370": "For a missing nested name below an export without its own exports info, getLinkingErrors makes the general text of the error; the built-in Array map calls this callback for each name; counts because the code permits it (not seen in the runs).",
+    "lib/dependencies/esm/ESMImportDependency.js:370": "Not counted: The callback of the general error text after the loop of getLinkingErrors. The guard at line 318 holds only when isExportProvided gives false, and that happens only at a level of the name path where the export is not provided. The loop walks the same chain of export infos and returns the detailed error (line 354) at that level or at an earlier one, so no case reaches the branch after the loop. The branch looks reachable, and only the comparison of the guard with the loop shows that it is not.",
     "lib/dependencies/esm/ESMImportDependency.js:387": "For a named import from a module of the exports type default-only, getLinkingErrors makes the text of the error; the built-in Array map calls this callback for each name.",
-    "lib/dependencies/esm/ESMImportDependency.js:408": "For a named import from a module of the exports type default-with-named whose default object is marked redirect-warn (for example a JSON module in a strict ESM module), getLinkingErrors makes the text of the warning; the built-in Array map calls this callback for each name.",
+    "lib/dependencies/esm/ESMImportDependency.js:408": "For a named import from a module of the exports type default-with-named whose default object is marked redirect-warn, getLinkingErrors makes the text of the warning; the built-in Array map calls this callback for each name. An example is a named import, with no import attribute, of a JSON file whose top value is an object, in a module that is not strict (JsonParser.js:65-71, Module.js:717-718).",
     "lib/dependencies/esm/ESMImportSideEffectDependency.js:63": "Forbidden: A function with the same name (getWarnings) that the call graph from getWarnings does not reach: another class or object, and no call on the way selects it.",
     "lib/dependencies/esm/ESMImportSideEffectDependency.js:78": "Forbidden: A function with the same name (_getEffectiveExportPresenceLevel) that the call graph from getWarnings does not reach: another class or object, and no call on the way selects it.",
     "lib/dependencies/esm/ESMImportSpecifierDependency.js:183": "_getErrors calls the method getIds.",
@@ -179,7 +179,7 @@
     "lib/util/ArrayHelpers.js:15": "_getTarget calls equals to compare the exports of two targets of the same priority; counts because the code permits it (not seen in the runs).",
     "lib/util/SortableSet.js:38": "Not counted: The constructor of SortableSet, only through a new ModuleGraphModule (see ModuleGraph.js:101)."
   },
-  "hidden": "The work is in getLinkingErrors, which the class inherits from ESMImportDependency; it dispatches getExportsType and getNumberOfErrors on the imported module (the federation overrides are off by default), reads the lazy-barrel getters lazyRole and lazyName of the dependencies of the imported module (only re-export and import classes can be lazy), resolves the target of __esModule through a local closure and a default filter function, and gives four callbacks to the built-in Array map for the text of an error.",
+  "hidden": "The work is in getLinkingErrors, which the class inherits from ESMImportDependency; it dispatches getExportsType and getNumberOfErrors on the imported module (the federation overrides are off by default), reads the lazy-barrel getters lazyRole and lazyName of the dependencies of the imported module (only re-export and import classes can be lazy), resolves the target of __esModule through a local closure and a default filter function, and gives callbacks to the built-in Array map for the text of an error (three that can run, and one in a branch that no case reaches).",
   "naive": "A text search for the callees of getWarnings stays in ESMImportSpecifierDependency (three methods) and finds same-name methods in other classes (getIds, _getErrors, getWarnings of other dependencies). A plain call hierarchy misses the getters (no call syntax), the default filter RETURNS_TRUE (called through a parameter), the callbacks that the built-in Array map calls and the federation pruning, and it lists the overrides of getExportsType and of lazyRole that a default build never selects.",
   "inputs": []
 }

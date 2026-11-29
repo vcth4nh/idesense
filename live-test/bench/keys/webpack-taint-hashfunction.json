@@ -124,8 +124,8 @@
     "lib/output/CopyPlugin.js:1075": "the plugin is applied only for `output.copy`, which has no default.",
     "lib/schemes/HttpUriPlugin.js:186": "a fixed algorithm name, not the option; the plugin also needs `experiments.buildHttp`.",
     "lib/schemes/HttpUriPlugin.js:680": "the plugin is applied only for `experiments.buildHttp`, which is off by default.",
-    "lib/serialization/FileMiddleware.js:68": "the persistent cache only (its own `hashAlgorithm`); `cache` is false by default.",
-    "lib/serialization/ObjectMiddleware.js:133": "the persistent cache only (its own `hashAlgorithm`); `cache` is false by default.",
+    "lib/serialization/FileMiddleware.js:68": "the persistent cache only, which gets `output.hashFunction` (lib/cache/PackFileCacheStrategy.js:1194, lib/util/serialization.js:135); `cache` is false by default.",
+    "lib/serialization/ObjectMiddleware.js:133": "the persistent cache only, which gets `output.hashFunction` (lib/cache/PackFileCacheStrategy.js:1194, lib/util/serialization.js:157); `cache` is false by default.",
     "lib/template/DependencyTemplates.js:58": "only `SourceMapDevToolModuleOptionsPlugin` calls `updateHash`; it needs a `devtool`.",
     "lib/util/createHash.js:72": "inside the helper: a call of Node `crypto` with a fixed name.",
     "lib/util/createHash.js:85": "inside the helper: the call of Node `crypto` that the helper makes; it is not a call of the helper."
