@@ -207,6 +207,9 @@ FindUsagesHandlerFactory.EP_NAME.getPoint(project)
 - For each tool that is on by default: a `README.md` table row and a `tools-reference.md`
   section with "Returns". These two files name no unknown tool.
 - The tool names in the `SKILL.md` front matter: exactly the tools that are on by default.
+- The folder `skills/idesense/` holds a copy of the skill that ships with the plugin
+  (`src/main/resources/skill/idesense/`): the two folders have equal files. After an edit of a
+  skill file, copy it to `skills/idesense/`.
 
 The test also checks `CHANGELOG.md`: each version heading exists one time (see "Traps" in
 "Release").
@@ -216,8 +219,8 @@ of a tool, or prose. Check these by hand against the classes in `tools/models/` 
 
 The test reads the documents at run time. The build declares the four documents outside
 `src/` (`README.md`, `CHANGELOG.md`, `docs/USAGE.md` and `docs/ARCHITECTURE.md`) as inputs of the
-`test` task (`pinnedDocs` in `build.gradle.kts`), and the skill files are inputs as resources. So
-an edit of one of these documents runs the test again:
+`test` task (`pinnedDocs` in `build.gradle.kts`), and the folder `skills/idesense` (`skillCopy`).
+The skill files are inputs as resources. So an edit of one of these documents runs the test again:
 
 ```bash
 ./gradlew test --tests "*DocsDriftUnitTest*"

@@ -220,4 +220,16 @@ class DocsDriftUnitTest : TestCase() {
         val duplicates = versions.groupingBy { it }.eachCount().filterValues { it > 1 }.keys
         assertTrue("CHANGELOG.md has more than one heading for version(s): $duplicates", duplicates.isEmpty())
     }
+
+    /** `skills/idesense` is a copy of the skill that ships with the plugin: the two folders hold equal files. */
+    fun testSkillsFolderCopyEqualsTheShippedSkill() {
+        fun files(dir: File) = dir.walkTopDown().filter { it.isFile }
+            .associate { it.relativeTo(dir).invariantSeparatorsPath to it.readText() }
+        val shipped = files(skillDir)
+        val copy = files(File(repoRoot, "skills/idesense"))
+        assertEquals("The file lists of skills/idesense and of the shipped skill differ", shipped.keys, copy.keys)
+        for ((path, text) in shipped) {
+            assertTrue("skills/idesense/$path differs from the shipped file: copy the shipped file again", text == copy[path])
+        }
+    }
 }
