@@ -24,7 +24,8 @@ builds, and for each kind of the named products, in the order of the table, runs
     env BENCH_PLUGIN_ZIP=<zip> bench/ide/bench-ide.sh start <ide> <slot folder>...
 
 The start of a kind gets the slot folders of each named product of that kind. The command starts only the kinds of
-the named products: the memory of the machine holds one IDE kind at a time. Each command is printed before it runs.
+the named products: a benchmark IDE needs much memory, so the user chooses the kinds that run at the same time. Each
+command is printed before it runs.
 A start ends when the IDE lists each slot folder as an open project. A -start restarts the IDEs also when they already
 run this version. `bench/ide/bench-ide.sh status <ide>` prints the serverInfo.version and the open projects of an IDE.
 

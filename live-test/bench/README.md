@@ -101,12 +101,17 @@ Requirements:
   benchmark IDEs use these installs with folders of their own. Start each IDE one time and
   activate it: at its first start, a benchmark IDE copies the config folder and the plugins of the
   installed IDE. `bench-ide.sh` finds the install of a kind in the folder of that kind below
-  `BENCH_APPS`, for example `intellij-idea`. A new benchmark IDE also needs one start by hand with
-  a window: see step 7.
+  `BENCH_APPS`, for example `intellij-idea`. When the first start of a new benchmark IDE gets no
+  answer, see step 7.
 - A data root with a short path: the path of each folder of a benchmark IDE (`$B/ide/<ide>/...`)
   has 60 characters or fewer, else `bench-ide.sh` refuses it.
 - The checkout of each product of `bench/products.json` in `live-test/real-products/`
   (see "Get a checkout" in [README.md](../README.md#get-a-checkout)).
+- On the host, the tools of the bootstrap of each product of the wide set: `common.trees prepare`
+  runs the bootstrap in step 5. The section "Setup" of the `notes.md` of the product in
+  [`real-products/_setup/<product>/`](../real-products/_setup/) names them, and the bootstrap
+  stops with `<product> needs <tool>` when one is absent. A setup for arm `C` only needs none of
+  them.
 
 1. **Product trees.** Make the tree of each product: "Trees" in
    [keygen/README.md](../keygen/README.md#trees).
@@ -127,12 +132,12 @@ Requirements:
    done
    ```
 
-   `slot` also prepares the slot for its IDE: the `.idea` files and the dependencies for caddy and
-   beets, and the bootstrap of the product (`live-test/real-products/_setup/<product>/bootstrap.sh`)
-   for each other product. The bootstrap of spring-framework runs Gradle: see "One Gradle build" in
-   [AGENTS.md](../AGENTS.md#audit-and-benchmark). `./live-test/run.py common trees prepare <tree>`
-   prepares a slot that exists, for example a slot from the time before its product had a
-   preparation.
+   `slot` also prepares a slot of caddy or beets for its IDE: the `.idea` files and the
+   dependencies. A product of the wide set that gets a benchmark IDE needs one more command for
+   its tree after `slot`: `./live-test/run.py common trees prepare <tree>` runs the bootstrap of
+   the product (`live-test/real-products/_setup/<product>/bootstrap.sh`) in the slot. The bootstrap
+   of spring-framework runs Gradle: see "One Gradle build" in
+   [AGENTS.md](../AGENTS.md#audit-and-benchmark).
 6. **Images.** Build the image of each product of `bench/products.json` whose `image` is not
    null, and check it:
 
@@ -235,26 +240,30 @@ Requirements:
    the wrapper downloads nothing. The build of spring-framework downloads no JDK: its toolchain
    takes the JDK 25 of the image, which has the checksum of the Adoptium release file.
 
-7. **Benchmark IDEs.** Build the plugin: `./live-test/run.py bench build` prints the path of the
-   zip. A new benchmark IDE (no folder `$B/ide/<ide>/` yet) gets one start by hand with a window
-   before its first start with `bench build -start`:
+7. **Benchmark IDEs.** Build the plugin and start the benchmark IDEs with it, the products of one
+   kind at a time: `./live-test/run.py bench build -start -products <product>[,<product>...]` (see
+   "The plugin build under test").
+
+   When the first start of a new kind (no folder `$B/ide/<ide>/` before the call) gets no answer
+   (`bench-ide.sh`: `no answer to initialize ... after 300 s`), read `$B/ide/<ide>/launch.out` and
+   `$B/ide/<ide>/log/idea.log`. When one of them names a license, trial, login or agreement
+   dialog, the owner of the machine does these steps one time. An agent or a script never answers
+   such a dialog.
 
    ```bash
+   flock -n "$B/state/lock" true && live-test/bench/ide/bench-ide.sh stop <ide>
    live-test/bench/ide/bench-ide.sh dry-run <ide> <slot folder>...
-   BENCH_PLUGIN_ZIP="$B/plugin/idesense-<version>.zip" live-test/bench/ide/bench-ide.sh prepare <ide> <slot folder>...
-   env <variable>="$B/ide/<ide>/ide.vmoptions" <launcher>
+   flock -n "$B/state/lock" true && env <variable>="$B/ide/<ide>/ide.vmoptions" <launcher>
    ```
 
-   The lines `launcher:` and `variable:` of `dry-run` give `<launcher>` and `<variable>`.
-   `prepare` makes the folders of the IDE and starts nothing. The owner of the repository answers
-   each license, trial, login or agreement dialog in the window: an agent never answers one. Wait
-   for the end of the index, and of the sync of a build tool. Then quit with File > Exit. The exit
-   saves each project, also the model of a Gradle sync (see "Kotlin rows fail after an IDE
-   restart with empty results" in [README.md](../README.md#troubleshooting)).
-
-   Then start the benchmark IDEs with the zip, the products of one kind at a time:
-   `./live-test/run.py bench build -start -products <product>[,<product>...]` (see "The plugin
-   build under test").
+   The first line stops the IDE of the failed start. The failed start already made the folders of
+   the IDE and its options file. The slot folders are the folders of the `bench-ide.sh start`
+   command that `bench build` printed. The lines `launcher:` and `variable:` of `dry-run` give
+   `<launcher>` and `<variable>`. The third line starts the IDE with a window. The owner answers
+   the dialog and ends the IDE with File > Exit. The exit saves each project, also the model of a
+   Gradle sync (see "Kotlin rows fail after an IDE restart with empty results" in
+   [README.md](../README.md#troubleshooting)). Then run the `bench build -start` command again. For
+   the `flock -n` check, see "Before and after a batch".
 8. **Proxy.** Start the proxy in a terminal of its own (or in the background: see "Before and
    after a batch"). Then check the connection of the image of each product of
    `bench/products.json` that has an `ide`, while the benchmark IDE of its kind runs:
@@ -396,9 +405,10 @@ one batch folder fills in over more than one call with the same batch name, for 
 for each kind of benchmark IDE (see "A batch of the wide set with arm PF"). A name that is not a
 product (also an empty value) stops the call with exit 2 before it reads the plan. The first line
 of a start counts the runs of the whole plan. With `-products`, a second line gives the count of
-the runs of this call. The values of a product in `manifest.json` come from the last start with a
-run of that product to do: a call keeps the stored values of each other product (the module text
-of `runner.py` gives the rule).
+the runs of this call. The values of a product in `image_ids` and `claude_versions` of
+`manifest.json` come from the last start with a run of that product to do. A call keeps the
+stored values of each other product, and writes none for a product with no stored value. The
+module text of `runner.py` gives the rule, also for `plugin`.
 
 The limits of a run are in [METHOD.md](../METHOD.md), section 5.3. On the machine of the
 maintainers, one `smoke` batch (4 runs with `claude-haiku-5-5`, the default of `-jobs`) took

@@ -246,10 +246,10 @@ The measured times of each product are in `_setup/<folder>/notes.md`.
    product and no install script of a package. For a Go product with no `vendor/` folder, run
    `go mod download all` on a copy of `go.mod`: GoLand indexes each module of the module graph
    that has a folder in the shared module cache, so a smaller download lets the checkouts of
-   other products change the results. A bootstrap that `common.trees` runs for a tree of the
-   agent benchmark (`PREPARATIONS` in `common/trees.py`) takes one optional argument, the product
-   folder (default: the checkout `real-products/<folder>`). `common.trees make`, `slot` and
-   `prepare` give it a tree or a slot of the benchmark.
+   other products change the results. A bootstrap that `common.trees` runs for a slot of the
+   agent benchmark (`BOOTSTRAPS` in `common/trees.py`) takes one optional argument, the product
+   folder (default: the checkout `real-products/<folder>`). Only `common.trees prepare` runs it,
+   and gives it the slot folder.
 5. **Import check.** `--open-product <folder>`, then compare some tool calls with the IDE
    itself. Record the times and the memory in `_setup/<folder>/notes.md`. A product that the
    IDE imports with Gradle needs one restart with `ide_restart` after its first sync: see

@@ -101,6 +101,9 @@ under test" in [bench/README.md](bench/README.md#the-plugin-build-under-test)).
   holder. How to see if a command holds the lock: "Before and after a batch" in
   [bench/README.md](bench/README.md#before-and-after-a-batch). Change the plugin build of the
   benchmark IDEs only with `bench build -start -products ...`: `bench-ide.sh` takes no lock.
+  One exception: the start with a window in step 7 of "Setup from zero" in
+  [bench/README.md](bench/README.md#setup-from-zero) runs by hand after a `flock -n` check, and
+  holds no lock.
 - **One Gradle build.** On a machine that more than one person or agent uses, only one Gradle
   build runs at a time. No code enforces this rule. `bench build` runs a Gradle build when the
   zip of its version is not in the data root.
