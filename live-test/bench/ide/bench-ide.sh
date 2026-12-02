@@ -23,7 +23,9 @@
 #                     BENCH_ROOT/ide/.
 #   BENCH_SLOTS       the slots root (default $HOME/dev/ws; common.trees slot makes the slots). When
 #                     a project dir is below it, start adds it to the trusted paths of trusted-paths.xml.
-#   BENCH_APPS        the Toolbox apps folder (default $HOME/.local/share/JetBrains/Toolbox/apps)
+#   BENCH_APPS        the Toolbox apps folder (default $HOME/.local/share/JetBrains/Toolbox/apps). The first
+#                     entry of "launch" with "os": "Linux" in BENCH_APPS/<ide>/product-info.json gives the
+#                     launcher (<launcherPath>.sh) and the options file (<vmOptionsFilePath>) of the IDE.
 #   BENCH_PLUGIN_ZIP  the IdeSense distribution zip that start unpacks into the plugins folder
 #   BENCH_IDE_XMX     the heap of the instance (default 4096m; digits, then m or g): start writes
 #                     -Xmx<value> as the last line of ide.vmoptions. Another value is refused before any change.
@@ -231,8 +233,14 @@ FLEET_PY="$(realpath -m -- "$(dirname -- "$(realpath -- "$0")")/../../suite/flee
 [ -f "$FLEET_PY" ] || die "no $FLEET_PY"
 
 APP="$BENCH_APPS/$ide"
-LAUNCHER="$APP/bin/$ide.sh"
-BASE_VMO="$APP/bin/${ide}64.vmoptions"
+# The launcher and the options file of the install (IntelliJ IDEA has bin/idea.sh, not bin/intellij-idea.sh).
+paths="$(python3 -I -c 'import json, re, sys
+e = next(e for e in json.load(open(sys.argv[1], encoding="utf-8"))["launch"] if e["os"] == "Linux")
+p = (e["launcherPath"], e["vmOptionsFilePath"])
+if not all(re.fullmatch(r"bin/[A-Za-z0-9._-]+", x) for x in p): sys.exit(1)
+print(*p)' "$APP/product-info.json" 2>/dev/null)" || die "no Linux launch entry in $APP/product-info.json"
+LAUNCHER="$APP/${paths% *}.sh"
+BASE_VMO="$APP/${paths#* }"
 [ -f "$LAUNCHER" ] || die "no launcher $LAUNCHER"
 [ -f "$BASE_VMO" ] || die "no options file $BASE_VMO"
 data="$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["dataDirectoryName"])' "$APP/product-info.json")" \

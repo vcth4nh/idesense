@@ -2,7 +2,7 @@
 # Prepare the ruff checkout for RustRover. Idempotent. Changes no tracked file.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
-product=$(cd "$here/../../ruff" && pwd)
+product=$(cd "${1:-$here/../../ruff}" && pwd)
 for tool in rustup cargo rustc; do
   if ! command -v "$tool" >/dev/null; then
     echo "ruff needs $tool on the PATH (rustup: https://rustup.rs)" >&2; exit 1

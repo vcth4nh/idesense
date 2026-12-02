@@ -2,7 +2,7 @@
 # Prepare the lychee checkout for PhpStorm. Idempotent. Changes no tracked file.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
-product=$(cd "$here/../../lychee" && pwd)
+product=$(cd "${1:-$here/../../lychee}" && pwd)
 if ! command -v php >/dev/null; then
   echo "lychee needs php on the PATH for composer (any PHP 7.2.5 or later)" >&2; exit 1
 fi

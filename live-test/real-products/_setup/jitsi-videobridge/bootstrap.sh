@@ -2,7 +2,7 @@
 # Prepare the jitsi-videobridge checkout for IntelliJ IDEA. Idempotent. Changes no tracked file.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
-product=$(cd "$here/../../jitsi-videobridge" && pwd)
+product=$(cd "${1:-$here/../../jitsi-videobridge}" && pwd)
 # The modules compile for Java 17 (maven-compiler-plugin source and target 17, Kotlin
 # jvmTarget 17). Maven runs on a JDK 17 that mise installs in the user scope; this script sets
 # no global version.

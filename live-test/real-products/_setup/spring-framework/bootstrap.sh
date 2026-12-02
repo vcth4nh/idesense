@@ -2,7 +2,7 @@
 # Prepare the spring-framework checkout for IntelliJ IDEA. Idempotent. Changes no tracked file.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
-product=$(cd "$here/../../spring-framework" && pwd)
+product=$(cd "${1:-$here/../../spring-framework}" && pwd)
 # buildSrc/.../JavaConventions.java sets the Java toolchain 25 for each project (the release is
 # 17), and settings.gradle has no toolchain resolver. Gradle finds no JDK that mise installed,
 # except the JVM that runs Gradle. So Gradle runs on a JDK 25: then that JDK is the toolchain.

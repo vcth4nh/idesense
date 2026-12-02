@@ -92,14 +92,18 @@ The audit and the agent batch run on the benchmark IDEs, not on the fleet (see "
 under test" in [bench/README.md](bench/README.md#the-plugin-build-under-test)).
 
 - **No fleet IDE.** The benchmark code never calls, stops or starts a fleet IDE (ports 29170 to
-  29178). The benchmark IDEs are GoLand on port 29374 and PyCharm on port 29372.
+  29178). The benchmark IDEs and their ports are the kinds of `bench/products.json`; no kind has a
+  fleet port.
 - **The lock.** One user of the benchmark IDEs at a time. Each command of the lists in
   "The lock" of [bench/README.md](bench/README.md) and of [audit/README.md](audit/README.md)
   holds the lock `<data root>/state/lock`. When a command
   says that the benchmark IDEs are in use, wait: never delete the lock file, and never stop its
   holder. How to see if a command holds the lock: "Before and after a batch" in
   [bench/README.md](bench/README.md#before-and-after-a-batch). Change the plugin build of the
-  benchmark IDEs only with `bench build -start`: `bench-ide.sh` takes no lock.
+  benchmark IDEs only with `bench build -start -products ...`: `bench-ide.sh` takes no lock.
+  One exception: the start with a window in step 7 of "Setup from zero" in
+  [bench/README.md](bench/README.md#setup-from-zero) runs by hand after a `flock -n` check, and
+  holds no lock.
 - **One Gradle build.** On a machine that more than one person or agent uses, only one Gradle
   build runs at a time. No code enforces this rule. `bench build` runs a Gradle build when the
   zip of its version is not in the data root.

@@ -4,6 +4,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from common import benchproducts, settings
 from suite import products
@@ -11,6 +12,12 @@ from suite import products
 TRACKED = os.path.join(settings.live_test_root(), "bench", "products.json")
 NAMES = ["caddy", "beets", "vitess", "django", "spring-framework", "jitsi-videobridge", "backstage", "webpack",
          "lychee", "ruff"]
+KINDS = {"goland": {"port": 29374, "server_name": "goland-idesense"},
+         "pycharm": {"port": 29372, "server_name": "pycharm-idesense"},
+         "intellij-idea": {"port": 29370, "server_name": "intellij-idesense"},
+         "webstorm": {"port": 29373, "server_name": "webstorm-idesense"},
+         "phpstorm": {"port": 29375, "server_name": "phpstorm-idesense"},
+         "rustrover": {"port": 29378, "server_name": "rustrover-idesense"}}
 
 
 def tracked_table():
@@ -47,8 +54,7 @@ CASES = [
     (("ides.goland.server_name", ""), "server_name"),
     (("products.other", tracked_table()["products"]["django"]), "other"),
     (("products.django.lang", "cobol"), "cobol"),
-    (("products.django.ide", "webstorm"), "webstorm"),
-    (("products.vitess.ide", "goland"), "goland"),
+    (("products.django.ide", "clion"), "clion"),
     (("products.django.plants", True), "plants"),
     (("products.django.plants", 10), "plants"),
     (("products.vitess.left_out", ["/abs"]), "left_out"),
@@ -77,22 +83,30 @@ class TrackedTableTest(unittest.TestCase):
         self.assertEqual(NAMES, list(benchproducts.PRODUCTS))
         self.assertEqual(["go", "python", "go", "python", "java", "kotlin", "typescript", "javascript", "php", "rust"],
                          [e["lang"] for e in benchproducts.PRODUCTS.values()])
-        self.assertEqual(["goland", "pycharm"] + [None] * 8, [e["ide"] for e in benchproducts.PRODUCTS.values()])
+        self.assertEqual(["goland", "pycharm", "goland", "pycharm", "intellij-idea", "intellij-idea", "webstorm",
+                          "webstorm", "phpstorm", "rustrover"], [e["ide"] for e in benchproducts.PRODUCTS.values()])
         self.assertEqual([3, 3] + [0] * 8, [e["plants"] for e in benchproducts.PRODUCTS.values()])
         self.assertEqual({"vitess": [".agents/"], "ruff": [".agents/"]},
                          {p: e["left_out"] for p, e in benchproducts.PRODUCTS.items() if e["left_out"]})
         self.assertEqual(NAMES, [p for p, e in benchproducts.PRODUCTS.items() if e["image"]])
 
     def test_the_ides_and_the_derived_values(self):
-        self.assertEqual({"goland": {"port": 29374, "server_name": "goland-idesense"},
-                          "pycharm": {"port": 29372, "server_name": "pycharm-idesense"}}, benchproducts.IDES)
+        self.assertEqual(KINDS, benchproducts.IDES)
+        self.assertEqual(list(KINDS), list(benchproducts.IDES), "the order of the kinds")
         self.assertEqual(["caddy", "caddy-plant-1", "caddy-plant-2", "caddy-plant-3"],
                          benchproducts.tree_names("caddy"))
         self.assertEqual(["spring-framework"], benchproducts.tree_names("spring-framework"))
-        self.assertEqual(("pycharm-idesense", None),
+        self.assertEqual(("pycharm-idesense", "rustrover-idesense"),
                          (benchproducts.server_name("beets"), benchproducts.server_name("ruff")))
-        self.assertEqual(("http://127.0.0.1:29374/mcp/streamable-http", None),
-                         (benchproducts.ide_url("caddy"), benchproducts.ide_url("django")))
+        self.assertEqual(("http://127.0.0.1:29374/mcp/streamable-http", "http://127.0.0.1:29372/mcp/streamable-http",
+                          "http://127.0.0.1:29370/mcp/streamable-http"),
+                         (benchproducts.ide_url("caddy"), benchproducts.ide_url("django"),
+                          benchproducts.ide_url("jitsi-videobridge")))
+
+    def test_a_product_with_no_kind_has_no_server_name_and_no_url(self):
+        entry = dict(benchproducts.PRODUCTS["django"], ide=None)
+        with mock.patch.dict(benchproducts.PRODUCTS, {"django": entry}):
+            self.assertEqual((None, None), (benchproducts.server_name("django"), benchproducts.ide_url("django")))
 
     def test_the_tracked_table_has_no_problem(self):
         self.assertEqual([], benchproducts.problems(tracked_table(), tracked_folders()))
@@ -105,6 +119,11 @@ class ProblemsTest(unittest.TestCase):
                 found = benchproducts.problems(changed(change), tracked_folders())
                 self.assertEqual(1, len(found), found)
                 self.assertIn(word, found[0])
+
+    def test_two_products_of_one_kind_give_no_problem(self):
+        table = tracked_table()
+        table["products"]["lychee"]["ide"] = "goland"  # a third product of goland
+        self.assertEqual([], benchproducts.problems(table, tracked_folders()))
 
     def test_an_image_names_its_setup_files(self):
         self.assertEqual({"caddy": [], "beets": [], "vitess": [], "django": ["constraints.txt"],

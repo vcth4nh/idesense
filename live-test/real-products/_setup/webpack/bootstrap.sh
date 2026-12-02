@@ -2,7 +2,7 @@
 # Prepare the webpack checkout for WebStorm. Idempotent. Changes no tracked file.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
-product=$(cd "$here/../../webpack" && pwd)
+product=$(cd "${1:-$here/../../webpack}" && pwd)
 for tool in node corepack; do
   if ! command -v "$tool" >/dev/null; then
     echo "webpack needs $tool on the PATH (Node.js 10.13 or later, with corepack)" >&2; exit 1

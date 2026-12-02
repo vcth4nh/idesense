@@ -17,6 +17,7 @@ TREE_NAMES = ["caddy", "caddy-plant-1", "caddy-plant-2", "caddy-plant-3",
               "beets", "beets-plant-1", "beets-plant-2", "beets-plant-3",
               "vitess", "django", "spring-framework", "jitsi-videobridge", "backstage", "webpack", "lychee", "ruff"]
 GITLINK = "160000," + "1" * 40 + ",third/sub"
+WIDE = ["vitess", "django", "spring-framework", "jitsi-videobridge", "backstage", "webpack", "lychee", "ruff"]
 
 
 def write(root, rel, text, mode=0o644):
@@ -151,6 +152,31 @@ class MakeTest(TreeTestCase):
         self.assertEqual(1, code)
         self.assertIn(f"trees: unknown product 'vitesse'; known: {', '.join(sorted(trees.PRODUCTS))}",
                       err.getvalue())
+
+    def test_make_and_slot_of_the_wide_set_run_no_bootstrap_and_only_prepare_runs_it(self):
+        repo = self.checkout({"go/a.go": "package a\n"})
+        trees_dir, root = os.path.join(self.tmp, "trees"), os.path.join(self.tmp, "ws")
+        slots_file = os.path.join(trees_dir, "slots.json")
+        real_run, ran = subprocess.run, []
+
+        def run(cmd, *args, **kwargs):  # git runs; each other command is recorded and does not run
+            if cmd[0] == "git":
+                return real_run(cmd, *args, **kwargs)
+            ran.append(cmd)
+            return subprocess.CompletedProcess(cmd, 0, b"", b"")
+
+        def excluded(folder):
+            with open(os.path.join(folder, ".git", "info", "exclude"), encoding="utf-8") as f:
+                return [line for line in f.read().splitlines() if line and not line.startswith("#")]
+        for product in WIDE:
+            ran.clear()
+            with self.subTest(product=product), mock.patch.object(trees.subprocess, "run", run):
+                tree = trees.make(product, repo, trees_dir)
+                path = trees.make_slot(product, trees_dir, root, slots_file)["path"]
+                self.assertEqual(([], [], []), (ran, excluded(tree), excluded(path)), "make and slot")
+                self.assertEqual(path, trees.prepare_slot(product, slots_file))
+                self.assertEqual([["bash", os.path.join(trees.SETUP, product, "bootstrap.sh"), path]], ran)
+                self.assertEqual(trees.BOOTSTRAPS[product][1], excluded(path))
 
 
 def git_out(repo, *args):
@@ -306,6 +332,81 @@ class SlotTest(TreeTestCase):
         trees.commit_and_prepare(other, ["a.txt"], None)
         self.assertEqual("bench <bench@localhost>|bench <bench@localhost>|Initial commit\n",
                          git_out(other, "log", "--format=%an <%ae>|%cn <%ce>|%s"))
+
+    def test_prepare_a_second_time_adds_no_exclude_line_and_an_untracked_file_stops_it(self):
+        self.master("caddy", {"main.go": "package main\n"})
+        path = self.slot("caddy")["path"]
+        cache = lambda tree: write(tree, ".cache/c", "c\n")
+        with mock.patch.dict(trees.PRODUCTS, {"caddy": (cache, ["/.idea/", "/.cache/"])}):
+            self.assertEqual(0, self.main("prepare", "caddy"))
+            self.assertEqual(0, self.main("prepare", "caddy"))
+        with open(os.path.join(path, ".git", "info", "exclude"), encoding="utf-8") as f:
+            lines = [line for line in f.read().splitlines() if line and not line.startswith("#")]
+        self.assertEqual(["/.idea/", "/.cache/"], lines)
+        self.assertEqual("", git_out(path, "status", "--porcelain"))
+        stray = lambda tree: write(tree, "stray.txt", "x\n")
+        err = io.StringIO()
+        with mock.patch.dict(trees.PRODUCTS, {"caddy": (stray, ["/.idea/"])}), contextlib.redirect_stderr(err):
+            self.assertEqual(1, self.main("prepare", "caddy"))
+        self.assertIn("stray.txt", err.getvalue())
+
+    def test_prepare_refuses_a_tree_with_no_slot(self):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            self.assertEqual(1, self.main("prepare", "vitess"))
+        self.assertIn("no slot for the tree 'vitess'", err.getvalue())
+
+    def test_prepare_refuses_a_slot_whose_folder_is_absent(self):
+        absent = os.path.join(self.root, "0000", "caddy")
+        write(self.trees_dir, "slots.json", json.dumps({"caddy": {"slot": "0000", "path": absent, "product": "caddy"}}))
+        with self.assertRaises(ValueError) as e:
+            trees.prepare_slot("caddy", self.slots_file)
+        self.assertEqual(f"the slot folder {absent} of {self.slots_file} does not exist", str(e.exception))
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            self.assertEqual(1, self.main("prepare", "caddy"))
+        self.assertIn(f"trees: the slot folder {absent} of {self.slots_file} does not exist", err.getvalue())
+        self.assertFalse(os.path.lexists(absent))
+
+    def test_each_product_of_the_wide_set_prepares_with_its_bootstrap(self):
+        self.assertEqual((["caddy", "beets"], WIDE), (list(trees.PREPARATIONS), list(trees.BOOTSTRAPS)))
+        for product in WIDE:
+            with self.subTest(product=product):
+                prepare, exclude = trees.BOOTSTRAPS[product]
+                with mock.patch.object(trees, "_work_tree_top", lambda tree: tree), \
+                        mock.patch.object(trees.subprocess, "run") as run:  # the folder does not exist
+                    prepare("/x/ws/0000/" + product)
+                run.assert_called_once_with(
+                    ["bash", os.path.join(trees.REAL_PRODUCTS, "_setup", product, "bootstrap.sh"),
+                     "/x/ws/0000/" + product], check=True)
+                self.assertEqual(["/.idea/", "/.venv/"] if product == "django" else ["/.idea/"], exclude)
+
+    def test_a_bootstrap_refuses_a_folder_that_is_not_the_top_of_a_work_tree(self):
+        outer = os.path.join(self.tmp, "outer")
+        inner = os.path.join(outer, "sub")
+        bare = os.path.join(self.tmp, "bare")
+        os.makedirs(inner)
+        os.makedirs(bare)
+        git_out(outer, "init", "-q")
+        real_run = trees.subprocess.run
+        for name, folder in (("no .git", bare), ("a folder of another work tree", inner)):
+            with self.subTest(name):
+                with mock.patch.object(trees.subprocess, "run", wraps=real_run) as run:  # the git call still runs
+                    with self.assertRaises(ValueError) as e:
+                        trees.BOOTSTRAPS["vitess"][0](folder)
+                self.assertIn(f"{folder}: not the top of a git work tree; the bootstrap of vitess needs one",
+                              str(e.exception))
+                self.assertEqual([], [c for c in run.call_args_list if c.args[0][0] == "bash"])
+        top = os.path.join(self.tmp, "top")
+        os.makedirs(top)
+        git_out(top, "init", "-q")
+        self.assertEqual(os.path.realpath(top), os.path.realpath(trees._work_tree_top(top)))
+
+    def test_each_bootstrap_of_the_wide_set_takes_the_product_folder_as_its_first_argument(self):
+        for product in WIDE:
+            with open(os.path.join(trees.REAL_PRODUCTS, "_setup", product, "bootstrap.sh"), encoding="utf-8") as f:
+                lines = f.read().splitlines()
+            self.assertEqual(f'product=$(cd "${{1:-$here/../../{product}}}" && pwd)', lines[4], product)
 
 
 class DigestTest(TreeTestCase):

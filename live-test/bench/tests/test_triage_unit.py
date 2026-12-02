@@ -1094,7 +1094,7 @@ class ReportTest(unittest.TestCase):
         write(os.path.join(self.batch, "plan.json"), json.dumps(plan, indent=2) + "\n")
         build = {"goland": {"version": "2026.3", "build": "263.7307.211"},
                  "pycharm": {"version": "2026.3.0.1", "build": "263.7307.329"},
-                 "webstorm": {"version": "2026.3", "build": "263.7307.202"}}
+                 "clion": {"version": "2026.3", "build": "263.7307.202"}}
         record = {"ides": build, "agent": {"name": "claude-code", "version": "2.1.326"},
                   "image": {"base": "ubuntu:24.04"}, "models": ["claude-haiku-5-5", OPUS], "machine_ides": build,
                   "repository": {"commit": "0123abc", "dirty": True}, "plugin": {"demo": "2.2.0-dev.07"},
@@ -1115,7 +1115,7 @@ class ReportTest(unittest.TestCase):
         for line in ("| plugin version (demo) | 2.2.0-dev.01, 2.2.0-dev.02 |", "| image (demo) | sha256:aa |",
                      f"| models | {OPUS} |"):
             self.assertIn(line, records_part.split("## ")[0])
-        for absent in ("webstorm", "/home/", "someone", "q" * 64, "no stored plan", "no recorded manifest",
+        for absent in ("clion", "/home/", "someone", "q" * 64, "no stored plan", "no recorded manifest",
                        "claude-haiku-5-5", "ubuntu"):
             self.assertNotIn(absent, text)
         # The agent version of each image record.

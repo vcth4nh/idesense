@@ -48,7 +48,9 @@ class BenchIdeTestCase(unittest.TestCase):
         self.home = self.tmp
         self.marker = os.path.join(self.tmp, "launched")
         app = os.path.join(self.apps, "goland")
-        write(os.path.join(app, "product-info.json"), '{"dataDirectoryName": "GoLand2026.2"}\n')
+        write(os.path.join(app, "product-info.json"),
+              '{"dataDirectoryName": "GoLand2026.2", "launch": [{"os": "Linux", "launcherPath": "bin/goland", '
+              '"vmOptionsFilePath": "bin/goland64.vmoptions"}]}\n')
         write(os.path.join(app, "bin", "goland64.vmoptions"), "-Xms128m\n-Xmx2048m")
         write(os.path.join(app, "bin", "goland.sh"),
               '#!/bin/sh\n# reads $GOLAND_VM_OPTIONS and $USER_VM_OPTIONS_FILE\n'
@@ -221,6 +223,42 @@ class DryRunTest(BenchIdeTestCase):
         r = self.run_script("dry-run", "goland", self.project)
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertIn("listens", r.stderr)
+
+
+class LauncherTest(BenchIdeTestCase):
+    def app(self, kind, data, name, var, launch=True):
+        """A fake install <apps>/<kind> whose launcher is bin/<name>.sh (its text names $<var>)."""
+        app = os.path.join(self.apps, kind)
+        info = {"dataDirectoryName": data}
+        if launch:
+            info["launch"] = [{"os": "macOS", "launcherPath": "bin/other", "vmOptionsFilePath": "bin/other.vmoptions"},
+                              {"os": "Linux", "launcherPath": f"bin/{name}",
+                               "vmOptionsFilePath": f"bin/{name}64.vmoptions"}]
+        write(os.path.join(app, "product-info.json"), json.dumps(info) + "\n")
+        write(os.path.join(app, "bin", f"{name}64.vmoptions"), "-Xms128m\n-Xmx2048m")
+        write(os.path.join(app, "bin", f"{name}.sh"),
+              '#!/bin/sh\n# reads $%s and $USER_VM_OPTIONS_FILE\necho "$@" > "%s"\n' % (var, self.marker), 0o755)
+        return app
+
+    def test_the_launcher_and_the_options_file_come_from_product_info(self):
+        app = self.app("intellij-idea", "IntelliJIdea2026.3", "idea", "IDEA_VM_OPTIONS")
+        r = self.run_script("dry-run", "intellij-idea", self.project)
+        self.assertEqual(0, r.returncode, r.stdout + r.stderr)
+        self.assertIn(f"launcher:       {app}/bin/idea.sh\n", r.stdout)
+        self.assertIn("variable:       IDEA_VM_OPTIONS\n", r.stdout)
+        self.assertIn(f"(a copy of {app}/bin/idea64.vmoptions and these lines)", r.stdout)
+        self.assert_not_launched()
+
+    def test_a_product_info_with_no_linux_entry_is_refused_before_any_change(self):
+        self.app("intellij-idea", "IntelliJIdea2026.3", "idea", "IDEA_VM_OPTIONS", launch=False)
+        for command in ("dry-run", "prepare", "start"):
+            with self.subTest(command=command):
+                r = self.run_script(command, "intellij-idea", self.project)
+                self.assertEqual(1, r.returncode, r.stdout + r.stderr)
+                self.assertIn("no Linux launch entry in " + os.path.join(self.apps, "intellij-idea", "product-info.json"),
+                              r.stderr)
+        self.assertFalse(os.path.exists(os.path.join(self.root, "ide", "intellij-idea")))
+        self.assert_not_launched()
 
 
 class ScopeTest(BenchIdeTestCase):

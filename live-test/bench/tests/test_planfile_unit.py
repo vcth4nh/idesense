@@ -144,9 +144,9 @@ class TrackedPlansTest(unittest.TestCase):
         return planfile.load(name)
 
     def test_each_tracked_plan_has_no_problem_and_only_the_fields_of_a_plan(self):
-        self.assertEqual(["dev.json", "release.json", "smoke.json", "wide-control-smoke.json", "wide-control.json"],
-                         sorted(os.listdir(planfile.PLANS)))
-        for name in ("smoke", "dev", "release", "wide-control-smoke", "wide-control"):
+        self.assertEqual(["dev.json", "release.json", "smoke.json", "wide-control-smoke.json", "wide-control.json",
+                          "wide-dev.json", "wide-smoke.json"], sorted(os.listdir(planfile.PLANS)))
+        for name in ("smoke", "dev", "release", "wide-control-smoke", "wide-control", "wide-smoke", "wide-dev"):
             plan = self.plan(name)
             self.assertEqual([], planfile.problems(plan), name)
             self.assertEqual(list(planfile.FIELDS), list(plan), name)
@@ -204,8 +204,21 @@ class TrackedPlansTest(unittest.TestCase):
         self.assertEqual(([{"arm": "C"}], [HAIKU], 3), (plan["arms"], plan["models"], plan["runs"]))
         self.assertEqual(192, len(planfile.expand(plan)))
 
+    def test_wide_smoke_has_the_questions_of_wide_control_smoke_with_the_arms_c_and_pf(self):
+        smoke, control = self.plan("wide-smoke"), self.plan("wide-control-smoke")
+        self.assertEqual((control["rule"], control["questions"]), (smoke["rule"], smoke["questions"]))
+        self.assertEqual(([{"arm": "C"}, {"arm": "PF"}], [HAIKU], 1), (smoke["arms"], smoke["models"], smoke["runs"]))
+        self.assertEqual(16, len(planfile.expand(smoke)))
+
+    def test_wide_dev_has_each_question_of_the_wide_set_with_the_arms_c_and_pf_and_three_runs(self):
+        plan = self.plan("wide-dev")
+        self.assertEqual(self.plan("wide-control")["rule"], plan["rule"])
+        self.assertEqual(self.wide_set(), plan["questions"])
+        self.assertEqual(([{"arm": "C"}, {"arm": "PF"}], [HAIKU], 3), (plan["arms"], plan["models"], plan["runs"]))
+        self.assertEqual(384, len(planfile.expand(plan)))
+
     def test_the_plans_of_the_wide_set_name_only_questions_of_the_wide_set(self):
-        for name in ("wide-control-smoke", "wide-control"):
+        for name in ("wide-control-smoke", "wide-control", "wide-smoke", "wide-dev"):
             self.assertTrue(all(wide.is_wide(qfiles.load_key(q)) for q in self.plan(name)["questions"]), name)
 
 

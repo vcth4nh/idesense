@@ -1,7 +1,7 @@
 """Build the plugin under test, and start the benchmark IDEs with it.
 
     python3 -m bench.build             (run from live-test)
-    python3 -m bench.build -start
+    python3 -m bench.build -start -products <product>[,<product>...]
 
 The version of the build is `<pluginVersion of gradle.properties>-bench.<the first 7 hex digits of HEAD>`, for
 example 2.1.0-bench.5beca97. The serverInfo.version of a benchmark IDE then names the commit of the plugin code. The
@@ -14,16 +14,20 @@ holds this live-test folder. Then it copies build/distributions/idesense-<versio
 BENCH/plugin/idesense-<version>.zip and prints that path. When BENCH/plugin/idesense-<version>.zip exists, the
 command keeps it and runs no Gradle.
 
-With -start, the command first finds the slot folders in BENCH/trees/slots.json: the caddy trees for goland, the
-beets trees for pycharm (`python3 -m common.trees slot <tree>` makes a slot). A tree with no slot is left out. Then it
-takes the lock of the benchmark IDEs (BENCH/state/lock), builds, and for goland and then pycharm runs:
+-start needs -products, and -products needs -start. The field `ide` of bench/products.json gives the kind of the
+benchmark IDE of each product. One benchmark IDE holds each product of its kind. With -start, the command first finds
+the slot folders of the trees of the named products in BENCH/trees/slots.json (`python3 -m common.trees slot <tree>`
+makes a slot). A tree with no slot is left out. Then it takes the lock of the benchmark IDEs (BENCH/state/lock),
+builds, and for each kind of the named products, in the order of the table, runs one stop and one start:
 
     bench/ide/bench-ide.sh stop <ide>
     env BENCH_PLUGIN_ZIP=<zip> bench/ide/bench-ide.sh start <ide> <slot folder>...
 
-Each command is printed before it runs. A start ends when the IDE lists each slot folder as an open project. A -start
-restarts both IDEs also when they already run this version. `bench/ide/bench-ide.sh status <ide>` prints the
-serverInfo.version and the open projects of an IDE.
+The start of a kind gets the slot folders of each named product of that kind. The command starts only the kinds of
+the named products: a benchmark IDE needs much memory, so the user chooses the kinds that run at the same time. Each
+command is printed before it runs.
+A start ends when the IDE lists each slot folder as an open project. A -start restarts the IDEs also when they already
+run this version. `bench/ide/bench-ide.sh status <ide>` prints the serverInfo.version and the open projects of an IDE.
 
 After a failure, the command stops at once and prints one line `build: <reason>` as its last line. Repair the cause
 and run the command again: a zip that was copied stays, so the next run builds nothing. When a stop or a start
@@ -44,14 +48,15 @@ from common.lock import Busy, ide_lock
 
 SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ide", "bench-ide.sh")
 SLOTS_FILE = trees.SLOTS_FILE
-# (benchmark IDE, product of its trees), in the order of the product table
-IDES = tuple((e["ide"], p) for p, e in benchproducts.PRODUCTS.items() if e["ide"])
+# Each kind of benchmark IDE with its products, in the order of the product table
+IDES = {kind: [p for p, e in benchproducts.PRODUCTS.items() if e["ide"] == kind] for kind in benchproducts.IDES}
 FREE_FOLDERS = ("live-test/", "docs/")  # a change below these folders does not change the plugin build
 EXIT_CODES = """exit codes:
   0  done
   1  Gradle, the copy of the zip, or a stop or start of an IDE failed
-  2  nothing was built or started: a file outside live-test/ and docs/ has a change or is untracked, gradle.properties
-     has no pluginVersion, an IDE has no slot folder, a slot folder does not exist, or another holder has the lock"""
+  2  nothing was built or started: -start or -products is alone, a product is unknown, a file outside live-test/ and
+     docs/ has a change or is untracked, gradle.properties has no pluginVersion, a named product has no slot folder, a
+     slot folder does not exist, or another holder has the lock"""
 
 
 class BuildError(Exception):
@@ -142,20 +147,28 @@ def build(repo: str, version: str, run=_run) -> str:
     return target
 
 
-def start_commands(zip_file: str) -> list[list[str]]:
-    """One bench-ide.sh start command for each benchmark IDE, with the slot folders of the trees of its product.
-    ValueError when an IDE has no slot folder or a slot folder does not exist."""
+def start_commands(zip_file: str, products: list[str]) -> list[tuple[str, list[str]]]:
+    """One (kind, bench-ide.sh start command) for each kind of the named products, in the order of IDES. The command
+    has the slot folders of the trees of the named products of that kind. ValueError when a product is unknown, a
+    named product has no slot folder, or a slot folder does not exist."""
+    for product in products:
+        if product not in benchproducts.PRODUCTS:
+            raise ValueError(f"unknown product {product!r}; known: {', '.join(sorted(benchproducts.PRODUCTS))}")
     slots = trees.load_slots(SLOTS_FILE)
     commands = []
-    for ide, product in IDES:
-        folders = [entry["path"] for _, entry in sorted(slots.items()) if entry.get("product") == product]
-        if not folders:
-            raise ValueError(f"{SLOTS_FILE}: no slot of a {product} tree for {ide} "
-                             f"(python3 -m common.trees slot <tree> makes one)")
+    for ide, owned in IDES.items():
+        named = [p for p in owned if p in products]
+        if not named:
+            continue
+        for product in named:
+            if not any(entry.get("product") == product for entry in slots.values()):
+                raise ValueError(f"{SLOTS_FILE}: no slot of a {product} tree for {ide} "
+                                 f"(python3 -m common.trees slot <tree> makes one)")
+        folders = [entry["path"] for _, entry in sorted(slots.items()) if entry.get("product") in named]
         for folder in folders:
             if not os.path.isdir(folder):
                 raise ValueError(f"the slot folder {folder} of {SLOTS_FILE} does not exist")
-        commands.append(["env", f"BENCH_PLUGIN_ZIP={zip_file}", SCRIPT, "start", ide, *folders])
+        commands.append((ide, ["env", f"BENCH_PLUGIN_ZIP={zip_file}", SCRIPT, "start", ide, *folders]))
     return commands
 
 
@@ -170,7 +183,9 @@ def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python3 -m bench.build", description=__doc__, epilog=EXIT_CODES,
                                      formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False)
     parser.add_argument("-start", action="store_true",
-                        help="after the build, stop each benchmark IDE and start it with the zip and its slot folders")
+                        help="after the build, stop the benchmark IDE of each kind of the -products and start it with "
+                             "the zip and the slot folders of those products")
+    parser.add_argument("-products", help="<product>[,<product>...]: the products whose benchmark IDEs -start starts")
     return parser
 
 
@@ -178,8 +193,12 @@ def main(argv: list[str] | None = None, run=_run) -> int:
     args = _parser().parse_args(argv)
     repo = settings.repo_root()
     try:
+        if args.start and args.products is None:
+            raise ValueError("-start needs -products <product>[,<product>...]")
+        if args.products is not None and not args.start:
+            raise ValueError("-products needs -start")
         version = version_of(repo)
-        commands = start_commands(zip_path(version)) if args.start else []
+        commands = start_commands(zip_path(version), args.products.split(",")) if args.start else []
     except ValueError as e:
         print(f"build: {e}", file=sys.stderr)
         return 2
@@ -189,7 +208,7 @@ def main(argv: list[str] | None = None, run=_run) -> int:
             return 0
         with ide_lock(f"bench.build -start {version}"):
             print(build(repo, version, run), flush=True)
-            for (ide, _), start in zip(IDES, commands):
+            for ide, start in commands:
                 _ide_command([SCRIPT, "stop", ide], run)
                 _ide_command(start, run)
     except Busy as e:

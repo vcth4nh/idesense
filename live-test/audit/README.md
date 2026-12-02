@@ -299,7 +299,7 @@ The level is the third value of the entry in `mapped.miss_sites` of the row. For
 ## After a change of a usage, implementation or caller tool
 
 1. Commit the change. Build the plugin and start the benchmark IDEs with it:
-   `./live-test/run.py bench build -start` (see "The plugin build under test" in
+   `./live-test/run.py bench build -start -products caddy,beets` (see "The plugin build under test" in
    [bench/README.md](../bench/README.md#the-plugin-build-under-test)).
 2. Run all audits into a new folder `"$B/audit/<build>"`.
 3. Read the verdict. A `fail` shows a new or a changed disagreement: a regression, or a correction

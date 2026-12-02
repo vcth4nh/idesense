@@ -2,7 +2,7 @@
 # Prepare the backstage checkout for WebStorm. Idempotent. Changes no tracked file.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
-product=$(cd "$here/../../backstage" && pwd)
+product=$(cd "${1:-$here/../../backstage}" && pwd)
 if ! command -v node >/dev/null; then
   echo "backstage needs node on the PATH (Node.js 22 or 24)" >&2; exit 1
 fi

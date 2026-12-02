@@ -15,11 +15,12 @@ import unittest
 from unittest import mock
 
 from bench import build
-from common import lock
+from common import lock, trees
 
 VERSION = "2.1.1-bench.abc1234"
 GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@localhost", "-c", "commit.gpgsign=false",
        "-c", "core.hooksPath=/dev/null"]
+START = lambda self, kind, *folders: ["env", f"BENCH_PLUGIN_ZIP={self.zip}", build.SCRIPT, "start", kind, *folders]
 
 
 def write(path, text):
@@ -232,14 +233,14 @@ class SlotsTestCase(TempTestCase):
         self.addCleanup(patch.stop)
         self.zip = build.zip_path(VERSION)
 
-    def slots(self, *trees, make=True):
-        """Write the slots file with an entry for each tree; make the slot folders when make."""
+    def slots(self, *names, make=True):
+        """Write the slots file with an entry for each tree of names; make the slot folders when make."""
         entries = {}
-        for i, tree in enumerate(trees):
-            product = tree.split("-")[0]
+        for i, tree in enumerate(names):
+            product = trees.product_of(tree)
             path = os.path.join(self.tmp, "ws", "%04x" % i, product)
             if make:
-                os.makedirs(path)
+                os.makedirs(path, exist_ok=True)
             entries[tree] = {"slot": "%04x" % i, "path": path, "product": product}
         write(self.slots_file, json.dumps(entries))
         return {t: e["path"] for t, e in entries.items()}
@@ -248,34 +249,50 @@ class SlotsTestCase(TempTestCase):
 class StartCommandsTest(SlotsTestCase):
     def test_each_tree_of_a_product_goes_to_the_command_of_its_ide(self):
         paths = self.slots("beets-plant-2", "caddy", "caddy-plant-1", "beets")
-        self.assertEqual([
-            ["env", f"BENCH_PLUGIN_ZIP={self.zip}", build.SCRIPT, "start", "goland",
-             paths["caddy"], paths["caddy-plant-1"]],
-            ["env", f"BENCH_PLUGIN_ZIP={self.zip}", build.SCRIPT, "start", "pycharm",
-             paths["beets"], paths["beets-plant-2"]],
-        ], build.start_commands(self.zip))
+        self.assertEqual([("goland", START(self, "goland", paths["caddy"], paths["caddy-plant-1"])),
+                          ("pycharm", START(self, "pycharm", paths["beets"], paths["beets-plant-2"]))],
+                         build.start_commands(self.zip, ["caddy", "beets"]))
+        self.assertEqual([("pycharm", START(self, "pycharm", paths["beets"], paths["beets-plant-2"]))],
+                         build.start_commands(self.zip, ["beets"]))
         self.assertTrue(os.path.isfile(build.SCRIPT))
+
+    def test_two_products_of_one_kind_go_to_one_command(self):
+        paths = self.slots("vitess", "caddy", "caddy-plant-1", "spring-framework", "jitsi-videobridge")
+        self.assertEqual([("goland", START(self, "goland", paths["caddy"], paths["caddy-plant-1"], paths["vitess"]))],
+                         build.start_commands(self.zip, ["vitess", "caddy"]))
+        self.assertEqual([("goland", START(self, "goland", paths["vitess"]))], build.start_commands(self.zip, ["vitess"]))
+        self.assertEqual([("intellij-idea", START(self, "intellij-idea", paths["jitsi-videobridge"],
+                                                  paths["spring-framework"]))],
+                         build.start_commands(self.zip, ["spring-framework", "jitsi-videobridge"]))
+
+    def test_an_unknown_product_is_an_error(self):
+        with self.assertRaises(ValueError) as e:
+            build.start_commands(self.zip, ["vitesse"])
+        self.assertIn("unknown product 'vitesse'", str(e.exception))
 
     def test_ide_with_no_slot_is_an_error(self):
         self.slots("caddy", "caddy-plant-1")
         with self.assertRaises(ValueError) as e:
-            build.start_commands(self.zip)
+            build.start_commands(self.zip, ["caddy", "beets"])
         self.assertIn("pycharm", str(e.exception))
 
     def test_no_slots_file_is_an_error(self):
         with self.assertRaises(ValueError) as e:
-            build.start_commands(self.zip)
+            build.start_commands(self.zip, ["caddy", "beets"])
         self.assertIn("goland", str(e.exception))
 
     def test_absent_slot_folder_is_an_error(self):
         paths = self.slots("caddy", "beets")
         shutil.rmtree(paths["beets"])
         with self.assertRaises(ValueError) as e:
-            build.start_commands(self.zip)
+            build.start_commands(self.zip, ["caddy", "beets"])
         self.assertIn(paths["beets"], str(e.exception))
 
     def test_ides_come_from_the_product_table(self):
-        self.assertEqual((("goland", "caddy"), ("pycharm", "beets")), build.IDES)
+        self.assertEqual({"goland": ["caddy", "vitess"], "pycharm": ["beets", "django"],
+                          "intellij-idea": ["spring-framework", "jitsi-videobridge"],
+                          "webstorm": ["backstage", "webpack"], "phpstorm": ["lychee"], "rustrover": ["ruff"]},
+                         build.IDES)
 
 
 class MainTest(SlotsTestCase):
@@ -329,7 +346,7 @@ class MainTest(SlotsTestCase):
 
     def test_start_stops_and_starts_each_ide_under_the_lock(self):
         write(build.zip_path(VERSION), "zip")
-        code, out, err = self.main(["-start"])
+        code, out, err = self.main(["-start", "-products", "caddy,beets"])
         self.assertEqual((0, ""), (code, err))
         self.assertEqual([
             [build.SCRIPT, "stop", "goland"],
@@ -341,7 +358,7 @@ class MainTest(SlotsTestCase):
         self.assertIn(self.zip, out.splitlines())
 
     def test_start_builds_under_the_lock(self):
-        code, out, err = self.main(["-start"])
+        code, out, err = self.main(["-start", "-products", "caddy,beets"])
         self.assertEqual((0, ""), (code, err))
         self.assertEqual(["./gradlew", "buildPlugin", f"-PpluginVersion={VERSION}"], self.calls[0])
         self.assertEqual(5, len(self.calls))
@@ -349,7 +366,7 @@ class MainTest(SlotsTestCase):
 
     def test_busy_lock_starts_nothing(self):
         with lock.ide_lock("bench.runner batch b1"):
-            code, out, err = self.main(["-start"])
+            code, out, err = self.main(["-start", "-products", "caddy,beets"])
         self.assertEqual(2, code)
         self.assertEqual([], self.calls)
         self.assertEqual(1, len(err.splitlines()), err)
@@ -357,19 +374,19 @@ class MainTest(SlotsTestCase):
 
     def test_no_slot_folder_is_an_error_before_the_build(self):
         os.rmdir(self.paths["beets"])
-        code, out, err = self.main(["-start"])
+        code, out, err = self.main(["-start", "-products", "caddy,beets"])
         self.assertEqual(2, code)
         self.assertEqual([], self.calls)
         self.assertEqual(1, len(err.splitlines()), err)
 
     def test_change_in_the_repository_is_an_error_before_the_build(self):
         with mock.patch.object(build, "version_of", side_effect=ValueError("src/a.kt has a change")):
-            code, out, err = self.main(["-start"])
+            code, out, err = self.main(["-start", "-products", "caddy,beets"])
         self.assertEqual((2, []), (code, self.calls))
         self.assertEqual("build: src/a.kt has a change\n", err)
 
     def test_gradle_failure_is_one_line_and_starts_nothing(self):
-        code, out, err = self.main(["-start"], codes={1: 1})
+        code, out, err = self.main(["-start", "-products", "caddy,beets"], codes={1: 1})
         self.assertEqual(1, code)
         self.assertEqual([["./gradlew", "buildPlugin", f"-PpluginVersion={VERSION}"]], self.calls)
         self.assertEqual(1, len(err.splitlines()), err)
@@ -377,7 +394,7 @@ class MainTest(SlotsTestCase):
 
     def test_failed_stop_starts_nothing(self):
         write(build.zip_path(VERSION), "zip")
-        code, out, err = self.main(["-start"], codes={1: 1})
+        code, out, err = self.main(["-start", "-products", "caddy,beets"], codes={1: 1})
         self.assertEqual(1, code)
         self.assertEqual([[build.SCRIPT, "stop", "goland"]], self.calls)
         self.assertEqual(1, len(err.splitlines()), err)
@@ -385,10 +402,29 @@ class MainTest(SlotsTestCase):
 
     def test_failed_start_stops_the_command(self):
         write(build.zip_path(VERSION), "zip")
-        code, out, err = self.main(["-start"], codes={2: 1})
+        code, out, err = self.main(["-start", "-products", "caddy,beets"], codes={2: 1})
         self.assertEqual(1, code)
         self.assertEqual(2, len(self.calls))
         self.assertIn("start goland", err)
+
+    def test_two_products_of_one_kind_get_one_stop_and_one_start(self):
+        self.paths = self.slots("caddy", "beets", "vitess")
+        write(build.zip_path(VERSION), "zip")
+        code, out, err = self.main(["-start", "-products", "vitess,caddy"])
+        self.assertEqual((0, ""), (code, err))
+        self.assertEqual([[build.SCRIPT, "stop", "goland"],
+                          START(self, "goland", self.paths["caddy"], self.paths["vitess"])], self.calls)
+        self.assertEqual([f"bench.build -start {VERSION}"] * 2, self.lock_states)
+
+    def test_start_needs_products_and_products_needs_start(self):
+        for argv, text in ((["-start"], "build: -start needs -products <product>[,<product>...]\n"),
+                           (["-products", "caddy"], "build: -products needs -start\n"),
+                           (["-start", "-products", "caddy,vitesse"], "build: unknown product 'vitesse'")):
+            with self.subTest(argv=argv):
+                code, out, err = self.main(argv)
+                self.assertEqual((2, []), (code, self.calls))
+                self.assertIn(text, err)
+                self.assertEqual(1, len(err.splitlines()), err)
 
 
 if __name__ == "__main__":

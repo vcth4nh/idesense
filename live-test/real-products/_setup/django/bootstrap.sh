@@ -2,7 +2,7 @@
 # Prepare the django checkout for PyCharm. Idempotent. Changes no tracked file.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
-product=$(cd "$here/../../django" && pwd)
+product=$(cd "${1:-$here/../../django}" && pwd)
 if ! command -v uv >/dev/null; then
   echo "django needs uv on the PATH (https://docs.astral.sh/uv/)" >&2; exit 1
 fi

@@ -240,7 +240,9 @@ class ContextTest(TmpTestCase):
 
         self.assertEqual(["6d51"], os.listdir(os.path.join(ctx, "ws")))
         self.assertEqual(["main.go"], files_below(os.path.join(ctx, "ws", "6d51", "vitess")))
-        self.assertEqual(["skill"], sorted(os.listdir(os.path.join(ctx, "aids"))))
+        self.assertEqual(["rule.txt", "skill"], sorted(os.listdir(os.path.join(ctx, "aids"))))
+        with open(os.path.join(ctx, "aids", "rule.txt"), encoding="utf-8") as f:
+            self.assertEqual(RULE_GOLAND, f.read())
 
     def test_image_files_are_the_checkout_files_minus_the_left_out_files(self):
         repo = os.path.join(self.tmp, "checkout")
@@ -953,7 +955,7 @@ class GateTest(TmpTestCase):
             return 0, {"env": [], "config": [], "pwd": [path], "slots": [slot], "init": [], "names": [],
                        "aid": files, "status": []}
 
-        vitess = dict(benchproducts.PRODUCTS["vitess"], left_out=list(left_out),
+        vitess = dict(benchproducts.PRODUCTS["vitess"], ide=None, left_out=list(left_out),
                       image={"versions": {}, "check": "go vet ./...", "setup": []})
         out = io.StringIO()
         with mock.patch.dict(benchproducts.PRODUCTS, {"vitess": vitess}), \
