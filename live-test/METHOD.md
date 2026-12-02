@@ -272,7 +272,7 @@ derivation of the key and the second method share, because one maker made both.
   to this one model. Each line that its blind answers left open is resolved in the set (step 6):
   by a plainer task text, a new target, new sentences of the conventions, or more `not_counted`
   lines. An open line of another model shows only in the review of a batch (section 6.1). This model is also the model of arm
-  `C` in both plans of the wide set. So the control level of this model does not carry over to
+  `C` in each plan of the wide set. So the control level of this model does not carry over to
   another model: it can be too low or too high for that model.
 - Rust has no compiler proof on the real code. The Rust product of the set is ruff, and its pin in
   the product table (`real-products/products.json`) is 0.16.3. The second method of a Rust key is

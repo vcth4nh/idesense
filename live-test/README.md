@@ -20,7 +20,7 @@ each instrument, its limits and what a result can claim are in [METHOD.md](METHO
 The key makers are in [keygen/README.md](keygen/README.md). A person who wants to score an agent
 on the questions of the benchmark, with no harness, reads
 [bench/questions/README.md](bench/questions/README.md). The suites use the fleet IDEs. The audit
-and the batch use two benchmark IDEs with their own folders and ports, and never call a fleet IDE.
+and the batch use the benchmark IDEs with their own folders and ports, and never call a fleet IDE.
 `./live-test/run.py <package> <module> [args]` runs a command of the packages `audit`, `bench`,
 `keygen` and `common` from any folder. With no module, `./live-test/run.py <package>` prints one
 line with the modules of the package.
@@ -246,7 +246,10 @@ The measured times of each product are in `_setup/<folder>/notes.md`.
    product and no install script of a package. For a Go product with no `vendor/` folder, run
    `go mod download all` on a copy of `go.mod`: GoLand indexes each module of the module graph
    that has a folder in the shared module cache, so a smaller download lets the checkouts of
-   other products change the results.
+   other products change the results. A bootstrap that `common.trees` runs for a tree of the
+   agent benchmark (`PREPARATIONS` in `common/trees.py`) takes one optional argument, the product
+   folder (default: the checkout `real-products/<folder>`). `common.trees make`, `slot` and
+   `prepare` give it a tree or a slot of the benchmark.
 5. **Import check.** `--open-product <folder>`, then compare some tool calls with the IDE
    itself. Record the times and the memory in `_setup/<folder>/notes.md`. A product that the
    IDE imports with Gradle needs one restart with `ide_restart` after its first sync: see

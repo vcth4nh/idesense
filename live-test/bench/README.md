@@ -97,9 +97,12 @@ Requirements:
 - Linux with Docker, Python 3.10 or later, git, Go, uv, `curl`, `unzip` and `ss`.
 - A JDK for the Gradle build of the plugin (`jvmToolchain` in `build.gradle.kts`; see "Build and
   run" in [CONTRIBUTING.md](../../docs/CONTRIBUTING.md#build-and-run)).
-- GoLand and PyCharm from the Toolbox app. The benchmark IDEs use these installs with folders of
-  their own. Start each IDE one time and activate it: at its first start, a benchmark IDE copies
-  the config folder and the plugins of the installed IDE.
+- GoLand, PyCharm, IntelliJ IDEA, WebStorm, PhpStorm and RustRover from the Toolbox app. The
+  benchmark IDEs use these installs with folders of their own. Start each IDE one time and
+  activate it: at its first start, a benchmark IDE copies the config folder and the plugins of the
+  installed IDE. `bench-ide.sh` finds the install of a kind in the folder of that kind below
+  `BENCH_APPS`, for example `intellij-idea`. A new benchmark IDE also needs one start by hand with
+  a window: see step 7.
 - A data root with a short path: the path of each folder of a benchmark IDE (`$B/ide/<ide>/...`)
   has 60 characters or fewer, else `bench-ide.sh` refuses it.
 - The checkout of each product of `bench/products.json` in `live-test/real-products/`
@@ -123,6 +126,13 @@ Requirements:
      ./live-test/run.py common trees slot "$t"
    done
    ```
+
+   `slot` also prepares the slot for its IDE: the `.idea` files and the dependencies for caddy and
+   beets, and the bootstrap of the product (`live-test/real-products/_setup/<product>/bootstrap.sh`)
+   for each other product. The bootstrap of spring-framework runs Gradle: see "One Gradle build" in
+   [AGENTS.md](../AGENTS.md#audit-and-benchmark). `./live-test/run.py common trees prepare <tree>`
+   prepares a slot that exists, for example a slot from the time before its product had a
+   preparation.
 6. **Images.** Build the image of each product of `bench/products.json` whose `image` is not
    null, and check it:
 
@@ -225,15 +235,33 @@ Requirements:
    the wrapper downloads nothing. The build of spring-framework downloads no JDK: its toolchain
    takes the JDK 25 of the image, which has the checksum of the Adoptium release file.
 
-7. **Benchmark IDEs.** Build the plugin and start the benchmark IDEs with it:
-   `./live-test/run.py bench build -start` (see "The plugin build under test").
+7. **Benchmark IDEs.** Build the plugin: `./live-test/run.py bench build` prints the path of the
+   zip. A new benchmark IDE (no folder `$B/ide/<ide>/` yet) gets one start by hand with a window
+   before its first start with `bench build -start`:
+
+   ```bash
+   live-test/bench/ide/bench-ide.sh dry-run <ide> <slot folder>...
+   BENCH_PLUGIN_ZIP="$B/plugin/idesense-<version>.zip" live-test/bench/ide/bench-ide.sh prepare <ide> <slot folder>...
+   env <variable>="$B/ide/<ide>/ide.vmoptions" <launcher>
+   ```
+
+   The lines `launcher:` and `variable:` of `dry-run` give `<launcher>` and `<variable>`.
+   `prepare` makes the folders of the IDE and starts nothing. The owner of the repository answers
+   each license, trial, login or agreement dialog in the window: an agent never answers one. Wait
+   for the end of the index, and of the sync of a build tool. Then quit with File > Exit. The exit
+   saves each project, also the model of a Gradle sync (see "Kotlin rows fail after an IDE
+   restart with empty results" in [README.md](../README.md#troubleshooting)).
+
+   Then start the benchmark IDEs with the zip, the products of one kind at a time:
+   `./live-test/run.py bench build -start -products <product>[,<product>...]` (see "The plugin
+   build under test").
 8. **Proxy.** Start the proxy in a terminal of its own (or in the background: see "Before and
-   after a batch"), then check the connection of each image:
+   after a batch"). Then check the connection of the image of each product of
+   `bench/products.json` that has an `ide`, while the benchmark IDE of its kind runs:
 
    ```bash
    ./live-test/run.py bench proxy serve -routes "$B/proxy/routes.json" -log-dir "$B/proxy/log"
-   ./live-test/run.py bench runner handshake -product caddy
-   ./live-test/run.py bench runner handshake -product beets
+   ./live-test/run.py bench runner handshake -product <product>
    ```
 
    The proxy listens on `172.17.0.1:29380`, the address of the bridge `docker0`. `handshake` needs
@@ -250,7 +278,7 @@ A run also needs the secret: write it into a file outside the repository, and se
 
 ```bash
 ./live-test/run.py bench build           # build the plugin of HEAD, and copy the zip to the data root
-./live-test/run.py bench build -start    # also stop each benchmark IDE and start it with the zip
+./live-test/run.py bench build -start -products caddy,beets   # also stop the benchmark IDEs of these products and start them with the zip
 ```
 
 The version of the build is `<pluginVersion of gradle.properties>-bench.<the first 7 hex digits
@@ -259,12 +287,20 @@ command refuses to build when a file outside `live-test/` and `docs/` has a chan
 file is untracked and not ignored: commit the change first. The build is a Gradle build
 (`./gradlew buildPlugin -PpluginVersion=<version>` in the root of the checkout), and the zip goes
 to `$B/plugin/idesense-<version>.zip`. When that file exists, the command runs no Gradle. With
-`-start`, it takes the lock, and stops and starts GoLand with the caddy slots and PyCharm with the
-beets slots. After a failure, its last line is `build: <reason>`.
+`-start -products <product>[,<product>...]`, it takes the lock. Then, for each kind of the named
+products, it does one stop and one start of the benchmark IDE of that kind, with the slots of the
+named products only. It does not stop or start another kind. `-start` needs `-products`, and
+`-products` needs `-start`. A call with only one of the two options, with an unknown product, or
+with a named product that has no slot exits 2 before the build. After a failure, its last line is
+`build: <reason>`.
 
-The kinds of the benchmark IDEs and their ports are in `bench/products.json` (`ides`). At this
-time, the benchmark IDEs are GoLand on port 29374 and PyCharm on port 29372, with their folders in
-`$B/ide/<ide>/`. They never use a fleet port (29170 to 29178). When systemd can give one,
+The kinds of the benchmark IDEs and their ports are in `bench/products.json` (`ides`), and the
+field `ide` of a product names its kind. One benchmark IDE holds each product of its kind. The
+port of a kind is the port of its fleet IDE plus 200, for example 29374 for `goland`. The folders
+of a kind are in `$B/ide/<ide>/`. The benchmark IDEs never use a fleet port (29170 to 29178).
+The variable `BENCH_IDE_XMX` of a call sets the heap of the IDEs that the call starts (default
+`4096m`), for example `BENCH_IDE_XMX=6g ./live-test/run.py bench build -start -products backstage,webpack`.
+When systemd can give one,
 `bench-ide.sh start` runs a benchmark IDE in a systemd scope of its own (the header of
 `ide/bench-ide.sh`). The scope is below the user manager: on a machine where the user has no
 linger (`loginctl enable-linger`), the end of the last session of the user stops the IDE.
@@ -314,16 +350,18 @@ run number. The tracked plans:
 | `release` | Each tracked question of the first set; the arms and the models are in the plan file |
 | `wide-control-smoke` | The first batch of the wide set: arm `C` on one question of each language and of each kind |
 | `wide-control` | Arm `C` on each question of the wide set, three runs |
+| `wide-smoke` | The first batch of the wide set with the plugin: the arms `C` and `PF` on the questions of `wide-control-smoke` |
+| `wide-dev` | The arms `C` and `PF` on each question of the wide set, three runs |
 
 The `rule` of each plan says how it chose its questions. `./live-test/run.py bench planfile check
-smoke dev release wide-control-smoke wide-control` prints the run count of each plan, or its
-problems.
+smoke dev release wide-control-smoke wide-control wide-smoke wide-dev` prints the run count of each
+plan, or its problems.
 
 ## Runs
 
 ```bash
 ./live-test/run.py bench runner run -question <name> -arm <arm> -model <model> -batch <batch> [options]
-./live-test/run.py bench runner batch -plan <plan name or file> -batch <batch> [-jobs 2] [-seed 1] [-plugin-version <text>]
+./live-test/run.py bench runner batch -plan <plan name or file> -batch <batch> [-jobs 2] [-seed 1] [-plugin-version <text>] [-products <product>[,<product>...]]
 ```
 
 The arms and their meaning are in [METHOD.md](../METHOD.md), section 5.2. The options of `run`:
@@ -348,7 +386,19 @@ plugin version of the IDE of each product with a run of a plugin arm to do, also
 `-plugin-version`. It stops with exit 2, before any write, when an IDE gives no version, when
 the version is not the option, or when the plugin version or the image of a product differs from
 the `manifest.json` of an earlier start of the batch: use a new batch name for a new build or a
-new image.
+new image. Before its first run, the batch also waits up to 300 s for each tree with a run of a
+plugin arm to do, until the IDE has the tree open and in smart mode. When an IDE is not ready in
+that time, the batch stops with exit 2, before any write: start it again after the end of the
+index.
+
+`-products <product>[,<product>...]` makes the runs of a call only the runs of these products. So
+one batch folder fills in over more than one call with the same batch name, for example one call
+for each kind of benchmark IDE (see "A batch of the wide set with arm PF"). A name that is not a
+product (also an empty value) stops the call with exit 2 before it reads the plan. The first line
+of a start counts the runs of the whole plan. With `-products`, a second line gives the count of
+the runs of this call. The values of a product in `manifest.json` come from the last start with a
+run of that product to do: a call keeps the stored values of each other product (the module text
+of `runner.py` gives the rule).
 
 The limits of a run are in [METHOD.md](../METHOD.md), section 5.3. On the machine of the
 maintainers, one `smoke` batch (4 runs with `claude-haiku-5-5`, the default of `-jobs`) took
@@ -421,9 +471,9 @@ transcript text. A maintainer compares two batches by reading their summaries:
 
 Before a batch on a data root that exists, do these checks in this order:
 
-1. `live-test/bench/ide/bench-ide.sh status goland` and
-   `live-test/bench/ide/bench-ide.sh status pycharm`: each IDE gives the version of the build under
-   test, and has the slots of its product open.
+1. `live-test/bench/ide/bench-ide.sh status <ide>` for each kind of the products of the call (its
+   `-products`, else each product of the plan): each IDE gives the version of the build under
+   test, and has the slots of these products open.
 2. `./live-test/run.py bench planfile check <plan>` prints the run count, and
    `./live-test/run.py bench qfiles check` prints `0 problems`.
 3. Only after a change of a tree or of a key file: `./live-test/run.py common trees digests`
@@ -437,8 +487,8 @@ Before a batch on a data root that exists, do these checks in this order:
    product. The image also holds a copy of the skill folder of the plugin, so a change of the
    skill files needs a new build before a batch with the aid `skill` (until then, the gate check
    `aid skill` fails). Arm `C` does not use that copy.
-5. The proxy runs, and `./live-test/run.py bench runner handshake -product caddy` and
-   `-product beets` exit 0 (step 8 of "Setup from zero").
+5. The proxy runs, and `./live-test/run.py bench runner handshake -product <product>` exits 0 for
+   each product of the call (step 8 of "Setup from zero").
 
 To start the proxy in the background, with its output and its process id in the data root:
 
@@ -466,8 +516,7 @@ Stop a benchmark IDE only when no command holds the lock. `flock -n` exits 0 whe
 free, and 1 when a command holds it:
 
 ```bash
-flock -n "$B/state/lock" true && live-test/bench/ide/bench-ide.sh stop goland
-flock -n "$B/state/lock" true && live-test/bench/ide/bench-ide.sh stop pycharm
+flock -n "$B/state/lock" true && live-test/bench/ide/bench-ide.sh stop <ide>
 ```
 
 The lock file keeps the record `{"pid", "what", "since"}` of its last holder after the release, so
@@ -485,7 +534,7 @@ flock -n "$B/state/lock" true && docker rm -f <name>
 
 ### A development batch
 
-1. Commit the change, then `./live-test/run.py bench build -start`.
+1. Commit the change, then `./live-test/run.py bench build -start -products caddy,beets`.
 2. Do the checks of "Before and after a batch". Start the proxy if it does not run.
 3. `./live-test/run.py bench runner batch -plan smoke -batch <batch>-smoke`. Read the transcript of
    one plugin run (`transcript.jsonl` in its run folder): the agent called the IDE, and the answer
@@ -502,6 +551,31 @@ flock -n "$B/state/lock" true && docker rm -f <name>
    example `ledger/2026-11-17-smoke.md`).
 7. Stop the proxy and the benchmark IDEs, or keep them for the next batch (see "Before and after a
    batch").
+
+### A batch of the wide set with arm PF
+
+The products of the wide set have more than one kind of benchmark IDE (the field `ide` in
+`bench/products.json`). One batch of `wide-smoke` or `wide-dev` runs in one call for each kind,
+one kind at a time, with the same batch name in each call.
+
+1. Commit the change, then `./live-test/run.py bench build`. The last line names the zip
+   `idesense-<version>.zip`.
+2. Do the checks of "Before and after a batch" that need no IDE. Start the proxy if it does not
+   run.
+3. For each kind of the products of the wide set, in turn:
+   1. Stop each benchmark IDE of another kind, for example the IDE of the last kind (see "Before
+      and after a batch").
+   2. `./live-test/run.py bench build -start -products <the products of the kind>`.
+   3. Wait for the index. The batch waits for each tree for a limited time (see "Runs"). After an
+      exit 2 because an IDE is not ready, wait more, and start the batch again.
+   4. `./live-test/run.py bench runner handshake -product <product>` for each product of the kind.
+   5. `./live-test/run.py bench runner batch -plan <plan> -batch <batch> -products <the products of the kind> -plugin-version <version>`.
+4. `./live-test/run.py bench triage report -batch <batch>`. Read `summary.md`. Then do the steps
+   of "After a batch of the wide set".
+
+Run `wide-smoke` first. Read the transcript of one run of arm `C` and one of arm `PF`
+(`transcript.jsonl` in its run folder): the `PF` agent called the IDE, and each answer has a
+score. Then run `wide-dev` with a new batch name.
 
 ### A release batch
 
