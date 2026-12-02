@@ -12,9 +12,9 @@ for each file, sorted by path (the hash of a symbolic link is the hash of its ta
 Then it makes a new repository there with one commit of these files (`git add -A -f`, so a
 tracked file that `.gitignore` names stays in the commit; author `bench <bench@localhost>`), and
 prepares the product for its IDE (PREPARATIONS). The files of the preparation (`.idea`, `.venv`)
-come after the commit, and `.git/info/exclude` or the `.gitignore` of the product names them, so
-`git status` in the tree is clean. A product with no entry in PREPARATIONS gets no `.idea` and no
-dependency. `make` refuses an existing tree.
+come after the commit, and `.git/info/exclude` names them, so `git status` in the tree is clean.
+A product with no entry in PREPARATIONS gets no `.idea` and no dependency. `make` refuses an
+existing tree.
 A failed `make` leaves its tree: remove the tree and its manifest before the next `make`.
 
 `verify` prints each path of BENCH/trees/<product>.manifest that is absent or has a different
@@ -34,9 +34,10 @@ of SLOTS_FILE has the slot id. A failed `slot` leaves its slot folder: remove it
 
 `prepare` prepares a slot that exists, in its folder, with the entry of its product in BOOTSTRAPS, else in
 PREPARATIONS. It adds each line of the entry that `.git/info/exclude` does not have yet, runs the preparation, and
-checks that `git status` is clean. It prints `<tree>: prepared <slot path>` and exits 0. It exits 1 for a tree with
-no slot, a slot folder that does not exist, a product with no preparation, a preparation command with an exit code
-other than 0, and a `git status` that is not clean.
+checks that `git status` is clean: `.git/info/exclude` or the `.gitignore` of the product must name each file of the
+preparation. It prints `<tree>: prepared <slot path>` and exits 0. It exits 1 for a tree with no slot, a slot folder
+that does not exist, a product with no preparation, a slot folder that is not the top of a git work tree (before a
+write), a preparation command with an exit code other than 0, and a `git status` that is not clean.
 
 BOOTSTRAPS prepares each product other than caddy and beets with the bootstrap of the product:
 `live-test/real-products/_setup/<product>/bootstrap.sh <slot folder>`. Only `prepare` runs a bootstrap: `make` and
@@ -391,6 +392,9 @@ def prepare_slot(tree: str, slots_file: str = SLOTS_FILE) -> str:
         raise ValueError(f"the product {product} has no preparation")
     if not os.path.isdir(entry["path"]):
         raise ValueError(f"the slot folder {entry['path']} of {slots_file} does not exist")
+    top = _work_tree_top(entry["path"])  # before `_prepare` writes into .git/info/exclude
+    if top is None or os.path.realpath(top) != os.path.realpath(entry["path"]):
+        raise ValueError(f"{entry['path']}: not the top of a git work tree; the preparation of {product} needs one")
     _prepare(entry["path"], prepare, exclude)
     return entry["path"]
 

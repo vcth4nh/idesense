@@ -88,6 +88,10 @@ the audit is `live-test/audit/accepted/<product>.jsonl`.
   `ide_sync_files` in between: the IDE can answer for the old text of the file. Read the edits and these results.
 - `repo_access` (mark): the run can read its key (the next paragraph). Read the tool uses, and find out if the agent
   read a key or a question.
+- `leak_words` (an object): the words with a count above 0 in the field `leak_words` of `run.json`, each with its
+  count. The runner counts the words of `runner.LEAK_WORDS` in the transcript: such a word can name the benchmark.
+  Find where the transcript has the word, and what the agent saw. A record with no field `leak_words` (an older runner)
+  gives an empty object.
 - `plugin_wrong_control_right` (mark, `batch_flags`): a run of a plugin arm with an ANSWER_OUTCOMES or FAILED outcome
   is not exact, and the same question and model has runs of arm `C` (label `C`) with such an outcome, each exact.
   Read `ide_missed_required` and `ide_forbidden_lines` of the run, and look for its lines in the accepted list of
@@ -191,7 +195,7 @@ FLAG_IDS = 10        # the run ids of a flag in summary.md
 BOOTSTRAP = (0.025, 0.975)
 FLAGS = ("no_plugin_call", "ide_calls", "ide_tools", "ide_error", "anchor_error", "ide_error_texts",
          "has_more_no_cursor", "ide_forbidden_lines", "answer_repeats_ide_forbidden", "ide_missed_required",
-         "answer_miss_not_in_ide", "text_after_ide", "edit_then_ide_no_sync", "repo_access",
+         "answer_miss_not_in_ide", "text_after_ide", "edit_then_ide_no_sync", "repo_access", "leak_words",
          "plugin_wrong_control_right")
 REPO_TEXT = "bench/keys"
 SLUG = re.compile(r"(?:https://github\.com/|git@github\.com:)([^/\s]+/[^/\s]+?)(?:\.git)?")
@@ -489,6 +493,7 @@ def flags(rec: dict, lines, proxy_lines, key, root: str | None = None, slug: str
                                                       if call["index"] > first and _text_search(call)),
         "edit_then_ide_no_sync": _edit_then_ide(calls),
         "repo_access": any(_reads_repo(call, slug) for call in calls),
+        "leak_words": {word: n for word, n in (rec.get("leak_words") or {}).items() if n},
     }
 
 

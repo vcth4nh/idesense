@@ -27,7 +27,7 @@ B="${BENCH_ROOT:-$HOME/dev/idesense-bench}"
 | `wide.py`, `wide-conventions.txt` | The wide question set: its kinds and languages, the conventions of its texts, and the checks of its questions and keys |
 | `sets.py` | The set makers: challenge sets of key records, chosen by fixed rules and a seed |
 | `plans/<name>.json`, `planfile.py` | The tracked batch plans, and their check |
-| `runner.py` | One run, a batch of runs, the connection check |
+| `runner.py` | One run, a batch of runs, the connection check, the canary check |
 | `claude_code.py` | The code that is specific to Claude Code: arguments, transcript parser, secret, MCP configuration |
 | `proxy.py` | The filter proxy between a run container and a benchmark IDE |
 | `images.py`, `image/Dockerfile`, `image/entry.sh`, `image/warm/<product>.sh` | The product images, their build, the warm script of each product, and their gate |
@@ -87,8 +87,9 @@ slot path.
 **The lock.** One user of the benchmark IDEs at a time: `runner batch`, a single `runner run`,
 `runner handshake`, each command of the audit that calls an IDE (see
 [audit/README.md](../audit/README.md)) and `bench build -start` hold the lock
-`<data root>/state/lock`. A second user stops at once with a message that names the holder. A
-machine has one data root: two data roots give two locks for the same IDE ports.
+`<data root>/state/lock`. A second user stops at once with a message that names the holder.
+`runner canary` sends only read-only requests to a benchmark IDE and takes no lock. A machine has
+one data root: two data roots give two locks for the same IDE ports.
 
 ## Setup from zero
 
@@ -244,6 +245,26 @@ Requirements:
    kind at a time: `./live-test/run.py bench build -start -products <product>[,<product>...]` (see
    "The plugin build under test").
 
+   On 2026-12-02, on the machine of the maintainers, each of the six kinds (IDE builds
+   263.7307.x) started with no window and no dialog. For four kinds (`phpstorm`, `rustrover`,
+   `webstorm` and `intellij-idea`) it was the first start. Each kind had the configuration that
+   `bench-ide.sh` copies from the installed IDE. This is an observation of one machine and of
+   these builds. Another build or another machine can show a dialog.
+
+   The table gives two values of these starts. The values are a guide: another machine, another
+   build or another day can differ. "Canary rows pass" is the time from the start of the IDE to
+   canary rows that pass, for each product of the kind (see the start check in "Runs"). "Memory"
+   is the resident memory of the IDE process.
+
+   | Kind | Products | `BENCH_IDE_XMX` | Canary rows pass | Memory |
+   |---|---|---|---|---|
+   | `goland` | vitess | 4096m | 80 s | not recorded |
+   | `pycharm` | django | 4096m | under 120 s | 3.3 GB |
+   | `intellij-idea` | spring-framework, jitsi-videobridge | 6g | 162 s | 6.4 GB |
+   | `webstorm` | backstage, webpack | 6g | 177 s | 5.8 GB, and 2.9 GB for its TypeScript service |
+   | `phpstorm` | lychee | 4096m | 93 s | 4.7 GB |
+   | `rustrover` | ruff | 4096m | about 180 s | 4.1 GB |
+
    When the first start of a new kind (no folder `$B/ide/<ide>/` before the call) gets no answer
    (`bench-ide.sh`: `no answer to initialize ... after 300 s`), read `$B/ide/<ide>/launch.out` and
    `$B/ide/<ide>/log/idea.log`. When one of them names a license, trial, login or agreement
@@ -323,6 +344,15 @@ live-test/bench/ide/bench-ide.sh stop pycharm
 with the IDE. The fleet stop has the same rule: see "Stop" in
 ["Operate the IDEs"](../README.md#operate-the-ides).
 
+**The Gradle model of the benchmark IntelliJ IDEA.** After the first Gradle sync of a product (for
+example spring-framework), the IDE keeps the model of the sync in memory. It writes the model to
+disk only at a save of the project after the model commit. In server mode such a save does not
+come by itself. A stop with SIGTERM saves no project, and a graceful exit saves each project. The
+evidence is in "Kotlin rows fail after an IDE restart with empty results" in
+[README.md](../README.md#troubleshooting). `bench-ide.sh stop` sends SIGTERM. So the next start of
+the IDE can have a wrong model, with no error. The canary rows of the start check of a batch show
+a lost model (see "Runs"). The entry gives the repair.
+
 `bench-ide.sh` takes no lock: change the build with `bench build -start`. Stop a benchmark IDE
 only when no command holds the lock (see "Before and after a batch").
 
@@ -370,7 +400,8 @@ plan, or its problems.
 
 ```bash
 ./live-test/run.py bench runner run -question <name> -arm <arm> -model <model> -batch <batch> [options]
-./live-test/run.py bench runner batch -plan <plan name or file> -batch <batch> [-jobs 2] [-seed 1] [-plugin-version <text>] [-products <product>[,<product>...]]
+./live-test/run.py bench runner batch -plan <plan name or file> -batch <batch> [-jobs 2] [-seed 1] [-plugin-version <text>] [-products <product>[,<product>...]] [-no-model-check]
+./live-test/run.py bench runner canary -product <product>
 ```
 
 The arms and their meaning are in [METHOD.md](../METHOD.md), section 5.2. The options of `run`:
@@ -399,6 +430,30 @@ new image. Before its first run, the batch also waits up to 300 s for each tree 
 plugin arm to do, until the IDE has the tree open and in smart mode. When an IDE is not ready in
 that time, the batch stops with exit 2, before any write: start it again after the end of the
 index.
+
+This start check also tests the project model, because smart mode does not prove it. Directly
+after a start of the IDE, the first file scan or the sync of a build tool (Cargo, Gradle, Maven)
+can still run. In that time a tool can give `index_not_ready`, or a wrong result with no error.
+Seen on 2026-12-02: PyCharm gave `index_not_ready`, and RustRover with ruff gave wrong results
+with no error (a class with a short name, no usage, no implementation). So, after the wait for
+the tree of a product, the batch sends the canary rows of the product to its IDE (see "Canary
+rows" in [CONVENTIONS.md](../CONVENTIONS.md#canary-rows)). It sends them again each 15 s until
+each row gives its expected result, for up to 600 s. Then it prints
+`batch <batch>: <n> canary rows of <product> pass after <s> s`. When a row still fails after
+600 s, the batch stops with exit 2, before any write, and names each failing row and the two
+causes: a project model that is not right, or a plugin
+build that changes these rows. A planted tree
+gets only the wait: the canary rows are rows of the tree of the product. For a product with no
+canary row, the batch prints one line and goes on.
+
+`-no-model-check` sends no canary row, for example after a check of the model in another way. The
+`manifest.json` of the batch records `model_check`: `none` after a start with this option, else
+`canary`. When the record has `none`, a later start of the batch keeps it.
+
+`runner canary -product <product>` sends each canary row of the product one time to its IDE, for
+the slot of the tree of the product. It prints one line `<row id> PASS` or `<row id> FAIL` for each
+row, and exits 0 when each row passes, else 1. A product with no canary row gives the line
+`<product>: no canary row` and the exit code 1. It takes no lock and writes no file.
 
 `-products <product>[,<product>...]` makes the runs of a call only the runs of these products. So
 one batch folder fills in over more than one call with the same batch name, for example one call
@@ -437,9 +492,9 @@ finished run.
 | `arm`, `aid`, `variant`, `no_tools`, `stop_after_tools`, `env_scrub`, `login`, `model`, `n` | The options of the run |
 | `image_id`, `started`, `seconds`, `plugin_version_start`, `plugin_version_end` | The image, the start time, the duration, the plugin version at the start and at the end |
 | `outcome`, `reason`, `exit_code`, `oom_killed` | The outcome (below), its reason, the exit code of docker, and `oom_killed`: true when Docker reports an out-of-memory kill in the container (`State.OOMKilled`), null when the runner cannot read it |
-| `cost_usd`, `turns`, `usage`, `model_usage` | The cost and the tokens |
+| `cost_usd`, `turns`, `usage`, `model_usage` | The cost and the tokens. Claude Code writes one result event at the end of each turn of the session, so a transcript can have more than one. `cost_usd` and `model_usage` come from the last result event. `turns` and `usage` are sums over the result events |
 | `tools`, `first_tools`, `mcp_calls`, `mcp_status` | The tool calls, the first five tool names, the IDE calls, the MCP servers of the agent |
-| `answer`, `invalid`, `score` | The answer lines, the entries that cannot be read, the score |
+| `answer`, `invalid`, `score` | The answer lines, the entries that cannot be read, the score. The answer, the outcome and its reason come from the last result event with a structured output, else from the last result event |
 | `leak_words` | The count of each word that can name the benchmark in the transcript |
 
 The outcomes: `ok`; `no_answer`, `timeout` and `error` (no usable answer); `stopped`
@@ -576,8 +631,15 @@ one kind at a time, with the same batch name in each call.
    1. Stop each benchmark IDE of another kind, for example the IDE of the last kind (see "Before
       and after a batch").
    2. `./live-test/run.py bench build -start -products <the products of the kind>`.
-   3. Wait for the index. The batch waits for each tree for a limited time (see "Runs"). After an
-      exit 2 because an IDE is not ready, wait more, and start the batch again.
+   3. Wait for the project model. The start check of the batch waits for smart mode on each tree,
+      and then for the canary rows of each product (see "Runs"). To see the state of the canary
+      rows before the batch, run `./live-test/run.py bench runner canary -product <product>`.
+      After an exit 2 because an IDE is not ready or a canary row fails, wait more, and start the
+      batch again. A canary row that fails after a new start of IntelliJ IDEA can show a lost
+      Gradle model (see "The plugin build under test"). For a lost model a wait does not help: each
+      later start has no new sync. Do the repair steps of "Kotlin rows fail after an IDE restart
+      with empty results" in [README.md](../README.md#troubleshooting) for the system folder of
+      the benchmark IDE, `<data root>/ide/<ide>/system`.
    4. `./live-test/run.py bench runner handshake -product <product>` for each product of the kind.
    5. `./live-test/run.py bench runner batch -plan <plan> -batch <batch> -products <the products of the kind> -plugin-version <version>`.
 4. `./live-test/run.py bench triage report -batch <batch>`. Read `summary.md`. Then do the steps

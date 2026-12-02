@@ -5,8 +5,8 @@ environment to a log file, prints a stream-json fixture of tests/fixtures/stream
 arguments it reads the route file and writes four lines to the proxy log of the route, as the proxy would. For
 `inspect` it prints FAKE_DOCKER_INSPECT; with no such variable it exits 1, as docker for an absent container. No test
 starts a container, calls an IDE or the proxy, or reads the real key file: the paths of the runner, the data root of
-the lock and the secret file point into a temporary folder, `check_ide`, `ide_version` and `proxy_healthy` are fakes,
-and the key and the token are fake values.
+the lock and the secret file point into a temporary folder, `check_ide`, `ide_version`, `proxy_healthy` and the canary
+rows (`suite.cli.canary_results`) are fakes, and the key and the token are fake values.
 """
 import contextlib
 import hashlib
@@ -20,6 +20,7 @@ import sys
 import tempfile
 import threading
 import time
+import types
 import unittest
 from unittest import mock
 
@@ -27,6 +28,7 @@ from bench import claude_code, planfile, proxy, qfiles, runner
 from bench import sets as challenges
 from common import lock, manifest, mcp, settings, trees
 from common.tests.test_manifest_unit import GOLAND, OTHER, PYCHARM, fake_machine, manifest_file
+from suite import cli as suite_cli
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FIXTURES = os.path.join(HERE, "fixtures", "stream")
@@ -138,6 +140,7 @@ class RunnerCase(unittest.TestCase):
         os.chmod(t("bin", "docker"), stat.S_IRWXU)
         self.runs = t("runs")
         self.ide = []
+        self.canary, self.canary_calls = [], []  # the results of the next passes of the fake canary rows; the calls
         for name, value in (("RUNS", self.runs), ("IMAGES", t("images")), ("ROUTES_FILE", self.routes),
                             ("PROXY_LOG_DIR", self.log_dir), ("SLOTS_FILE", t("slots.json")),
                             ("ADDITIONS_FILE", t("additions.json")), ("check_ide", self.fake_ide),
@@ -148,7 +151,8 @@ class RunnerCase(unittest.TestCase):
             self.addCleanup(p.stop)
         for module, name, value in ((challenges, "KEYS", t("keys")), (challenges, "TREES", t("trees")),
                                     (trees, "TREES", t("trees")), (qfiles, "QUESTIONS", t("tracked", "questions")),
-                                    (qfiles, "KEYS", t("tracked", "keys"))):
+                                    (qfiles, "KEYS", t("tracked", "keys")),
+                                    (suite_cli, "canary_results", self.fake_canary)):
             p = mock.patch.object(module, name, value)
             p.start()
             self.addCleanup(p.stop)
@@ -170,6 +174,10 @@ class RunnerCase(unittest.TestCase):
     def fake_version(self, url):
         self.assertEqual(runner.IDE_URLS["beets"], url)
         return VERSION
+
+    def fake_canary(self, snap_dir, url, root):
+        self.canary_calls.append((str(snap_dir), url, root))
+        return self.canary.pop(0) if self.canary else [("canary-a", True), ("canary-b", True)]
 
     def main(self, *argv):
         out, err = io.StringIO(), io.StringIO()
@@ -973,6 +981,29 @@ class RunTest(RunnerCase):
         self.assertEqual("no_answer", rec["outcome"])
         self.assertEqual(0.0123, rec["cost_usd"])
 
+    def test_more_than_one_result_event_keeps_the_answer(self):
+        """Claude Code writes one result event at the end of each turn of the session."""
+        with open(self.c_ok(), encoding="utf-8") as f:
+            lines = [line for line in f if '"type":"result"' not in line]
+        event = lambda turns, cost, out, sites=None: json.dumps(
+            {"type": "result", "subtype": "success", "is_error": False, "terminal_reason": "completed",
+             "num_turns": turns, "total_cost_usd": cost, "usage": {"input_tokens": 1, "output_tokens": out},
+             "modelUsage": {MODEL: {"costUSD": cost}}, **({"structured_output": {"sites": sites}} if sites else {})})
+        path = os.path.join(self.tmp, "three.jsonl")
+        write(path, "".join(lines) + "\n".join((event(28, 0.2, 100, ["beets/a.py:10"]),
+                                               event(3, 0.2, 30, ["beets/a.py:10", "beets/b.py:4"]),
+                                               event(2, 0.35, 5))) + "\n")
+        code, rec, _, err = self.start("C", fixture=path)
+        self.assertEqual((0, "ok"), (code, rec["outcome"]), err)
+        self.assertEqual((["beets/a.py:10", "beets/b.py:4"], True), (rec["answer"], rec["score"]["exact"]))
+        self.assertEqual((0.35, 33), (rec["cost_usd"], rec["turns"]))
+        self.assertEqual({"input_tokens": 3, "output_tokens": 135}, rec["usage"])
+        self.assertEqual({MODEL: {"costUSD": 0.35}}, rec["model_usage"])
+        shutil.rmtree(self.folder("C"))
+        write(path, "".join(lines) + "\n".join((event(4, 0.1, 10), event(2, 0.15, 5))) + "\n")
+        code, rec, _, err = self.start("C", fixture=path)
+        self.assertEqual(("no_answer", None, 0.15, 6), (rec["outcome"], rec["answer"], rec["cost_usd"], rec["turns"]))
+
     def test_docker_failure(self):
         code, rec, _, _ = self.start("C", fixture=None, exit=125)
         self.assertEqual((1, "error", 125), (code, rec["outcome"], rec["exit_code"]))
@@ -1397,6 +1428,15 @@ class BatchTest(CaddyCase):
         folder = os.path.join(self.runs, batch)
         return sorted(name for name in os.listdir(folder) if os.path.isdir(os.path.join(folder, name)))
 
+    def clock(self):
+        """A fake `time` of the runner: `sleep` moves the clock and adds its seconds to `self.sleeps`."""
+        now, self.sleeps = [1000.0], []
+
+        def sleep(seconds):
+            self.sleeps.append(seconds)
+            now[0] += seconds
+        return mock.patch.object(runner, "time", types.SimpleNamespace(monotonic=lambda: now[0], sleep=sleep))
+
     def test_batch_tries_an_api_error_run_one_more_time(self):
         plan = self.plan({"arm": "C"}, {"arm": "PF"})
         calls, fake = self.fake_run([(3, "api_error"), (0, "ok")])
@@ -1749,6 +1789,81 @@ class BatchTest(CaddyCase):
         self.assertEqual([(runner.IDE_URLS["beets"], plant_root, runner.READY_TIMEOUT)], checks,
                          "the slot of the tree of the question, not the slot of the product")
 
+    def test_the_start_check_sends_the_canary_rows_until_each_passes(self):
+        plan = self.plan({"arm": "C"}, {"arm": "PF"})
+        self.canary = [[("canary-a", False), ("canary-b", True)]] * 2  # two passes with a failing row, then no failure
+        calls, fake = self.fake_run([])
+        with mock.patch.object(runner, "run_one", fake), self.clock():
+            code, out, err = self.main("batch", "-plan", plan, "-batch", "b1", "-jobs", "1")
+        self.assertEqual(3, len(self.canary_calls), "three passes")
+        self.assertEqual((0, 2), (code, len(calls)), err)
+        self.assertEqual([(os.path.join(runner.SNAPSHOTS, "beets"), runner.IDE_URLS["beets"], ROOT)] * 3,
+                         self.canary_calls)
+        self.assertEqual([15, 15], self.sleeps)
+        self.assertIn("batch b1: 2 canary rows of beets pass after 30 s\n", out)
+        with open(os.path.join(self.runs, "b1", "manifest.json"), encoding="utf-8") as f:
+            self.assertEqual("canary", json.load(f)["model_check"])
+
+    def test_canary_rows_that_never_pass_start_no_run(self):
+        plan = self.plan({"arm": "C"}, {"arm": "PF"})
+        self.canary = [[("canary-a", False), ("canary-b", True), ("canary-c", False)]] * 100
+        calls, fake = self.fake_run([])
+        with mock.patch.object(runner, "run_one", fake), self.clock():
+            code, out, err = self.main("batch", "-plan", plan, "-batch", "b1", "-jobs", "1")
+        self.assertEqual((2, []), (code, calls), err)
+        self.assertIn("runner: batch b1: the canary rows canary-a, canary-c of beets fail after 600 s: the IDE does not "
+                      "give the expected result (a project model that is not right, or a plugin build that changes "
+                      "these rows); no run starts", err)
+        self.assertEqual(41, len(self.canary_calls), "a pass at 0 s, then a pass each 15 s up to 600 s")
+        self.assertFalse(os.path.exists(os.path.join(self.runs, "b1")), "no run folder, no write")
+
+    def test_the_canary_rows_go_only_to_the_tree_of_the_product(self):
+        key = {**KEY, "question": "beets-refs-plant", "tree": "beets-plant-1"}
+        write_tracked(self.tmp, {**CHALLENGE, "id": key["question"], "tree": "beets-plant-1"}, RECORD, key)
+        plant_root = "/srv/ws/0002/beets"
+        write(os.path.join(self.tmp, "slots.json"),
+              json.dumps({"beets": {"slot": "0000", "path": ROOT, "product": "beets"},
+                          "beets-plant-1": {"slot": "0002", "path": plant_root, "product": "beets"}}))
+        plan = self.plan({"arm": "PF"}, questions=(key["question"], KEY["question"]))
+        checks = []
+
+        def check(url, root, timeout):
+            checks.append(root)
+            return VERSION, None
+        calls, fake = self.fake_run([])
+        with mock.patch.object(runner, "run_one", fake), mock.patch.object(runner, "check_ide", check):
+            code, out, err = self.main("batch", "-plan", plan, "-batch", "b1", "-jobs", "1")
+        self.assertEqual((0, 2), (code, len(calls)), err)
+        self.assertEqual([plant_root, ROOT], checks, "the wait for each tree")
+        self.assertEqual([ROOT], [root for _, _, root in self.canary_calls],
+                         "the canary rows only for the tree of the product")
+        self.assertEqual([(os.path.join(runner.SNAPSHOTS, "beets"), runner.IDE_URLS["beets"], ROOT)],
+                         self.canary_calls)
+
+    def test_a_product_with_no_canary_row_prints_one_line_and_starts(self):
+        self.canary = [[]]
+        calls, fake = self.fake_run([])
+        with mock.patch.object(runner, "run_one", fake):
+            code, out, err = self.main("batch", "-plan", self.plan({"arm": "PF"}), "-batch", "b1", "-jobs", "1")
+        self.assertEqual((0, 1, 1), (code, len(calls), len(self.canary_calls)), err)
+        self.assertIn("batch b1: beets has no canary row; the start check does not test its project model\n", out)
+
+    def test_no_model_check_sends_no_canary_row_and_the_manifest_keeps_none(self):
+        plan = self.plan({"arm": "C"}, {"arm": "PF"}, runs=2)
+        record = os.path.join(self.runs, "b1", "manifest.json")
+        calls, fake = self.fake_run([])
+        with mock.patch.object(runner, "run_one", fake):
+            code, out, err = self.main("batch", "-plan", plan, "-batch", "b1", "-jobs", "1", "-no-model-check")
+            self.assertEqual((0, 4, []), (code, len(calls), self.canary_calls), err)
+            with open(record, encoding="utf-8") as f:
+                self.assertEqual("none", json.load(f)["model_check"])
+            # A later call with the check sends the canary rows, and the record keeps "none".
+            shutil.rmtree(os.path.join(self.runs, "b1", f"{CHALLENGE['id']}__PF__{MODEL}__2"))
+            code, out, err = self.main("batch", "-plan", plan, "-batch", "b1", "-jobs", "1")
+        self.assertEqual((0, 5, 1), (code, len(calls), len(self.canary_calls)), err)
+        with open(record, encoding="utf-8") as f:
+            self.assertEqual("none", json.load(f)["model_check"])
+
     def test_a_new_start_refuses_another_plugin_version_or_another_image(self):
         plan = self.plan({"arm": "C"}, {"arm": "PF"})
         calls, fake = self.fake_run([])
@@ -2031,6 +2146,18 @@ class BatchTest(CaddyCase):
             shutil.rmtree(os.path.join(self.runs, "b1", f"{self.GO_KEY['question']}__PF__{MODEL}__1"))
             code, _, err = self.main("batch", "-plan", plan, "-batch", "b1", "-jobs", "1", "-products", "caddy")
         self.assertEqual((0, 5), (code, len(calls)), err)
+
+
+class CanaryTest(RunnerCase):
+    def test_canary_prints_a_line_for_each_row_and_gives_the_exit_code(self):
+        self.canary = [[("canary-a", True), ("canary-b", False)], [("canary-a", True), ("canary-b", True)], []]
+        with lock.ide_lock("another holder"):  # the command takes no lock
+            results = [self.main("canary", "-product", "beets") for _ in range(3)]
+        self.assertEqual([(1, "canary-a PASS\ncanary-b FAIL\n", ""), (0, "canary-a PASS\ncanary-b PASS\n", ""),
+                          (1, "beets: no canary row\n", "")], results)
+        self.assertEqual([(os.path.join(runner.SNAPSHOTS, "beets"), runner.IDE_URLS["beets"], ROOT)] * 3,
+                         self.canary_calls, "one pass over the rows of the tree of the product")
+        self.assertFalse(os.path.exists(self.runs), "no write")
 
 
 class HandshakeTest(RunnerCase):

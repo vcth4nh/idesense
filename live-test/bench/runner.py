@@ -5,8 +5,9 @@
         [-stop-after-tools N] [-no-tools] [-env-scrub] [-n <run number>] [-plugin-version <text>] [-dry-run]
         (run from live-test)
     python3 -m bench.runner batch -plan <plan name or file> -batch <name> [-jobs 2] [-seed 1] [-plugin-version <text>]
-        [-products <product>[,<product>...]]
+        [-products <product>[,<product>...]] [-no-model-check]
     python3 -m bench.runner handshake -product <a product with a benchmark IDE>
+    python3 -m bench.runner canary -product <a product with a benchmark IDE>
 
 The question is the tracked pair of `qfiles` (`-question` matches `qfiles.NAME`, else no run starts): the task text
 is `qfiles.load_question(<name>)` with `{root}` replaced by the root of the run, and the key is
@@ -67,7 +68,7 @@ each run in progress stays ("Before and after a batch" in `bench/README.md` tell
 
 A single `run` (not `-dry-run`), `batch` and `handshake` hold the lock of the benchmark IDEs (`common.lock.ide_lock`)
 while they run; `batch` takes it one time for all its runs. When another holder has the lock, they print its message
-and exit 2, before any route or container exists.
+and exit 2, before any route or container exists. `canary` takes no lock.
 
 Guards of each run, in this order:
 - a plugin arm needs an answer from the proxy at HEALTH_URL; with no answer `run` exits 2 and starts nothing;
@@ -106,7 +107,9 @@ The answer is read only from a result event with the subtype `success` and
 entries that cannot be read, and `score` is `score.score` with the key and the files of the master manifest of the
 tree (`qfiles.tree_files`).
 
-The transcript parser is `claude_code.parse_transcript` (see the module text of `bench.claude_code`).
+The transcript parser is `claude_code.parse_transcript` (see the module text of `bench.claude_code`). A transcript can
+have more than one result event: "the result event" above is the result event of the answer, and the parser gives
+the cost, the turns and the usage values of all result events.
 
 Exit codes of `run`: 0 when `run.json` is written (also with the outcome `invalid`), 1 for the outcome `error`, 2
 when no run starts, 9 for a key leak, and
@@ -131,8 +134,9 @@ stops a batch. Next to `plan.json`, the batch folder gets `manifest.json` (`comm
 IDEs of this machine, the commit of the repository, and `plugin` (the option `-plugin-version`, else {product: the
 version that the batch read}; null when no run to do uses an IDE), `plan_models`, `image_ids` ({product: `id` of the
 image record}), `claude_versions`
-({product: `claude_version` of the image record}), `slots_root`, `login` and `questions` ({question:
-{`question_sha256`, `key_sha256`}}). A later start with a run to do writes it again: it describes the last start that
+({product: `claude_version` of the image record}), `slots_root`, `login`, `questions` ({question:
+{`question_sha256`, `key_sha256`}}) and `model_check` (`none` for a start with `-no-model-check`, else `canary`; a
+stored `none` stays). A later start with a run to do writes it again: it describes the last start that
 ran, and the values of a product come from the last start with a run of that product to do. So for a product of the
 plan with no run to do, the new record keeps the stored `image_ids` and `claude_versions` values of that product; with
 no stored value, the record has no value of that product. The `plugin` value of this start: null keeps the stored
@@ -144,11 +148,21 @@ keeps the record. Each run of the batch gets the option `-plugin-version` of the
 IDE that gives no version, or with the option a version that is not the option, exits 2 before the first run and
 before any write. Before its first run, a batch waits up to READY_TIMEOUT s for each tree with a run of a plugin arm
 to do, until the IDE has the tree open and in smart mode (`check_ide`); an IDE that is not ready exits 2 before any
-write. When the batch folder has a `manifest.json` of an earlier start, a plugin version or an image id
-of a product with a run to do that differs from the stored `plugin` or `image_ids` value of that product also exits
-2 before any write: the runs of one batch have one build and one image, so use a new batch name. The runs of one
-question and one model are neighbours, in a random order (`-seed`); the groups keep the order of their first run
-line. A run whose folder has `run.json` is skipped, except
+write. Smart mode is not enough: directly after a start of the IDE, the first file scan or the sync of a build tool
+(Cargo, Gradle, Maven) can still run, and a tool then gives `index_not_ready` or a wrong result with no error. So after
+the wait for the tree of a product (the tree `<product>`), the batch sends the canary rows of the product to its IDE
+(`check_model`: `suite.cli.canary_results` with the snapshots `SNAPSHOTS/<product>/` and the URL of IDE_URLS), each
+MODEL_POLL s again, until each row gives its expected result, for at most MODEL_TIMEOUT s. The canary rows are rows of
+the tree of the product, so a planted tree gets only the wait. A pass prints
+`batch <batch>: <n> canary rows of <product> pass after <s> s`. A row that still fails after MODEL_TIMEOUT s exits 2
+before any write, and the message names each failing row and the two causes (a project model that is not
+right, or a plugin build that changes these rows). A product with no canary row prints
+`batch <batch>: <product> has no canary row; the start check does not test its project model`, and the batch goes on.
+`-no-model-check` sends no canary row. When the batch folder has a `manifest.json` of an earlier start, a plugin
+version or an image id of a product with a run to do that differs from the stored `plugin` or `image_ids` value of
+that product also exits 2 before any write: the runs of one batch have one build and one image, so use a new batch
+name. The runs of one question and one model are neighbours, in a random order (`-seed`); the groups keep the order
+of their first run line. A run whose folder has `run.json` is skipped, except
 a record with the outcome `api_error` that a single `run` left: after the start checks, that folder moves to
 `<run id>.api-error-<k>/`. A run
 with the outcome `invalid` moves to `<run id>.invalid-<k>/` and runs again one time (a second `invalid` run stays). A
@@ -164,6 +178,10 @@ has no variable of `claude_code.SECRET_VARS`), a container of the product image 
 `claude_code.handshake_script` (`claude mcp add --transport http <server name> <route url>` and `claude mcp list`;
 the entry point is `/bin/bash`, so the entry script does not run). It prints the output and the proxy log lines of
 the route, and exits 0 when the log has an `initialize` with the status 200.
+
+`canary` (no lock, no write): one pass over the canary rows of the product against its IDE, for the slot path of the
+tree of the product. It prints one line `<row id> PASS` or `<row id> FAIL` for each row, or the line
+`<product>: no canary row`, and exits 0 when each row passes, else 1.
 """
 import argparse
 import datetime
@@ -179,10 +197,12 @@ import sys
 import threading
 import time
 import urllib.parse
+from pathlib import Path
 
 from bench import claude_code, planfile, proxy, qfiles, score, sets
 from common import benchproducts, manifest, mcp, settings, trees
 from common.lock import Busy, ide_lock
+from suite import cli
 
 RUNS = os.path.join(trees.BENCH, "runs")
 IMAGES = os.path.join(trees.BENCH, "images")
@@ -195,6 +215,9 @@ IDE_URLS = {p: benchproducts.ide_url(p) for p in benchproducts.PRODUCTS if bench
 LANGS = {p: e["lang"] for p, e in benchproducts.PRODUCTS.items()}  # the language of a product: its key in NOTES_FILE
 HEALTH_URL = "http://172.17.0.1:29380/health"
 READY_TIMEOUT = mcp.READY_TIMEOUT
+SNAPSHOTS = os.path.join(settings.live_test_root(), "real-products", "_snapshots")
+MODEL_TIMEOUT = 600
+MODEL_POLL = 15
 WALL_LIMIT = 30 * 60
 HANDSHAKE_LIMIT = 120
 
@@ -524,6 +547,20 @@ def check_ide(url: str, root: str, timeout: float) -> tuple[str | None, str | No
     return version, mcp.wait_ready(client, timeout, mcp.READY_POLL)
 
 
+def check_model(product: str, root: str, timeout: float) -> tuple[int, list[str], float]:
+    """The canary rows of the product against its IDE for the tree at `root` (`suite.cli.canary_results`), each
+    MODEL_POLL s again until each row passes or `timeout` s are over: the count of the rows, the ids of the rows that
+    fail at the end, and the seconds. Direct read-only calls."""
+    start = time.monotonic()
+    while True:
+        results = cli.canary_results(Path(SNAPSHOTS, product), IDE_URLS[product], root)
+        failing = [row for row, ok in results if not ok]
+        seconds = time.monotonic() - start
+        if not failing or seconds >= timeout:
+            return len(results), failing, seconds
+        time.sleep(MODEL_POLL)
+
+
 def ide_version(url: str) -> str:
     """`serverInfo.version` of the IDE at the URL (a direct read-only call). McpError when the IDE gives none."""
     return mcp.McpClient(url, "").server_version()
@@ -749,10 +786,9 @@ def run_one(args) -> tuple[int, dict | None]:
     rec["exit_code"] = exit_code
     with open(files["transcript.jsonl"], "rb") as f:
         parsed = claude_code.parse_transcript(f)
-    result = parsed["result"] or {}
     answer = _answer(parsed["result"], root)
-    rec.update(cost_usd=result.get("total_cost_usd"), turns=result.get("num_turns"), usage=result.get("usage"),
-               model_usage=result.get("modelUsage"), tools=parsed["tools"], first_tools=parsed["first_tools"])
+    rec.update(cost_usd=parsed["cost_usd"], turns=parsed["turns"], usage=parsed["usage"],
+               model_usage=parsed["model_usage"], tools=parsed["tools"], first_tools=parsed["first_tools"])
     proxy_lines = _read_jsonl(files["proxy.jsonl"])
     rec["mcp_calls"] = sum(1 for line in proxy_lines if line.get("method") == "tools/call")
     if answer is not None:
@@ -880,10 +916,11 @@ def _root_of(args) -> str | None:
         return None
 
 
-def _batch_manifest(path: str, runs: list, plugin, products: set[str], versions: dict) -> None:
+def _batch_manifest(path: str, runs: list, plugin, products: set[str], versions: dict, model_check: str) -> None:
     """Write the recorded manifest of a batch (module text). `products` holds the products with a run to do in this
     start; each other product of the plan keeps its values of the stored record, else gets no value. `versions` holds
-    the products with a run of a plugin arm to do. It never stops the batch."""
+    the products with a run of a plugin arm to do. `model_check` is the value of this start; a stored `none` stays. It
+    never stops the batch."""
     first = {a.question: a for a in runs}  # one run of each question
     try:
         with open(path, encoding="utf-8") as f:
@@ -916,8 +953,11 @@ def _batch_manifest(path: str, runs: list, plugin, products: set[str], versions:
         login = f"unknown ({e})"
     questions = {q: {"question_sha256": manifest.file_sha256(qfiles.question_path(q, qfiles.QUESTIONS)),
                      "key_sha256": manifest.file_sha256(qfiles.key_path(q, qfiles.KEYS))} for q in sorted(first)}
+    if stored.get("model_check") == "none":
+        model_check = "none"
     manifest.write(path, plugin=plugin, plan_models=sorted({a.model for a in runs}), image_ids=image_ids,
-                   claude_versions=claude_versions, slots_root=trees.SLOTS_ROOT, login=login, questions=questions)
+                   claude_versions=claude_versions, slots_root=trees.SLOTS_ROOT, login=login, questions=questions,
+                   model_check=model_check)
 
 
 def _start_problems(path: str, versions: dict, products: list[str]) -> list[str]:
@@ -949,9 +989,9 @@ def _start_problems(path: str, versions: dict, products: list[str]) -> list[str]
 
 
 def run_batch(plan: str, batch: str, jobs: int = 2, seed: int = 1, plugin_version: str | None = None,
-              products: list[str] | None = None) -> int:
+              products: list[str] | None = None, model_check: bool = True) -> int:
     """The runs of the plan (a plan name or the path of a plan file; module text) in the batch folder. With
-    `products`, only the runs of these products."""
+    `products`, only the runs of these products. With `model_check` false, no canary row."""
     manifest.warn()
     try:
         spec = planfile.load(plan)
@@ -1020,6 +1060,19 @@ def run_batch(plan: str, batch: str, jobs: int = 2, seed: int = 1, plugin_versio
             print(f"runner: batch {batch}: the IDE of {product} is not ready for {root} ({reason}); no run starts",
                   file=sys.stderr)
             return 2
+        if not model_check or root != trees.load_slots(SLOTS_FILE).get(product, {}).get("path"):
+            continue  # the canary rows are rows of the tree of the product, not of a planted tree
+        count, failing, seconds = check_model(product, root, MODEL_TIMEOUT)
+        if not count:
+            print(f"batch {batch}: {product} has no canary row; the start check does not test its project model",
+                  flush=True)
+        elif failing:
+            print(f"runner: batch {batch}: the canary rows {', '.join(failing)} of {product} fail after "
+                  f"{seconds:.0f} s: the IDE does not give the expected result (a project model that is not "
+                  "right, or a plugin build that changes these rows); no run starts", file=sys.stderr)
+            return 2
+        else:
+            print(f"batch {batch}: {count} canary rows of {product} pass after {seconds:.0f} s", flush=True)
     for a, product in todo_products:
         a.plugin_version = plugin_version or versions.get(product)
     record = os.path.join(RUNS, batch, "manifest.json")
@@ -1036,7 +1089,8 @@ def run_batch(plan: str, batch: str, jobs: int = 2, seed: int = 1, plugin_versio
         f.write(json.dumps(spec, indent=2, ensure_ascii=False) + "\n")
     if todo:  # a start with no run to do keeps the record of the start that ran
         _batch_manifest(record, runs, (plugin_version or versions) if versions else None,
-                        {product for _, product in todo_products if product}, versions)
+                        {product for _, product in todo_products if product}, versions,
+                        "canary" if model_check else "none")
     queue, lock, stop, codes, api_reasons = iter(todo), threading.Lock(), threading.Event(), [], []
 
     def worker():
@@ -1134,6 +1188,23 @@ def handshake(product: str) -> int:
     return 0 if ok and proc.returncode == 0 else 1
 
 
+# ---------------------------------------------------------------- canary
+
+def canary(product: str) -> int:
+    """One pass over the canary rows of the product against its IDE, for the tree of the product (module text)."""
+    slot = trees.load_slots(SLOTS_FILE).get(product)
+    if not slot:
+        print(f"runner: {SLOTS_FILE}: no slot for the tree {product!r}", file=sys.stderr)
+        return 1
+    results = cli.canary_results(Path(SNAPSHOTS, product), IDE_URLS[product], slot["path"])
+    if not results:
+        print(f"{product}: no canary row")
+        return 1
+    for row, ok in results:
+        print(f"{row} {'PASS' if ok else 'FAIL'}")
+    return 0 if all(ok for _, ok in results) else 1
+
+
 # ---------------------------------------------------------------- CLI
 
 def _parser() -> argparse.ArgumentParser:
@@ -1164,9 +1235,14 @@ def _parser() -> argparse.ArgumentParser:
     batch.add_argument("-seed", type=int, default=1)
     batch.add_argument("-plugin-version", dest="plugin_version", help=PLUGIN_VERSION_HELP)
     batch.add_argument("-products", help="<product>[,<product>...]: run only the runs of these products (default: all)")
+    batch.add_argument("-no-model-check", action="store_true", dest="no_model_check",
+                       help="send no canary row before the first run (the manifest records model_check none)")
     hs = sub.add_parser("handshake", help="Claude Code in the product image connects through the proxy",
                         allow_abbrev=False)
     hs.add_argument("-product", required=True, choices=sorted(IDE_URLS))
+    cn = sub.add_parser("canary", help="one pass over the canary rows of the product against its IDE (no lock)",
+                        allow_abbrev=False)
+    cn.add_argument("-product", required=True, choices=sorted(IDE_URLS))
     return parser
 
 
@@ -1189,7 +1265,10 @@ def main(argv: list[str] | None = None) -> int:
                           f"known: {', '.join(sorted(benchproducts.PRODUCTS))}", file=sys.stderr)
                     return 2
             with ide_lock(f"bench.runner batch {args.batch}"):
-                return run_batch(args.plan, args.batch, args.jobs, args.seed, args.plugin_version, products)
+                return run_batch(args.plan, args.batch, args.jobs, args.seed, args.plugin_version, products,
+                                 not args.no_model_check)
+        if args.command == "canary":
+            return canary(args.product)
         with ide_lock(f"bench.runner handshake {args.product}"):
             return handshake(args.product)
     except Busy as e:
