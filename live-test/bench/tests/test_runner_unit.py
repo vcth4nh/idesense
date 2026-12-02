@@ -973,6 +973,29 @@ class RunTest(RunnerCase):
         self.assertEqual("no_answer", rec["outcome"])
         self.assertEqual(0.0123, rec["cost_usd"])
 
+    def test_more_than_one_result_event_keeps_the_answer(self):
+        """Claude Code writes one result event at the end of each turn of the session."""
+        with open(self.c_ok(), encoding="utf-8") as f:
+            lines = [line for line in f if '"type":"result"' not in line]
+        event = lambda turns, cost, out, sites=None: json.dumps(
+            {"type": "result", "subtype": "success", "is_error": False, "terminal_reason": "completed",
+             "num_turns": turns, "total_cost_usd": cost, "usage": {"input_tokens": 1, "output_tokens": out},
+             "modelUsage": {MODEL: {"costUSD": cost}}, **({"structured_output": {"sites": sites}} if sites else {})})
+        path = os.path.join(self.tmp, "three.jsonl")
+        write(path, "".join(lines) + "\n".join((event(28, 0.2, 100, ["beets/a.py:10"]),
+                                               event(3, 0.2, 30, ["beets/a.py:10", "beets/b.py:4"]),
+                                               event(2, 0.35, 5))) + "\n")
+        code, rec, _, err = self.start("C", fixture=path)
+        self.assertEqual((0, "ok"), (code, rec["outcome"]), err)
+        self.assertEqual((["beets/a.py:10", "beets/b.py:4"], True), (rec["answer"], rec["score"]["exact"]))
+        self.assertEqual((0.35, 33), (rec["cost_usd"], rec["turns"]))
+        self.assertEqual({"input_tokens": 3, "output_tokens": 135}, rec["usage"])
+        self.assertEqual({MODEL: {"costUSD": 0.35}}, rec["model_usage"])
+        shutil.rmtree(self.folder("C"))
+        write(path, "".join(lines) + "\n".join((event(4, 0.1, 10), event(2, 0.15, 5))) + "\n")
+        code, rec, _, err = self.start("C", fixture=path)
+        self.assertEqual(("no_answer", None, 0.15, 6), (rec["outcome"], rec["answer"], rec["cost_usd"], rec["turns"]))
+
     def test_docker_failure(self):
         code, rec, _, _ = self.start("C", fixture=None, exit=125)
         self.assertEqual((1, "error", 125), (code, rec["outcome"], rec["exit_code"]))

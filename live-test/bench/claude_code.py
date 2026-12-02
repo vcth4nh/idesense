@@ -13,11 +13,17 @@ that is absent, empty or has more than one line is a KeyFileError, a ValueError 
 content, and names the file by its variable, not by its path. `secret_name` gives the variable only and reads no
 file. No container run with the login `subscription` is verified yet.
 
-The transcript parser (`parse_transcript`) reads the stream-json events of Claude Code: of a `result` event (the last
-one) `subtype`, `is_error`, `terminal_reason`, `total_cost_usd`, `num_turns`, `usage`, `modelUsage` and
-`structured_output`; of an `assistant` event (also of a subagent) the `tool_use` blocks of `message.content`, with
-their `id` and `name`, one time for each block id; of the first `system` event with the subtype `init` the
-`name` and `status` of each entry of `mcp_servers`. A tool name stays as the transcript has it (an IDE tool is
+The transcript parser (`parse_transcript`) reads the stream-json events of Claude Code. Claude Code writes one `result`
+event at the end of each turn of the session: a run whose agent waits for a background task has more than one. The
+result event of the answer (`result`) is the last result event with a `structured_output`, else the last result
+event. The runner reads the outcome, its reason and the answer from this event. `total_cost_usd` and `modelUsage` are
+totals of the session: `cost_usd` and `model_usage` come from the last result event. `num_turns` and `usage` are
+values of one turn: `turns` is the sum of `num_turns` over the result events, and `usage` is the sum of their `usage`
+(`_add_usage`: numbers add, objects add by key, and each other value comes from the later event). With one result
+event, each value is the value of that event. The parser also reads the `tool_use` blocks of `message.content` of an
+`assistant` event (also of a subagent), with their `id` and `name`, one time for each block id, and the `name` and
+`status` of each entry of `mcp_servers` of the first `system` event with the subtype `init`. A tool name stays as the
+transcript has it (an IDE tool is
 `mcp__<server name>__<tool>`; `ToolSearch` and `StructuredOutput` are counted too). A line that is no JSON object and
 an event of another type are skipped.
 
@@ -124,11 +130,21 @@ def _mcp_status(event: dict) -> dict | None:
     return {s["name"]: s.get("status") for s in servers if isinstance(s, dict) and isinstance(s.get("name"), str)}
 
 
+def _add_usage(a, b):
+    """`b` added to `a`, two `usage` values: numbers add, objects add by key, and each other value is `b`."""
+    if isinstance(a, dict) and isinstance(b, dict):
+        return {**a, **{k: _add_usage(a.get(k), v) for k, v in b.items()}}
+    if isinstance(a, (int, float)) and isinstance(b, (int, float)):
+        return a + b
+    return b
+
+
 def parse_transcript(lines) -> dict:
-    """`result` (the last result event, or None), `tools` ({name: count}), `first_tools` (the first 5 names in
-    order) and `mcp_status` (of the first init event; None with no init event or no `mcp_servers` list) of the
-    stream-json lines (str or bytes). See the module text."""
-    result, names, seen, mcp_status, init = None, [], set(), None, False
+    """`result` (the result event of the answer, or None), `cost_usd`, `turns`, `usage` and `model_usage` (of the
+    result events), `tools` ({name: count}), `first_tools` (the first 5 names in order) and `mcp_status` (of the first
+    init event; None with no init event or no `mcp_servers` list) of the stream-json lines (str or bytes). See the
+    module text."""
+    results, names, seen, mcp_status, init = [], [], set(), None, False
     for raw in lines:
         ev = event(raw)
         if ev is None:
@@ -136,12 +152,20 @@ def parse_transcript(lines) -> dict:
         if ev.get("type") == "system" and ev.get("subtype") == "init" and not init:
             init, mcp_status = True, _mcp_status(ev)
         if ev.get("type") == "result":
-            result = ev
+            results.append(ev)
         for block_id, name in tool_uses(ev):
             if block_id is not None:
                 if block_id in seen:
                     continue
                 seen.add(block_id)
             names.append(name)
-    return {"result": result, "tools": dict(collections.Counter(names)), "first_tools": names[:5],
-            "mcp_status": mcp_status}
+    answers = [ev for ev in results if ev.get("structured_output") is not None]
+    last = results[-1] if results else {}
+    turns = [ev["num_turns"] for ev in results if isinstance(ev.get("num_turns"), int)]
+    usage = None
+    for ev in results:
+        if ev.get("usage") is not None:
+            usage = _add_usage(usage, ev["usage"])
+    return {"result": (answers or results or [None])[-1], "cost_usd": last.get("total_cost_usd"),
+            "turns": sum(turns) if turns else None, "usage": usage, "model_usage": last.get("modelUsage"),
+            "tools": dict(collections.Counter(names)), "first_tools": names[:5], "mcp_status": mcp_status}

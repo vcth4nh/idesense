@@ -106,7 +106,9 @@ The answer is read only from a result event with the subtype `success` and
 entries that cannot be read, and `score` is `score.score` with the key and the files of the master manifest of the
 tree (`qfiles.tree_files`).
 
-The transcript parser is `claude_code.parse_transcript` (see the module text of `bench.claude_code`).
+The transcript parser is `claude_code.parse_transcript` (see the module text of `bench.claude_code`). A transcript can
+have more than one result event: "the result event" above is the result event of the answer, and the parser gives
+the cost, the turns and the usage values of all result events.
 
 Exit codes of `run`: 0 when `run.json` is written (also with the outcome `invalid`), 1 for the outcome `error`, 2
 when no run starts, 9 for a key leak, and
@@ -749,10 +751,9 @@ def run_one(args) -> tuple[int, dict | None]:
     rec["exit_code"] = exit_code
     with open(files["transcript.jsonl"], "rb") as f:
         parsed = claude_code.parse_transcript(f)
-    result = parsed["result"] or {}
     answer = _answer(parsed["result"], root)
-    rec.update(cost_usd=result.get("total_cost_usd"), turns=result.get("num_turns"), usage=result.get("usage"),
-               model_usage=result.get("modelUsage"), tools=parsed["tools"], first_tools=parsed["first_tools"])
+    rec.update(cost_usd=parsed["cost_usd"], turns=parsed["turns"], usage=parsed["usage"],
+               model_usage=parsed["model_usage"], tools=parsed["tools"], first_tools=parsed["first_tools"])
     proxy_lines = _read_jsonl(files["proxy.jsonl"])
     rec["mcp_calls"] = sum(1 for line in proxy_lines if line.get("method") == "tools/call")
     if answer is not None:

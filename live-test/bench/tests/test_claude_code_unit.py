@@ -97,8 +97,34 @@ class ParserTest(unittest.TestCase):
         self.assertEqual(2, parsed["result"]["num_turns"])
         self.assertEqual({"Bash": 1, "Read": 1}, parsed["tools"])
         self.assertEqual(["Bash", "Read"], parsed["first_tools"])
-        self.assertEqual({"result": None, "tools": {}, "first_tools": [], "mcp_status": None},
-                         claude_code.parse_transcript([]))
+        self.assertEqual({"result": None, "cost_usd": None, "turns": None, "usage": None, "model_usage": None,
+                          "tools": {}, "first_tools": [], "mcp_status": None}, claude_code.parse_transcript([]))
+
+    def test_more_than_one_result_event_keeps_the_answer(self):
+        """One result event at the end of each turn of the session (module text)."""
+        result = lambda turns, cost, usage, **more: {"type": "result", "subtype": "success", "is_error": False,
+                                                      "num_turns": turns, "total_cost_usd": cost, "usage": usage,
+                                                      "modelUsage": {"m": {"costUSD": cost}}, **more}
+        first = result(28, 0.2, {"input_tokens": 30, "output_tokens": 900, "details": {"thinking_tokens": 500},
+                                 "service_tier": "standard"}, structured_output={"sites": ["a.py:1"]})
+        second = result(3, 0.2, {"input_tokens": 8, "output_tokens": 300, "details": {"thinking_tokens": 100},
+                                 "service_tier": "standard"}, structured_output={"sites": ["a.py:2"]})
+        third = result(2, 0.35, {"input_tokens": 6, "output_tokens": 30, "details": {"thinking_tokens": 10},
+                                 "service_tier": "priority"})
+        parsed = claude_code.parse_transcript(json.dumps(e) for e in (first, second, third))
+        self.assertEqual(second, parsed["result"], "the last result event with a structured output")
+        self.assertEqual((0.35, {"m": {"costUSD": 0.35}}), (parsed["cost_usd"], parsed["model_usage"]),
+                         "the totals of the session come from the last result event")
+        self.assertEqual(33, parsed["turns"])
+        self.assertEqual({"input_tokens": 44, "output_tokens": 1230, "details": {"thinking_tokens": 610},
+                          "service_tier": "priority"}, parsed["usage"])
+        parsed = claude_code.parse_transcript([json.dumps(third)])
+        self.assertEqual((third, 0.35, 2, third["usage"], third["modelUsage"]),
+                         (parsed["result"], parsed["cost_usd"], parsed["turns"], parsed["usage"], parsed["model_usage"]),
+                         "one result event gives its own values")
+        error = {"type": "result", "subtype": "success", "is_error": True, "terminal_reason": "api_error", "num_turns": 1}
+        self.assertEqual(second, claude_code.parse_transcript([json.dumps(second), json.dumps(error)])["result"],
+                         "an error after the answer keeps the result event of the answer")
 
 
 if __name__ == "__main__":
