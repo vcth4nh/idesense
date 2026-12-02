@@ -12,8 +12,9 @@ for each file, sorted by path (the hash of a symbolic link is the hash of its ta
 Then it makes a new repository there with one commit of these files (`git add -A -f`, so a
 tracked file that `.gitignore` names stays in the commit; author `bench <bench@localhost>`), and
 prepares the product for its IDE (PREPARATIONS). The files of the preparation (`.idea`, `.venv`)
-come after the commit, and `.git/info/exclude` names them, so `git status` in the tree is clean.
-A product with no preparation gets no `.idea` and no dependency. `make` refuses an existing tree.
+come after the commit, and `.git/info/exclude` or the `.gitignore` of the product names them, so
+`git status` in the tree is clean. A product with no entry in PREPARATIONS gets no `.idea` and no
+dependency. `make` refuses an existing tree.
 A failed `make` leaves its tree: remove the tree and its manifest before the next `make`.
 
 `verify` prints each path of BENCH/trees/<product>.manifest that is absent or has a different
@@ -31,14 +32,16 @@ of SLOTS_FILE has the slot id. A failed `slot` leaves its slot folder: remove it
 
     python3 -m common.trees prepare <tree>      (a tree of SLOTS_FILE)
 
-`prepare` prepares a slot that exists, in its folder, for example a slot from the time before its product had a
-preparation. It adds each line of the product that `.git/info/exclude` does not have yet, runs the preparation of
-the product, and checks that `git status` is clean. It prints `<tree>: prepared <slot path>`. A tree with no slot
-and a product with no preparation are errors.
+`prepare` prepares a slot that exists, in its folder, with the entry of its product in BOOTSTRAPS, else in
+PREPARATIONS. It adds each line of the entry that `.git/info/exclude` does not have yet, runs the preparation, and
+checks that `git status` is clean. It prints `<tree>: prepared <slot path>` and exits 0. It exits 1 for a tree with
+no slot, a slot folder that does not exist, a product with no preparation, a preparation command with an exit code
+other than 0, and a `git status` that is not clean.
 
-The preparation of each product (PREPARATIONS): caddy and beets in Python, the other products with the bootstrap
-of the product: `live-test/real-products/_setup/<product>/bootstrap.sh <tree folder>`. The tree folder must be the
-top of a git work tree; else the preparation stops before the bootstrap starts.
+BOOTSTRAPS prepares each product other than caddy and beets with the bootstrap of the product:
+`live-test/real-products/_setup/<product>/bootstrap.sh <slot folder>`. Only `prepare` runs a bootstrap: `make` and
+`slot` do not prepare these products. The slot folder must be the top of a git work tree; else the preparation stops
+before the bootstrap starts.
 
     python3 -m common.trees digests
 
@@ -168,6 +171,11 @@ def _bootstrap(product: str):
 PREPARATIONS = {
     "caddy": (_prepare_caddy, ["/.idea/"]),
     "beets": (_prepare_beets, ["/.idea/", "/.venv/", "__pycache__/"]),
+}
+# Each product of the table, in the order of the table: its entry of PREPARATIONS, else no preparation.
+PRODUCTS = {p: PREPARATIONS.get(p, (None, [])) for p in benchproducts.PRODUCTS}
+# product -> (preparation, the lines for .git/info/exclude); only `prepare` runs these preparations
+BOOTSTRAPS = {
     "vitess": (_bootstrap("vitess"), ["/.idea/"]),
     "django": (_bootstrap("django"), ["/.idea/", "/.venv/"]),
     "spring-framework": (_bootstrap("spring-framework"), ["/.idea/"]),
@@ -177,8 +185,6 @@ PREPARATIONS = {
     "lychee": (_bootstrap("lychee"), ["/.idea/"]),
     "ruff": (_bootstrap("ruff"), ["/.idea/"]),
 }
-# Each product of the table, in the order of the table: its entry of PREPARATIONS, else no preparation.
-PRODUCTS = {p: PREPARATIONS.get(p, (None, [])) for p in benchproducts.PRODUCTS}
 
 
 def _git(repo: str, *args: str) -> bytes:
@@ -291,13 +297,12 @@ def commit_and_prepare(tree: str, files: list[str], product: str | None, author:
         raise RuntimeError(f"the commit has {len(committed)} files, the checkout {len(files)}")
     if product is None:
         return
-    _prepare(tree, product)
+    _prepare(tree, *PRODUCTS[product])
 
 
-def _prepare(tree: str, product: str) -> None:
-    """Add each line of the product that `.git/info/exclude` does not have yet, run the preparation of the product
-    when it has one, and check that `git status` is clean."""
-    prepare, exclude = PRODUCTS[product]
+def _prepare(tree: str, prepare, exclude: list[str]) -> None:
+    """Add each line of exclude that `.git/info/exclude` does not have yet, run the preparation when there is one, and
+    check that `git status` is clean."""
     path = os.path.join(tree, ".git", "info", "exclude")
     with open(path, encoding="utf-8") as f:
         have = f.read().splitlines()
@@ -375,14 +380,18 @@ def make_slot(tree: str, trees: str = TREES, root: str = SLOTS_ROOT, slots_file:
 
 
 def prepare_slot(tree: str, slots_file: str = SLOTS_FILE) -> str:
-    """Prepare the slot of the tree in slots_file again (`_prepare`); return its slot path."""
+    """Prepare the slot of the tree in slots_file again (`_prepare` with the entry of the product in BOOTSTRAPS, else
+    in PRODUCTS); return its slot path."""
     entry = load_slots(slots_file).get(tree)
     if entry is None:
         raise ValueError(f"{slots_file}: no slot for the tree {tree!r}")
     product = entry["product"]
-    if PRODUCTS[product][0] is None:
+    prepare, exclude = BOOTSTRAPS.get(product, PRODUCTS[product])
+    if prepare is None:
         raise ValueError(f"the product {product} has no preparation")
-    _prepare(entry["path"], product)
+    if not os.path.isdir(entry["path"]):
+        raise ValueError(f"the slot folder {entry['path']} of {slots_file} does not exist")
+    _prepare(entry["path"], prepare, exclude)
     return entry["path"]
 
 
