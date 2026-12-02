@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import difflib
+import http.client
 import json
 import os
 import sys
@@ -609,6 +610,29 @@ def row_snapshot(entry: dict, raw: Any, project_root: str, product: bool) -> Any
     mode = entry.get("compare", "exact")
     normalized = normalize(raw, project_root, drop_fields=products.PRODUCT_DROP_FIELDS, sort_arrays=mode != "ordered")
     return products.snapshot_form(mode, normalized)
+
+
+def canary_results(snap_dir: Path, url: str, project_root: str) -> list[tuple[str, bool]]:
+    """(row id, True when the snapshot equals the expected row) for each canary row of a product.
+
+    `snap_dir` is the snapshot folder of the product (_snapshots/<product>/).
+    Each canary row is one request to the IDE at `url` for the project
+    `project_root`, and no other row is sent. A request that raises, an error
+    result and a row with no expected row give False. ValueError for a
+    snapshot file that cannot be read."""
+    expected = _load_expected(snap_dir)
+    out: list[tuple[str, bool]] = []
+    for entry in _load_inputs(snap_dir):
+        if not _is_canary(entry):
+            continue
+        try:
+            raw = post_jsonrpc(url, build_request(entry, project_root))
+            snapshot = row_snapshot(entry, raw, project_root, product=True)
+        except (OSError, ValueError, http.client.HTTPException):
+            out.append((entry["id"], False))
+            continue
+        out.append((entry["id"], entry["id"] in expected and snapshot == expected[entry["id"]]))
+    return out
 
 
 def _compare_row(eid: str, result: Any, expected_by_id: dict[str, Any], bless: bool) -> bool:

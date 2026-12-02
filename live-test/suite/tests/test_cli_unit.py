@@ -7,6 +7,7 @@ Covers the bless error gate (#82): structured {"error": ...} tool payloads
 must not silently replace a previously non-error expected row.
 """
 import contextlib
+import http.client
 import io
 import os
 import shutil
@@ -556,6 +557,25 @@ class ProductRunTest(unittest.TestCase):
         self.assertEqual((0, 1), result)
         self.assertEqual(4, seen.count((FC, {"query": "App"})))          # tries at 0, 10, 20 and 30 s
         self.assertIn("[demo] MISCONFIGURED: canary row canary-find-class-App differs", self.printed)
+
+    def test_canary_results_compare_each_canary_row_with_its_expected_row(self):
+        def results(answers):
+            post = fake_post(answers)
+            with mock.patch.object(run, "post_jsonrpc", post):
+                return run.canary_results(self.snap, "http://x", str(self.project)), post.seen
+
+        def broken():
+            raise http.client.IncompleteRead(b"")
+        self.assertEqual(([(CANARY["id"], True)], [(FC, {"query": "App"})]), results(ANSWERS),
+                         "one request for each canary row, and no other request")
+        for what, answer in (("a wrong result", dict(ANSWERS["App"], classes=[])), ("an error result", NOT_READY),
+                             ("an exception", broken)):
+            with self.subTest(what):
+                self.assertEqual([(CANARY["id"], False)], results(dict(ANSWERS, App=answer))[0])
+        self.write_expected(NORMAL, PAGE1, PAGE2)  # the canary row has no expected row
+        self.assertEqual([(CANARY["id"], False)], results(ANSWERS)[0])
+        (self.snap / "inputs" / f"{FC}.jsonl").write_text(serialize_input_row(NORMAL) + "\n")
+        self.assertEqual(([], []), results(ANSWERS), "no canary row")
 
     def test_tool_filter_keeps_the_canary_gate(self):
         result, seen = self.go(tool_filter=U)
