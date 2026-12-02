@@ -131,7 +131,9 @@ ran. A start with no run to do keeps it. Each run of the batch gets the option `
 `batch` reads the version of the IDE of each product with a run of a plugin arm to do one time before its first run
 (`ide_version`), also with the option; with no option, each run of the product gets it as its expected version. An
 IDE that gives no version, or with the option a version that is not the option, exits 2 before the first run and
-before any write. When the batch folder has a `manifest.json` of an earlier start, a plugin version or an image id
+before any write. Before its first run, a batch waits up to READY_TIMEOUT s for each tree with a run of a plugin arm
+to do, until the IDE has the tree open and in smart mode (`check_ide`); an IDE that is not ready exits 2 before any
+write. When the batch folder has a `manifest.json` of an earlier start, a plugin version or an image id
 of a product with a run to do that differs from the stored `plugin` or `image_ids` value of that product also exits
 2 before any write: the runs of one batch have one build and one image, so use a new batch name. The runs of one
 question and one model are neighbours, in a random order (`-seed`); the groups keep the order of their first run
@@ -858,6 +860,15 @@ def _product_of(args) -> str | None:
         return None
 
 
+def _root_of(args) -> str | None:
+    """The slot path of the tree of the question of a run; None when the key or the slot entry cannot be read (then
+    `prepare` refuses the run)."""
+    try:
+        return trees.load_slots(SLOTS_FILE)[qfiles.load_key(args.question, qfiles.KEYS)["tree"]]["path"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
 def _batch_manifest(path: str, runs: list, plugin) -> None:
     """Write the recorded manifest of a batch (module text). It never stops the batch."""
     first = {a.question: a for a in runs}  # one run of each question
@@ -963,6 +974,17 @@ def run_batch(plan: str, batch: str, jobs: int = 2, seed: int = 1, plugin_versio
                 print(f"runner: batch {batch}: the IDE of {product} has the plugin version {versions[product]}, "
                       f"not {plugin_version}; no run starts", file=sys.stderr)
                 return 2
+    roots = {}  # the slot path of each tree with a run of a plugin arm to do -> its product, in the order of the runs
+    for a, product in todo_products:
+        root = _root_of(a) if a.arm in PLUGIN_ARMS and product in IDE_URLS else None
+        if root is not None:
+            roots.setdefault(root, product)
+    for root, product in roots.items():
+        reason = check_ide(IDE_URLS[product], root, READY_TIMEOUT)[1]
+        if reason is not None:
+            print(f"runner: batch {batch}: the IDE of {product} is not ready for {root} ({reason}); no run starts",
+                  file=sys.stderr)
+            return 2
     for a, product in todo_products:
         a.plugin_version = plugin_version or versions.get(product)
     record = os.path.join(RUNS, batch, "manifest.json")

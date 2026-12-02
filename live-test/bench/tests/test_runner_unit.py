@@ -1653,7 +1653,8 @@ class BatchTest(CaddyCase):
         def no_version(url):
             raise mcp.McpError("transport", "transport_error: connection refused")
 
-        with mock.patch.object(runner, "run_one", run_one), mock.patch.object(runner, "ide_version", version):
+        with mock.patch.object(runner, "run_one", run_one), mock.patch.object(runner, "ide_version", version), \
+                mock.patch.object(runner, "check_ide", lambda url, root, timeout: (versions[url], None)):
             code, out, err = self.main("batch", "-plan", plan, "-batch", "b1", "-jobs", "1")
             self.assertEqual(0, code, err)
             self.assertEqual([runner.IDE_URLS["beets"], runner.IDE_URLS["caddy"]], reads, "one read for each IDE")
@@ -1698,6 +1699,55 @@ class BatchTest(CaddyCase):
                 self.assertEqual((2, []), (code, calls), err)
                 self.assertIn(text, err)
                 self.assertFalse(os.path.exists(os.path.join(self.runs, "b1")), "no write")
+
+    def test_a_batch_waits_for_each_tree_of_a_plugin_arm_before_its_first_run(self):
+        plan = self.plan({"arm": "C"}, {"arm": "PF"})
+        self.ide = [(VERSION, "isDumbMode is True")]  # the next call of the fake check_ide
+        calls, fake = self.fake_run([])
+        with mock.patch.object(runner, "run_one", fake):
+            code, out, err = self.main("batch", "-plan", plan, "-batch", "b1", "-jobs", "1")
+            self.assertEqual((2, []), (code, calls))
+            self.assertIn(f"runner: batch b1: the IDE of beets is not ready for {ROOT} (isDumbMode is True); "
+                          "no run starts", err)
+            self.assertFalse(os.path.exists(os.path.join(self.runs, "b1")), "no write")
+            code, out, err = self.main("batch", "-plan", plan, "-batch", "b1", "-jobs", "1")  # now ready
+        self.assertEqual((0, 2), (code, len(calls)), err)
+
+    def test_the_start_check_waits_one_time_for_each_tree_of_a_plugin_arm(self):
+        self.caddy_args("C")  # the tracked question, the slot and the image of caddy
+        plan = self.plan({"arm": "C"}, {"arm": "PF"}, questions=(KEY["question"], self.GO_KEY["question"]), runs=2)
+        checks = []
+
+        def check(url, root, timeout):
+            checks.append((url, root, timeout))
+            return VERSION, None
+        calls, fake = self.fake_run([])
+        with mock.patch.object(runner, "run_one", fake), mock.patch.object(runner, "check_ide", check), \
+                mock.patch.object(runner, "ide_version", lambda url: VERSION):
+            code, _, err = self.main("batch", "-plan", plan, "-batch", "b1", "-jobs", "1")
+        self.assertEqual((0, 8), (code, len(calls)), err)
+        self.assertEqual([(runner.IDE_URLS["beets"], ROOT, runner.READY_TIMEOUT),
+                          (runner.IDE_URLS["caddy"], self.GO_ROOT, runner.READY_TIMEOUT)], checks)
+
+    def test_the_start_check_takes_the_slot_of_the_tree_of_a_planted_question(self):
+        key = {**KEY, "question": "beets-refs-plant", "tree": "beets-plant-1"}
+        write_tracked(self.tmp, {**CHALLENGE, "id": key["question"], "tree": "beets-plant-1"}, RECORD, key)
+        plant_root = "/srv/ws/0002/beets"
+        write(os.path.join(self.tmp, "slots.json"),
+              json.dumps({"beets": {"slot": "0000", "path": ROOT, "product": "beets"},
+                          "beets-plant-1": {"slot": "0002", "path": plant_root, "product": "beets"}}))
+        plan = self.plan({"arm": "PF"}, questions=(key["question"],))
+        checks = []
+
+        def check(url, root, timeout):
+            checks.append((url, root, timeout))
+            return VERSION, None
+        calls, fake = self.fake_run([])
+        with mock.patch.object(runner, "run_one", fake), mock.patch.object(runner, "check_ide", check):
+            code, _, err = self.main("batch", "-plan", plan, "-batch", "b1", "-jobs", "1")
+        self.assertEqual((0, 1), (code, len(calls)), err)
+        self.assertEqual([(runner.IDE_URLS["beets"], plant_root, runner.READY_TIMEOUT)], checks,
+                         "the slot of the tree of the question, not the slot of the product")
 
     def test_a_new_start_refuses_another_plugin_version_or_another_image(self):
         plan = self.plan({"arm": "C"}, {"arm": "PF"})
@@ -1756,7 +1806,8 @@ class BatchTest(CaddyCase):
     def test_a_plan_of_arm_c_only_reads_no_ide(self):
         calls, fake = self.fake_run([])
         with mock.patch.object(runner, "run_one", fake), \
-                mock.patch.object(runner, "ide_version", side_effect=AssertionError("the batch reads an IDE")):
+                mock.patch.object(runner, "ide_version", side_effect=AssertionError("the batch reads an IDE")), \
+                mock.patch.object(runner, "check_ide", side_effect=AssertionError("the batch checks an IDE")):
             code, out, err = self.main("batch", "-plan", self.plan({"arm": "C"}), "-batch", "b1", "-jobs", "1")
         self.assertEqual((0, 1), (code, len(calls)), err)
         with open(os.path.join(self.runs, "b1", "manifest.json"), encoding="utf-8") as f:
