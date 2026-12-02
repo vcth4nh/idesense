@@ -134,10 +134,11 @@ image record}), `claude_versions`
 ({product: `claude_version` of the image record}), `slots_root`, `login` and `questions` ({question:
 {`question_sha256`, `key_sha256`}}). A later start with a run to do writes it again: it describes the last start that
 ran, and the values of a product come from the last start with a run of that product to do. So for a product of the
-plan with no run to do, the new record keeps the stored `image_ids` and `claude_versions` values of that product. A
-new `plugin` null keeps the stored value, a new `plugin` dict updates a stored dict, and a new text replaces the
-stored value. A start with no run to do keeps the record. Each run of the batch gets the option `-plugin-version` of
-the batch.
+plan with no run to do, the new record keeps the stored `image_ids` and `claude_versions` values of that product; with
+no stored value, the record has no value of that product. The `plugin` value of this start: null keeps the stored
+value. A dict keeps a stored text, and updates a stored dict. A text updates a stored dict: each product with a run of
+a plugin arm to do gets the text. Else the value of this start replaces the stored value. A start with no run to do
+keeps the record. Each run of the batch gets the option `-plugin-version` of the batch.
 `batch` reads the version of the IDE of each product with a run of a plugin arm to do one time before its first run
 (`ide_version`), also with the option; with no option, each run of the product gets it as its expected version. An
 IDE that gives no version, or with the option a version that is not the option, exits 2 before the first run and
@@ -879,9 +880,10 @@ def _root_of(args) -> str | None:
         return None
 
 
-def _batch_manifest(path: str, runs: list, plugin, products: set[str]) -> None:
+def _batch_manifest(path: str, runs: list, plugin, products: set[str], versions: dict) -> None:
     """Write the recorded manifest of a batch (module text). `products` holds the products with a run to do in this
-    start; each other product of the plan keeps its values of the stored record. It never stops the batch."""
+    start; each other product of the plan keeps its values of the stored record, else gets no value. `versions` holds
+    the products with a run of a plugin arm to do. It never stops the batch."""
     first = {a.question: a for a in runs}  # one run of each question
     try:
         with open(path, encoding="utf-8") as f:
@@ -891,19 +893,23 @@ def _batch_manifest(path: str, runs: list, plugin, products: set[str]) -> None:
     stored = stored if isinstance(stored, dict) else {}
     image_ids, claude_versions = {}, {}
     for product in sorted({p for p in map(_product_of, first.values()) if p}):
+        if product not in products:  # no run of the product in this start: only a stored value
+            for field, values in (("image_ids", image_ids), ("claude_versions", claude_versions)):
+                if isinstance(stored.get(field), dict) and product in stored[field]:
+                    values[product] = stored[field][product]
+            continue
         try:
             image = load_image(product)
             image_ids[product], claude_versions[product] = image["id"], image.get("claude_version")
         except SetupError:
             image_ids[product], claude_versions[product] = None, None
-        for field, values in (("image_ids", image_ids), ("claude_versions", claude_versions)):
-            if product not in products and isinstance(stored.get(field), dict) and product in stored[field]:
-                values[product] = stored[field][product]
     before = stored.get("plugin")
-    if plugin is None:
-        plugin = before
+    if plugin is None or (isinstance(plugin, dict) and isinstance(before, str)):
+        plugin = before  # with a stored text, _start_problems made each version of this start equal to that text
     elif isinstance(plugin, dict) and isinstance(before, dict):
         plugin = {**before, **plugin}
+    elif isinstance(before, dict):  # a new text and a stored dict
+        plugin = {**before, **{p: plugin for p in versions}}
     try:
         login = settings.login()
     except ValueError as e:  # the message names the variable, never its value
@@ -946,11 +952,6 @@ def run_batch(plan: str, batch: str, jobs: int = 2, seed: int = 1, plugin_versio
               products: list[str] | None = None) -> int:
     """The runs of the plan (a plan name or the path of a plan file; module text) in the batch folder. With
     `products`, only the runs of these products."""
-    for product in products or []:
-        if product not in benchproducts.PRODUCTS:
-            print(f"runner: -products: unknown product {product!r}; known: {', '.join(sorted(benchproducts.PRODUCTS))}",
-                  file=sys.stderr)
-            return 2
     manifest.warn()
     try:
         spec = planfile.load(plan)
@@ -1035,7 +1036,7 @@ def run_batch(plan: str, batch: str, jobs: int = 2, seed: int = 1, plugin_versio
         f.write(json.dumps(spec, indent=2, ensure_ascii=False) + "\n")
     if todo:  # a start with no run to do keeps the record of the start that ran
         _batch_manifest(record, runs, (plugin_version or versions) if versions else None,
-                        {product for _, product in todo_products if product})
+                        {product for _, product in todo_products if product}, versions)
     queue, lock, stop, codes, api_reasons = iter(todo), threading.Lock(), threading.Event(), [], []
 
     def worker():
@@ -1181,9 +1182,14 @@ def main(argv: list[str] | None = None) -> int:
             if not proxy.RUN_ID.fullmatch(args.batch):
                 print(f"runner: batch {args.batch!r}: use only the characters A-Z a-z 0-9 . _ -", file=sys.stderr)
                 return 2
+            products = args.products.split(",") if args.products is not None else None
+            for product in products or []:
+                if product not in benchproducts.PRODUCTS:
+                    print(f"runner: -products: unknown product {product!r}; "
+                          f"known: {', '.join(sorted(benchproducts.PRODUCTS))}", file=sys.stderr)
+                    return 2
             with ide_lock(f"bench.runner batch {args.batch}"):
-                return run_batch(args.plan, args.batch, args.jobs, args.seed, args.plugin_version,
-                                 args.products.split(",") if args.products is not None else None)
+                return run_batch(args.plan, args.batch, args.jobs, args.seed, args.plugin_version, products)
         with ide_lock(f"bench.runner handshake {args.product}"):
             return handshake(args.product)
     except Busy as e:

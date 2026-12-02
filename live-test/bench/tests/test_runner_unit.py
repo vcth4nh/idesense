@@ -1939,6 +1939,7 @@ class BatchTest(CaddyCase):
         self.assertEqual((2, "", []), (code, out, calls))
         self.assertIn("runner: -products: unknown product 'vitesse'; known: ", err)
         self.assertFalse(os.path.exists(os.path.join(self.runs, "b1")))
+        self.assertFalse(os.path.exists(os.path.join(self.tmp, "state", "lock")), "the check comes before the lock")
 
     def test_a_start_keeps_the_manifest_values_of_a_product_with_no_run_to_do(self):
         self.caddy_args("C")
@@ -1963,12 +1964,73 @@ class BatchTest(CaddyCase):
             self.assertEqual(0, self.main("batch", "-plan", plan, "-batch", "b1", "-jobs", "1", "-products", "beets")[0])
             with open(record, encoding="utf-8") as f:
                 self.assertEqual({"beets": VERSION, "caddy": VERSION}, json.load(f)["plugin"])
-            # A start with the option and a run of a plugin arm to do writes a text, which replaces the stored dict.
+            # A start with the option and a run of a plugin arm to do merges its text into the stored dict.
             shutil.rmtree(os.path.join(self.runs, "b1", f"{CHALLENGE['id']}__PF__{MODEL}__1"))
             self.assertEqual(0, self.main("batch", "-plan", plan, "-batch", "b1", "-jobs", "1", "-products", "beets",
                                           "-plugin-version", VERSION)[0])
             with open(record, encoding="utf-8") as f:
+                self.assertEqual({"beets": VERSION, "caddy": VERSION}, json.load(f)["plugin"])
+
+    def test_a_new_image_of_a_product_with_no_run_yet_does_not_stop_its_first_call(self):
+        self.caddy_args("C")
+        plan = self.plan({"arm": "C"}, {"arm": "PF"}, questions=(KEY["question"], self.GO_KEY["question"]))
+        record = os.path.join(self.runs, "b1", "manifest.json")
+        calls, fake = self.fake_run([])
+        with mock.patch.object(runner, "run_one", fake), mock.patch.object(runner, "ide_version", lambda url: VERSION), \
+                mock.patch.object(runner, "check_ide", lambda url, root, timeout: (VERSION, None)):
+            self.assertEqual(0, self.main("batch", "-plan", plan, "-batch", "b1", "-jobs", "1", "-products", "caddy")[0])
+            with open(record, encoding="utf-8") as f:
+                first = json.load(f)
+            write(os.path.join(self.tmp, "images", "beets.json"),  # a new image of beets before its first run
+                  json.dumps({**IMAGE, "id": "sha256:new", "claude_version": "9.9.9"}))
+            code, _, err = self.main("batch", "-plan", plan, "-batch", "b1", "-jobs", "1", "-products", "beets")
+        self.assertEqual((0, 4), (code, len(calls)), err)
+        self.assertEqual(({"caddy": "sha256:cafe"}, {"caddy": None}), (first["image_ids"], first["claude_versions"]),
+                         "the first call has no run of beets, so it writes no value of beets")
+        with open(record, encoding="utf-8") as f:
+            rec = json.load(f)
+        self.assertEqual(({"beets": "sha256:new", "caddy": "sha256:cafe"}, {"beets": "9.9.9", "caddy": None}),
+                         (rec["image_ids"], rec["claude_versions"]))
+
+    def test_a_stored_plugin_text_stays_after_a_call_with_no_option(self):
+        self.caddy_args("C")
+        plan = self.plan({"arm": "C"}, {"arm": "PF"}, questions=(KEY["question"], self.GO_KEY["question"]))
+        record = os.path.join(self.runs, "b1", "manifest.json")
+        versions = {runner.IDE_URLS["beets"]: VERSION, runner.IDE_URLS["caddy"]: VERSION}
+        calls, fake = self.fake_run([])
+        with mock.patch.object(runner, "run_one", fake), \
+                mock.patch.object(runner, "ide_version", lambda url: versions[url]), \
+                mock.patch.object(runner, "check_ide", lambda url, root, timeout: (versions[url], None)):
+            self.assertEqual(0, self.main("batch", "-plan", plan, "-batch", "b1", "-jobs", "1", "-products", "caddy",
+                                          "-plugin-version", VERSION)[0])
+            self.assertEqual(0, self.main("batch", "-plan", plan, "-batch", "b1", "-jobs", "1", "-products", "beets")[0])
+            with open(record, encoding="utf-8") as f:
                 self.assertEqual(VERSION, json.load(f)["plugin"])
+            # So a later call of caddy with another build stops.
+            shutil.rmtree(os.path.join(self.runs, "b1", f"{self.GO_KEY['question']}__PF__{MODEL}__1"))
+            versions[runner.IDE_URLS["caddy"]] = "9.9.9-other"
+            code, _, err = self.main("batch", "-plan", plan, "-batch", "b1", "-jobs", "1", "-products", "caddy")
+        self.assertEqual((2, 4), (code, len(calls)), err)
+        self.assertIn(f"the plugin version 9.9.9-other of caddy is not the version {VERSION} of an earlier start", err)
+
+    def test_a_new_plugin_text_merges_into_a_stored_dict_by_product(self):
+        self.caddy_args("C")
+        plan = self.plan({"arm": "C"}, {"arm": "PF"}, questions=(KEY["question"], self.GO_KEY["question"]))
+        record = os.path.join(self.runs, "b1", "manifest.json")
+        versions = {runner.IDE_URLS["beets"]: VERSION, runner.IDE_URLS["caddy"]: "2.1.1-bench.0000000"}
+        calls, fake = self.fake_run([])
+        with mock.patch.object(runner, "run_one", fake), \
+                mock.patch.object(runner, "ide_version", lambda url: versions[url]), \
+                mock.patch.object(runner, "check_ide", lambda url, root, timeout: (versions[url], None)):
+            self.assertEqual(0, self.main("batch", "-plan", plan, "-batch", "b1", "-jobs", "1", "-products", "caddy")[0])
+            self.assertEqual(0, self.main("batch", "-plan", plan, "-batch", "b1", "-jobs", "1", "-products", "beets",
+                                          "-plugin-version", VERSION)[0])
+            with open(record, encoding="utf-8") as f:
+                self.assertEqual({"beets": VERSION, "caddy": "2.1.1-bench.0000000"}, json.load(f)["plugin"])
+            # So a later call of caddy with the same build as before runs.
+            shutil.rmtree(os.path.join(self.runs, "b1", f"{self.GO_KEY['question']}__PF__{MODEL}__1"))
+            code, _, err = self.main("batch", "-plan", plan, "-batch", "b1", "-jobs", "1", "-products", "caddy")
+        self.assertEqual((0, 5), (code, len(calls)), err)
 
 
 class HandshakeTest(RunnerCase):
