@@ -176,6 +176,10 @@ tasks {
         inputs.files("README.md", "CHANGELOG.md", "docs/USAGE.md", "docs/ARCHITECTURE.md")
             .withPropertyName("pinnedDocs")
             .withPathSensitivity(PathSensitivity.RELATIVE)
+        // DocsDriftUnitTest compares this copy with the skill that ships with the plugin.
+        inputs.dir("skills/idesense")
+            .withPropertyName("skillCopy")
+            .withPathSensitivity(PathSensitivity.RELATIVE)
         // McpConstantsUnitTest compares McpConstants.SERVER_VERSION with the version of the build.
         systemProperty("idesense.pluginVersion", providers.gradleProperty("pluginVersion").get())
     }
