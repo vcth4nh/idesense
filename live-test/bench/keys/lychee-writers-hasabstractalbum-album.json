@@ -19,7 +19,6 @@
       "app/Http/Requests/Album/GetAlbumPhotosRequest.php:111",
       "app/Http/Requests/Album/GetAlbumPhotosRequest.php:121",
       "app/Http/Requests/Album/GetAlbumPhotosRequest.php:124",
-      "app/Http/Requests/Album/GetAlbumRequest.php:63",
       "app/Http/Requests/Album/MergeAlbumsRequest.php:58",
       "app/Http/Requests/Album/MoveAlbumsRequest.php:53",
       "app/Http/Requests/Album/RenameAlbumRequest.php:52",
@@ -62,6 +61,7 @@
       "app/Actions/Photo/Pipes/Init/InitParentAlbum.php:39",
       "app/DTO/PhotoCreate/InitDTO.php:80",
       "app/Http/Requests/Album/GetAlbumPhotosRequest.php:127",
+      "app/Http/Requests/Album/GetAlbumRequest.php:63",
       "app/Http/Requests/Album/SetAsCoverRequest.php:29",
       "app/Http/Requests/Album/SetAsCoverRequest.php:67",
       "app/Http/Requests/Basket/AddAlbumToBasketRequest.php:89",
@@ -82,7 +82,7 @@
     "rule": "Most implementing classes get the interface through one of four sub-interfaces, and the field comes from five traits that declare it with a default."
   },
   "key_file": null,
-  "source": "A program on the parse tree (PHP-Parser 5.6.2) finds each write of a property named `album`, the class of the object of each write, and the classes that implement the interface through parents and sub-interfaces; it gives 43 writes on the 38 implementing classes, 2 of them with a throw, and the 5 declarations. The second method uses the PHP tokenizer for the writes and PHP Reflection on the loaded classes for the implementing classes and the declarations; it saw 46 of the 46 required lines, 41 writes and the 5 declarations.",
+  "source": "A program on the parse tree (PHP-Parser 5.6.2) finds each write of a property named `album`, the class of the object of each write, and the classes that implement the interface through parents and sub-interfaces; it gives 43 writes on the 38 implementing classes, 2 of them with a throw, and the 5 declarations. The second method uses the PHP tokenizer for the writes and PHP Reflection on the loaded classes for the implementing classes and the declarations; it saw 45 of the 45 required lines, 40 writes and the 5 declarations. Both methods also give the forbidden write of GetAlbumRequest, a class that only a test uses.",
   "conventions": 6,
   "chains": {
     "app/Actions/Import/Pipes/CreateNonExistingAlbums.php:55": "A write of the field album of a FolderNode, another type.",
@@ -98,7 +98,7 @@
     "app/Http/Requests/Album/GetAlbumPhotosRequest.php:121": "GetAlbumPhotosRequest implements HasAbstractAlbum; its field album is the one of HasAbstractAlbumTrait; the line is a null-coalescing assignment, which stores a value when the field is null on the object itself in GetAlbumPhotosRequest::processValidatedValues.",
     "app/Http/Requests/Album/GetAlbumPhotosRequest.php:124": "GetAlbumPhotosRequest implements HasAbstractAlbum; its field album is the one of HasAbstractAlbumTrait; the line is a null-coalescing assignment, which stores a value when the field is null on the object itself in GetAlbumPhotosRequest::processValidatedValues.",
     "app/Http/Requests/Album/GetAlbumPhotosRequest.php:127": "A null-coalescing assignment whose right side throws: when the field is null the throw happens before a store, and otherwise nothing is assigned (checked on PHP 8.2 with a run-time test of such an assignment).",
-    "app/Http/Requests/Album/GetAlbumRequest.php:63": "GetAlbumRequest implements HasAbstractAlbum; its field album is the one of HasAbstractAlbumTrait; the line is an assignment on the object itself in GetAlbumRequest::processValidatedValues.",
+    "app/Http/Requests/Album/GetAlbumRequest.php:63": "Forbidden: GetAlbumRequest implements HasAbstractAlbum, and the line is an assignment on the object itself in GetAlbumRequest::processValidatedValues, but only a test file names the class (tests/Unit/Http/Requests/Album/GetAlbumRequestTest.php). No route, controller signature, container binding or class name from a string uses it, and code that only tests use is test code (convention 1).",
     "app/Http/Requests/Album/MergeAlbumsRequest.php:58": "MergeAlbumsRequest implements HasAlbum, which extends HasBaseAlbum, which extends HasAbstractAlbum; its field album is the one of HasAlbumTrait; the line is an assignment on the object itself in MergeAlbumsRequest::processValidatedValues.",
     "app/Http/Requests/Album/MoveAlbumsRequest.php:53": "MoveAlbumsRequest implements HasAlbum, which extends HasBaseAlbum, which extends HasAbstractAlbum; its field album is the one of HasAlbumTrait; the line is an assignment on the object itself in MoveAlbumsRequest::processValidatedValues.",
     "app/Http/Requests/Album/RenameAlbumRequest.php:52": "RenameAlbumRequest implements HasBaseAlbum, which extends HasAbstractAlbum; its field album is the one of HasBaseAlbumTrait; the line is an assignment on the object itself in RenameAlbumRequest::processValidatedValues.",
