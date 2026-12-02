@@ -15,8 +15,8 @@
 - `products`: the products of the benchmark, in the order of the table. Each product is a folder of
   `live-test/real-products/products.json` (PRODUCTS_FILE).
 - `lang`: the language of the product, one of LANGS.
-- `ide`: the kind of the benchmark IDE that opens the trees of the product, or null for no benchmark IDE. A benchmark
-  IDE opens the trees of one product (`bench/build.py`), so two products never have the same kind.
+- `ide`: the kind of the benchmark IDE that opens the trees of the product, or null for no benchmark IDE. Two
+  products can have one kind: one benchmark IDE opens the trees of each of its products (`bench/build.py`).
 - `plants`: the number of plant trees. The trees of a product are `<product>` and `<product>-plant-<n>` for n from 1
   to `plants` (`tree_names`).
 - `left_out`: the paths of the checkout that no tree of the product gets. A path is relative to the root of the
@@ -35,7 +35,7 @@ example `products.vitess.left_out[0]: ...`. The rules:
   65535, not a port of the fleet (FLEET_PORTS), and no other kind has it. `server_name` is a text with one or more
   characters.
 - A product is a folder of `folders` and has exactly the keys `lang`, `ide`, `plants`, `left_out` and `image`. `lang`
-  is in LANGS. `ide` is null or a kind of `ides`, and no other product has the same kind.
+  is in LANGS. `ide` is null or a kind of `ides`.
 - `plants` is an int from 0 to 9.
 - `left_out` is a list of texts. A text is not empty and has no `\\`, `*`, `?` or `[`. It does not start with `/`, and
   no part between two `/` is `..` or empty. One `/` at the end is permitted (a folder).
@@ -168,7 +168,7 @@ def _image_problems(place: str, image) -> list[str]:
 
 
 def _product_problems(products: dict, ides: dict, folders: set[str]) -> list[str]:
-    found, owners = [], {}
+    found = []
     for product, entry in products.items():
         place = f"products.{product}"
         if product not in folders:
@@ -180,13 +180,8 @@ def _product_problems(products: dict, ides: dict, folders: set[str]) -> list[str
         if entry["lang"] not in LANGS:
             found.append(f"{place}.lang: {entry['lang']!r} is not one of {', '.join(LANGS)}")
         kind = entry["ide"]
-        if kind is not None:
-            if not isinstance(kind, str) or kind not in ides:
-                found.append(f"{place}.ide: {kind!r} is not null or a kind of ides")
-            elif kind in owners:
-                found.append(f"{place}.ide: the product {owners[kind]} has the kind {kind} too")
-            else:
-                owners[kind] = product
+        if kind is not None and (not isinstance(kind, str) or kind not in ides):
+            found.append(f"{place}.ide: {kind!r} is not null or a kind of ides")
         if not _is_int(entry["plants"], 0, 9):
             found.append(f"{place}.plants: {entry['plants']!r} is not an int from 0 to 9")
         found += _left_out_problems(f"{place}.left_out", entry["left_out"])
