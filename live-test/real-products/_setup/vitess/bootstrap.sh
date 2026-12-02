@@ -2,7 +2,7 @@
 # Prepare the vitess checkout for GoLand. Idempotent. Changes no tracked file.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
-product=$(cd "$here/../../vitess" && pwd)
+product=$(cd "${1:-$here/../../vitess}" && pwd)
 # The Go SDK of the project is the version of go.mod. The go command gets that toolchain into
 # the module cache (GOTOOLCHAIN) and checks it against the checksum database. No default Go
 # of the host changes.

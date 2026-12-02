@@ -29,6 +29,17 @@ tree to SLOTS_FILE. It exits 2 when the slot folder SLOTS_ROOT/<slot id> exists 
 of SLOTS_FILE has the slot id. A failed `slot` leaves its slot folder: remove it before the next
 `slot`. The master tree and its manifest stay as they are.
 
+    python3 -m common.trees prepare <tree>      (a tree of SLOTS_FILE)
+
+`prepare` prepares a slot that exists, in its folder, for example a slot from the time before its product had a
+preparation. It adds each line of the product that `.git/info/exclude` does not have yet, runs the preparation of
+the product, and checks that `git status` is clean. It prints `<tree>: prepared <slot path>`. A tree with no slot
+and a product with no preparation are errors.
+
+The preparation of each product (PREPARATIONS): caddy and beets in Python, the other products with the bootstrap
+of the product: `live-test/real-products/_setup/<product>/bootstrap.sh <tree folder>`. The tree folder must be the
+top of a git work tree; else the preparation stops before the bootstrap starts.
+
     python3 -m common.trees digests
 
 `digests` prints one line `<tree>: ok|different|absent` for each tree of WT/live-test/keygen/trees.json: `ok` when
@@ -50,6 +61,7 @@ from suite.products import checkout_state
 
 WT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 REAL_PRODUCTS = os.path.join(WT, "live-test", "real-products")
+SETUP = os.path.join(REAL_PRODUCTS, "_setup")
 BENCH = settings.data_root()
 TREES = os.path.join(BENCH, "trees")
 GIT_AUTHOR = ["-c", "user.name=bench", "-c", "user.email=bench@localhost"]
@@ -132,10 +144,38 @@ def _prepare_beets(tree: str) -> None:
     _write_idea(tree, BEETS_IDEA)
 
 
+def _work_tree_top(tree: str) -> str | None:
+    """The text of `git rev-parse --show-toplevel` in tree; None when git fails."""
+    try:
+        return os.fsdecode(_git(tree, "rev-parse", "--show-toplevel")).strip()
+    except subprocess.CalledProcessError:
+        return None
+
+
+def _bootstrap(product: str):
+    """The preparation that runs SETUP/<product>/bootstrap.sh with the tree folder as its first argument."""
+    def prepare(tree: str) -> None:
+        # With no .git, most bootstraps end with exit 0 and prepare nothing. Inside another work tree, git answers
+        # for the outer one. Thus the check comes before the bootstrap.
+        top = _work_tree_top(tree)
+        if top is None or os.path.realpath(top) != os.path.realpath(tree):
+            raise ValueError(f"{tree}: not the top of a git work tree; the bootstrap of {product} needs one")
+        subprocess.run(["bash", os.path.join(SETUP, product, "bootstrap.sh"), tree], check=True)
+    return prepare
+
+
 # product -> (preparation, the lines for .git/info/exclude)
 PREPARATIONS = {
     "caddy": (_prepare_caddy, ["/.idea/"]),
     "beets": (_prepare_beets, ["/.idea/", "/.venv/", "__pycache__/"]),
+    "vitess": (_bootstrap("vitess"), ["/.idea/"]),
+    "django": (_bootstrap("django"), ["/.idea/", "/.venv/"]),
+    "spring-framework": (_bootstrap("spring-framework"), ["/.idea/"]),
+    "jitsi-videobridge": (_bootstrap("jitsi-videobridge"), ["/.idea/"]),
+    "backstage": (_bootstrap("backstage"), ["/.idea/"]),
+    "webpack": (_bootstrap("webpack"), ["/.idea/"]),
+    "lychee": (_bootstrap("lychee"), ["/.idea/"]),
+    "ruff": (_bootstrap("ruff"), ["/.idea/"]),
 }
 # Each product of the table, in the order of the table: its entry of PREPARATIONS, else no preparation.
 PRODUCTS = {p: PREPARATIONS.get(p, (None, [])) for p in benchproducts.PRODUCTS}
@@ -251,10 +291,18 @@ def commit_and_prepare(tree: str, files: list[str], product: str | None, author:
         raise RuntimeError(f"the commit has {len(committed)} files, the checkout {len(files)}")
     if product is None:
         return
+    _prepare(tree, product)
 
+
+def _prepare(tree: str, product: str) -> None:
+    """Add each line of the product that `.git/info/exclude` does not have yet, run the preparation of the product
+    when it has one, and check that `git status` is clean."""
     prepare, exclude = PRODUCTS[product]
-    with open(os.path.join(tree, ".git", "info", "exclude"), "a", encoding="utf-8") as f:
-        f.write("".join(line + "\n" for line in exclude))
+    path = os.path.join(tree, ".git", "info", "exclude")
+    with open(path, encoding="utf-8") as f:
+        have = f.read().splitlines()
+    with open(path, "a", encoding="utf-8") as f:
+        f.write("".join(line + "\n" for line in exclude if line not in have))
     if prepare is not None:
         prepare(tree)
     status = _git(tree, "status", "--porcelain").decode("utf-8", "replace")
@@ -326,6 +374,18 @@ def make_slot(tree: str, trees: str = TREES, root: str = SLOTS_ROOT, slots_file:
     return entry
 
 
+def prepare_slot(tree: str, slots_file: str = SLOTS_FILE) -> str:
+    """Prepare the slot of the tree in slots_file again (`_prepare`); return its slot path."""
+    entry = load_slots(slots_file).get(tree)
+    if entry is None:
+        raise ValueError(f"{slots_file}: no slot for the tree {tree!r}")
+    product = entry["product"]
+    if PRODUCTS[product][0] is None:
+        raise ValueError(f"the product {product} has no preparation")
+    _prepare(entry["path"], product)
+    return entry["path"]
+
+
 def main(argv: list[str]) -> int:
     if argv == ["digests"]:
         with open(RECIPES_FILE, encoding="utf-8") as f:
@@ -341,11 +401,19 @@ def main(argv: list[str]) -> int:
                 state, different = "different", True
             print(f"{tree}: {state}")
         return 1 if different else 0
-    if len(argv) != 2 or argv[0] not in ("make", "verify", "slot"):
-        print("usage: python3 -m common.trees make <product> | verify <product> | slot <tree> | digests",
-              file=sys.stderr)
+    if len(argv) != 2 or argv[0] not in ("make", "verify", "slot", "prepare"):
+        print("usage: python3 -m common.trees make <product> | verify <product> | slot <tree> | prepare <tree>"
+              " | digests", file=sys.stderr)
         return 2
     command, name = argv
+    if command == "prepare":
+        try:
+            path = prepare_slot(name, SLOTS_FILE)
+        except (ValueError, RuntimeError, subprocess.CalledProcessError) as e:
+            print(f"trees: {e}", file=sys.stderr)
+            return 1
+        print(f"{name}: prepared {path}")
+        return 0
     if command == "slot":
         try:
             entry = make_slot(name, TREES, SLOTS_ROOT, SLOTS_FILE)
