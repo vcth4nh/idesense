@@ -518,13 +518,19 @@ Apart from the content of its arm (section 5.2), the agent gets only the task an
   each run of a plugin arm. A run whose version differs, or whose IDE left smart mode, is
   `invalid`. A run of arm `C` calls no IDE, and its record holds no plugin version. A batch reads
   the version of an IDE only for a product with a run of a plugin arm to do.
+- **Project model.** Before its first run, a batch sends the canary rows (section 2) for the tree
+  of each product with a run of a plugin arm to do, until each row gives its expected result; else
+  no run starts. Smart mode alone does not prove the model: after a start of the IDE, a build tool
+  can still load the model, and a tool then gives an error or a wrong result. A batch with
+  `-no-model-check` sends no canary row, and its recorded manifest says so.
 - **MCP connection.** A plugin arm needs its server with the status connected, and arm `C` needs
   no server. Else the run is `invalid`.
 - **Secret scan.** The runner searches each output file of a run for the secret of the login. A
   hit deletes the files of the run and stops the batch.
 - **Leak words and repository access.** The runner counts the words that name the benchmark in
-  the transcript. The triage flags a run whose shell or web tool names the folder `bench/keys` or
-  this repository: such a run can read its key.
+  the transcript, and the triage flags a run with such a word (`leak_words`). The triage also
+  flags a run whose shell or web tool names the folder `bench/keys` or this repository: such a run
+  can read its key.
 - **Invalid runs.** A run with the outcome `invalid` is set aside and runs again one time.
 
 ## 6. The manifest, and the comparison of two batches
