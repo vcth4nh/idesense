@@ -7,6 +7,8 @@ The changelog of the older project, from before the rebrand to IdeSense, is in
 
 ## [Unreleased]
 
+## [2.2.1] - 2026-12-02
+
 ### Fixed
 - The `symbol` anchor of `ide_explain_symbol`, `ide_find_usages` and `ide_call_hierarchy` and the
   `className` of `ide_type_hierarchy` resolve the qualified name that the tools print for an item
