@@ -1908,6 +1908,68 @@ class BatchTest(CaddyCase):
         self.assertEqual(second, read(), "a start with no run to do keeps the record of the batch")
         self.assertNotEqual(first, second)
 
+    def test_products_runs_only_the_runs_of_the_named_products(self):
+        self.caddy_args("C")
+        plan = self.plan({"arm": "C"}, {"arm": "PF"}, questions=(KEY["question"], self.GO_KEY["question"]))
+        reads = []
+
+        def version(url):
+            reads.append(url)
+            return VERSION
+        calls, fake = self.fake_run([])
+        with mock.patch.object(runner, "run_one", fake), mock.patch.object(runner, "ide_version", version), \
+                mock.patch.object(runner, "check_ide", lambda url, root, timeout: (VERSION, None)):
+            code, out, err = self.main("batch", "-plan", plan, "-batch", "b1", "-jobs", "1", "-products", "caddy")
+            self.assertEqual(0, code, err)
+            self.assertEqual(sorted(f"{self.GO_KEY['question']}__{arm}__{MODEL}__1" for arm in ("C", "PF")), sorted(calls))
+            self.assertEqual([runner.IDE_URLS["caddy"]], reads, "the call reads only the IDE of its products")
+            self.assertIn("batch b1: 4 runs, 0 finished before, 4 to run", out)
+            self.assertIn("batch b1: -products caddy: 2 of these runs in this call", out)
+            calls.clear()
+            code, out, err = self.main("batch", "-plan", plan, "-batch", "b1", "-jobs", "1", "-products", "beets")
+        self.assertEqual(0, code, err)
+        self.assertEqual(sorted(f"{CHALLENGE['id']}__{arm}__{MODEL}__1" for arm in ("C", "PF")), sorted(calls))
+        self.assertIn("batch b1: 4 runs, 2 finished before, 2 to run", out)
+
+    def test_products_refuses_an_unknown_product_before_any_write(self):
+        calls, fake = self.fake_run([])
+        with mock.patch.object(runner, "run_one", fake):
+            code, out, err = self.main("batch", "-plan", self.plan({"arm": "C"}), "-batch", "b1",
+                                       "-products", "beets,vitesse")
+        self.assertEqual((2, "", []), (code, out, calls))
+        self.assertIn("runner: -products: unknown product 'vitesse'; known: ", err)
+        self.assertFalse(os.path.exists(os.path.join(self.runs, "b1")))
+
+    def test_a_start_keeps_the_manifest_values_of_a_product_with_no_run_to_do(self):
+        self.caddy_args("C")
+        plan = self.plan({"arm": "C"}, {"arm": "PF"}, questions=(KEY["question"], self.GO_KEY["question"]))
+        record = os.path.join(self.runs, "b1", "manifest.json")
+        calls, fake = self.fake_run([])
+        with mock.patch.object(runner, "run_one", fake), mock.patch.object(runner, "ide_version", lambda url: VERSION), \
+                mock.patch.object(runner, "check_ide", lambda url, root, timeout: (VERSION, None)):
+            self.assertEqual(0, self.main("batch", "-plan", plan, "-batch", "b1", "-jobs", "1", "-products", "caddy")[0])
+            with open(os.path.join(self.tmp, "images", "caddy.json"), encoding="utf-8") as f:
+                image = json.load(f)
+            write(os.path.join(self.tmp, "images", "caddy.json"),  # a new image of caddy after its runs
+                  json.dumps({**image, "id": "sha256:other", "claude_version": "9.9.9"}))
+            self.assertEqual(0, self.main("batch", "-plan", plan, "-batch", "b1", "-jobs", "1", "-products", "beets")[0])
+            with open(record, encoding="utf-8") as f:
+                rec = json.load(f)
+            self.assertEqual({"beets": VERSION, "caddy": VERSION}, rec["plugin"])
+            self.assertEqual({"beets": IMAGE["id"], "caddy": "sha256:cafe"}, rec["image_ids"])
+            self.assertNotEqual("9.9.9", rec["claude_versions"]["caddy"])
+            # A start whose runs to do are of arm C only keeps the stored plugin versions.
+            shutil.rmtree(os.path.join(self.runs, "b1", f"{CHALLENGE['id']}__C__{MODEL}__1"))
+            self.assertEqual(0, self.main("batch", "-plan", plan, "-batch", "b1", "-jobs", "1", "-products", "beets")[0])
+            with open(record, encoding="utf-8") as f:
+                self.assertEqual({"beets": VERSION, "caddy": VERSION}, json.load(f)["plugin"])
+            # A start with the option and a run of a plugin arm to do writes a text, which replaces the stored dict.
+            shutil.rmtree(os.path.join(self.runs, "b1", f"{CHALLENGE['id']}__PF__{MODEL}__1"))
+            self.assertEqual(0, self.main("batch", "-plan", plan, "-batch", "b1", "-jobs", "1", "-products", "beets",
+                                          "-plugin-version", VERSION)[0])
+            with open(record, encoding="utf-8") as f:
+                self.assertEqual(VERSION, json.load(f)["plugin"])
+
 
 class HandshakeTest(RunnerCase):
     def test_handshake_has_no_key_and_removes_route(self):

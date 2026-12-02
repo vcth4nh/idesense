@@ -5,6 +5,7 @@
         [-stop-after-tools N] [-no-tools] [-env-scrub] [-n <run number>] [-plugin-version <text>] [-dry-run]
         (run from live-test)
     python3 -m bench.runner batch -plan <plan name or file> -batch <name> [-jobs 2] [-seed 1] [-plugin-version <text>]
+        [-products <product>[,<product>...]]
     python3 -m bench.runner handshake -product <a product with a benchmark IDE>
 
 The question is the tracked pair of `qfiles` (`-question` matches `qfiles.NAME`, else no run starts): the task text
@@ -116,8 +117,13 @@ path of a plan file. A plan with a problem (`planfile.problems`) exits 2 before 
 (`planfile.expand`) holds the options of `run` without the dash, for example
 `{"question": "caddy-refs-ca", "arm": "PS", "model": "claude-opus-5-5", "n": 1, "aid": "skill"}` (`plan_args`). A
 plan with a run of a plugin arm (also a finished run) for a product with no benchmark IDE exits 2 before any run and
-any write. The batch folder gets `plan.json`, the plan as JSON with 2 spaces of indent (a later start of the batch
-writes it again),
+any write. `-products <product>[,<product>...]` makes the runs to do of a call only the runs of these products, so one
+batch folder fills in over more than one call. A name that is not a product of `common.benchproducts` exits 2 before
+any read of the plan. The check of a product with no benchmark IDE and the move of `api_error` folders still cover
+the whole plan. The first line of a start, `batch <batch>: <n> runs, <k> finished before, <m> to run`, counts the
+runs of all products. With the option, a second line follows it:
+`batch <batch>: -products <option text>: <j> of these runs in this call`. The batch folder gets `plan.json`, the plan
+as JSON with 2 spaces of indent (a later start of the batch writes it again),
 before the first run. When the batch folder holds a `plan.json` with another plan (another JSON value, or no JSON),
 `batch` exits 2 before any run and any write: a batch is one plan, so use a new batch name. At its start, `batch`
 prints the warnings of `live-test/manifest.json` (`common.manifest.warn`); a difference from this machine never
@@ -127,7 +133,11 @@ version that the batch read}; null when no run to do uses an IDE), `plan_models`
 image record}), `claude_versions`
 ({product: `claude_version` of the image record}), `slots_root`, `login` and `questions` ({question:
 {`question_sha256`, `key_sha256`}}). A later start with a run to do writes it again: it describes the last start that
-ran. A start with no run to do keeps it. Each run of the batch gets the option `-plugin-version` of the batch.
+ran, and the values of a product come from the last start with a run of that product to do. So for a product of the
+plan with no run to do, the new record keeps the stored `image_ids` and `claude_versions` values of that product. A
+new `plugin` null keeps the stored value, a new `plugin` dict updates a stored dict, and a new text replaces the
+stored value. A start with no run to do keeps the record. Each run of the batch gets the option `-plugin-version` of
+the batch.
 `batch` reads the version of the IDE of each product with a run of a plugin arm to do one time before its first run
 (`ide_version`), also with the option; with no option, each run of the product gets it as its expected version. An
 IDE that gives no version, or with the option a version that is not the option, exits 2 before the first run and
@@ -869,17 +879,31 @@ def _root_of(args) -> str | None:
         return None
 
 
-def _batch_manifest(path: str, runs: list, plugin) -> None:
-    """Write the recorded manifest of a batch (module text). It never stops the batch."""
+def _batch_manifest(path: str, runs: list, plugin, products: set[str]) -> None:
+    """Write the recorded manifest of a batch (module text). `products` holds the products with a run to do in this
+    start; each other product of the plan keeps its values of the stored record. It never stops the batch."""
     first = {a.question: a for a in runs}  # one run of each question
-    products = sorted({p for p in map(_product_of, first.values()) if p})
+    try:
+        with open(path, encoding="utf-8") as f:
+            stored = json.load(f)
+    except (OSError, ValueError):
+        stored = None
+    stored = stored if isinstance(stored, dict) else {}
     image_ids, claude_versions = {}, {}
-    for product in products:
+    for product in sorted({p for p in map(_product_of, first.values()) if p}):
         try:
             image = load_image(product)
             image_ids[product], claude_versions[product] = image["id"], image.get("claude_version")
         except SetupError:
             image_ids[product], claude_versions[product] = None, None
+        for field, values in (("image_ids", image_ids), ("claude_versions", claude_versions)):
+            if product not in products and isinstance(stored.get(field), dict) and product in stored[field]:
+                values[product] = stored[field][product]
+    before = stored.get("plugin")
+    if plugin is None:
+        plugin = before
+    elif isinstance(plugin, dict) and isinstance(before, dict):
+        plugin = {**before, **plugin}
     try:
         login = settings.login()
     except ValueError as e:  # the message names the variable, never its value
@@ -918,8 +942,15 @@ def _start_problems(path: str, versions: dict, products: list[str]) -> list[str]
     return out
 
 
-def run_batch(plan: str, batch: str, jobs: int = 2, seed: int = 1, plugin_version: str | None = None) -> int:
-    """The runs of the plan (a plan name or the path of a plan file; module text) in the batch folder."""
+def run_batch(plan: str, batch: str, jobs: int = 2, seed: int = 1, plugin_version: str | None = None,
+              products: list[str] | None = None) -> int:
+    """The runs of the plan (a plan name or the path of a plan file; module text) in the batch folder. With
+    `products`, only the runs of these products."""
+    for product in products or []:
+        if product not in benchproducts.PRODUCTS:
+            print(f"runner: -products: unknown product {product!r}; known: {', '.join(sorted(benchproducts.PRODUCTS))}",
+                  file=sys.stderr)
+            return 2
     manifest.warn()
     try:
         spec = planfile.load(plan)
@@ -959,6 +990,9 @@ def run_batch(plan: str, batch: str, jobs: int = 2, seed: int = 1, plugin_versio
     finished = {run_id_of(a): _finished(os.path.join(RUNS, batch, run_id_of(a))) for a in runs}
     todo = [a for a in batch_order(runs, seed) if not finished[run_id_of(a)]]
     print(f"batch {batch}: {len(runs)} runs, {len(runs) - len(todo)} finished before, {len(todo)} to run", flush=True)
+    if products is not None:
+        todo = [a for a in todo if _product_of(a) in products]
+        print(f"batch {batch}: -products {','.join(products)}: {len(todo)} of these runs in this call", flush=True)
     todo_products = [(a, _product_of(a)) for a in todo]
     versions = {}  # product -> the version of its IDE before the first run (a product with a run of a plugin arm to do)
     for a, product in todo_products:
@@ -1000,7 +1034,8 @@ def run_batch(plan: str, batch: str, jobs: int = 2, seed: int = 1, plugin_versio
     with open(os.path.join(RUNS, batch, "plan.json"), "w", encoding="utf-8") as f:
         f.write(json.dumps(spec, indent=2, ensure_ascii=False) + "\n")
     if todo:  # a start with no run to do keeps the record of the start that ran
-        _batch_manifest(record, runs, (plugin_version or versions) if versions else None)
+        _batch_manifest(record, runs, (plugin_version or versions) if versions else None,
+                        {product for _, product in todo_products if product})
     queue, lock, stop, codes, api_reasons = iter(todo), threading.Lock(), threading.Event(), [], []
 
     def worker():
@@ -1127,6 +1162,7 @@ def _parser() -> argparse.ArgumentParser:
     batch.add_argument("-jobs", type=int, default=2, help="the count of runs at the same time (default %(default)s)")
     batch.add_argument("-seed", type=int, default=1)
     batch.add_argument("-plugin-version", dest="plugin_version", help=PLUGIN_VERSION_HELP)
+    batch.add_argument("-products", help="<product>[,<product>...]: run only the runs of these products (default: all)")
     hs = sub.add_parser("handshake", help="Claude Code in the product image connects through the proxy",
                         allow_abbrev=False)
     hs.add_argument("-product", required=True, choices=sorted(IDE_URLS))
@@ -1146,7 +1182,8 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"runner: batch {args.batch!r}: use only the characters A-Z a-z 0-9 . _ -", file=sys.stderr)
                 return 2
             with ide_lock(f"bench.runner batch {args.batch}"):
-                return run_batch(args.plan, args.batch, args.jobs, args.seed, args.plugin_version)
+                return run_batch(args.plan, args.batch, args.jobs, args.seed, args.plugin_version,
+                                 args.products.split(",") if args.products is not None else None)
         with ide_lock(f"bench.runner handshake {args.product}"):
             return handshake(args.product)
     except Busy as e:
