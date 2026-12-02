@@ -286,6 +286,15 @@ class FlagsTest(unittest.TestCase):
             with self.subTest(label):
                 self.assertIs(expected, self.flags(run("PF"), lines, slug=slug)["repo_access"])
 
+    def test_leak_words_flag(self):
+        cases = [("a count above 0", {"BENCH_": 2, "-plant-": 0}, {"BENCH_": 2}),
+                 ("each count 0", {"BENCH_": 0, "-plant-": 0}, {}),
+                 ("no count (a record of a run that did not start)", None, {})]
+        for label, words, expected in cases:
+            with self.subTest(label):
+                self.assertEqual(expected, self.flags(dict(run("PF"), leak_words=words), [])["leak_words"])
+        self.assertEqual({}, self.flags(run("PF"), [])["leak_words"], "an old record with no field")
+
     def test_no_plugin_call_flag(self):
         with_ide = {"Bash": 1, ide("ide_find_usages"): 2, "StructuredOutput": 1}
         cases = [(run("P"), True), (run("PS", aid="skill"), True), (run("PF", "timeout"), True),
@@ -413,7 +422,7 @@ class FlagsTest(unittest.TestCase):
                           "anchor_error": 1, "has_more_no_cursor": 0,
                           "ide_forbidden_lines": {("pkg/c.go", 12)}, "answer_repeats_ide_forbidden": 1,
                           "ide_missed_required": {("pkg/d.go", 20)}, "answer_miss_not_in_ide": 1,
-                          "text_after_ide": 1, "edit_then_ide_no_sync": 0, "repo_access": False},
+                          "text_after_ide": 1, "edit_then_ide_no_sync": 0, "repo_access": False, "leak_words": {}},
                          {k: v for k, v in got.items() if k != "ide_error_texts"})
         self.assertEqual(1, len(got["ide_error_texts"]))
         self.assertIn("No named element at position", got["ide_error_texts"][0])
@@ -984,6 +993,18 @@ class ReportTest(unittest.TestCase):
         triage.report(self.batch, self.out)
         with open(os.path.join(self.out, "runs.jsonl"), encoding="utf-8") as f:
             self.assertEqual([keys_run["id"]], [row["id"] for row in map(json.loads, f) if row["repo_access"]])
+
+    def test_report_and_ledger_have_the_flag_leak_words(self):
+        leak = dict(run("PF", n=2, sc=score(1, 0, 3), answer=["pkg/a.go:3"]), leak_words={"BENCH_": 2, "-plant-": 0})
+        put_run(self.batch, leak)
+        put_run(self.batch, dict(run("C", n=2, sc=score(3, 0, 0), answer=self.c["answer"]), leak_words={"BENCH_": 0}))
+        path = triage.report(self.batch, self.out)
+        with open(os.path.join(self.out, "runs.jsonl"), encoding="utf-8") as f:
+            self.assertEqual({leak["id"]: {"BENCH_": 2}},
+                             {row["id"]: row["leak_words"] for row in map(json.loads, f) if row["leak_words"]})
+        with open(path, encoding="utf-8") as f:
+            self.assertIn(f"| leak_words | 1 | `{leak['id']}` |", f.read())
+        self.assertIn(f"| leak_words | 1 | `{leak['id']}` |", self.ledger()[1])
 
     # ------------------------------------------------------------ diffs
 

@@ -368,6 +368,25 @@ class SlotTest(TreeTestCase):
         self.assertIn(f"trees: the slot folder {absent} of {self.slots_file} does not exist", err.getvalue())
         self.assertFalse(os.path.lexists(absent))
 
+    def test_prepare_refuses_a_slot_folder_that_is_not_the_top_of_a_work_tree(self):
+        outer = os.path.join(self.root, "outer")
+        bare, inner = os.path.join(self.root, "0000", "vitess"), os.path.join(outer, "caddy")
+        write(bare, "main.go", "package main\n")
+        write(inner, "main.go", "package main\n")
+        git_out(outer, "init", "-q")
+        write(self.trees_dir, "slots.json", json.dumps({"vitess": {"slot": "0000", "path": bare, "product": "vitess"},
+                                                        "caddy": {"slot": "0001", "path": inner, "product": "caddy"}}))
+        real_run = trees.subprocess.run
+        for tree, folder in (("vitess", bare), ("caddy", inner)):
+            with self.subTest(tree):
+                err = io.StringIO()
+                with mock.patch.object(trees.subprocess, "run", wraps=real_run) as run, \
+                        contextlib.redirect_stderr(err):  # the git call still runs
+                    self.assertEqual(1, self.main("prepare", tree))
+                self.assertIn(f"trees: {folder}: not the top of a git work tree", err.getvalue())
+                self.assertEqual(["main.go"], os.listdir(folder), "the check comes before a write")
+                self.assertEqual([], [c for c in run.call_args_list if c.args[0][0] == "bash"])
+
     def test_each_product_of_the_wide_set_prepares_with_its_bootstrap(self):
         self.assertEqual((["caddy", "beets"], WIDE), (list(trees.PREPARATIONS), list(trees.BOOTSTRAPS)))
         for product in WIDE:
