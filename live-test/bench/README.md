@@ -87,8 +87,9 @@ slot path.
 **The lock.** One user of the benchmark IDEs at a time: `runner batch`, a single `runner run`,
 `runner handshake`, each command of the audit that calls an IDE (see
 [audit/README.md](../audit/README.md)) and `bench build -start` hold the lock
-`<data root>/state/lock`. A second user stops at once with a message that names the holder. A
-machine has one data root: two data roots give two locks for the same IDE ports.
+`<data root>/state/lock`. A second user stops at once with a message that names the holder.
+`runner canary` sends only read-only requests to a benchmark IDE and takes no lock. A machine has
+one data root: two data roots give two locks for the same IDE ports.
 
 ## Setup from zero
 
@@ -344,11 +345,13 @@ with the IDE. The fleet stop has the same rule: see "Stop" in
 ["Operate the IDEs"](../README.md#operate-the-ides).
 
 **The Gradle model of the benchmark IntelliJ IDEA.** After the first Gradle sync of a product (for
-example spring-framework), the IDE keeps the model of the sync in memory. It saves the model only
-at a graceful exit. The evidence is in "Kotlin rows fail after an IDE restart with empty results"
-in [README.md](../README.md#troubleshooting). `bench-ide.sh stop` sends SIGTERM, and a stop with
-SIGTERM is no graceful exit. So the next start of the IDE can have a wrong model, with no error.
-The canary rows of the start check of a batch show a lost model (see "Runs").
+example spring-framework), the IDE keeps the model of the sync in memory. It writes the model to
+disk only at a save of the project after the model commit. In server mode such a save does not
+come by itself. A stop with SIGTERM saves no project, and a graceful exit saves each project. The
+evidence is in "Kotlin rows fail after an IDE restart with empty results" in
+[README.md](../README.md#troubleshooting). `bench-ide.sh stop` sends SIGTERM. So the next start of
+the IDE can have a wrong model, with no error. The canary rows of the start check of a batch show
+a lost model (see "Runs"). The entry gives the repair.
 
 `bench-ide.sh` takes no lock: change the build with `bench build -start`. Stop a benchmark IDE
 only when no command holds the lock (see "Before and after a batch").
@@ -437,7 +440,9 @@ the tree of a product, the batch sends the canary rows of the product to its IDE
 rows" in [CONVENTIONS.md](../CONVENTIONS.md#canary-rows)). It sends them again each 15 s until
 each row gives its expected result, for up to 600 s. Then it prints
 `batch <batch>: <n> canary rows of <product> pass after <s> s`. When a row still fails after
-600 s, the batch stops with exit 2, before any write, and names each failing row. A planted tree
+600 s, the batch stops with exit 2, before any write, and names each failing row and the two
+causes: a project model that is not right, or a plugin
+build that changes these rows. A planted tree
 gets only the wait: the canary rows are rows of the tree of the product. For a product with no
 canary row, the batch prints one line and goes on.
 
@@ -447,7 +452,8 @@ canary row, the batch prints one line and goes on.
 
 `runner canary -product <product>` sends each canary row of the product one time to its IDE, for
 the slot of the tree of the product. It prints one line `<row id> PASS` or `<row id> FAIL` for each
-row, and exits 0 when each row passes, else 1. It takes no lock and writes no file.
+row, and exits 0 when each row passes, else 1. A product with no canary row gives the line
+`<product>: no canary row` and the exit code 1. It takes no lock and writes no file.
 
 `-products <product>[,<product>...]` makes the runs of a call only the runs of these products. So
 one batch folder fills in over more than one call with the same batch name, for example one call
@@ -630,7 +636,10 @@ one kind at a time, with the same batch name in each call.
       rows before the batch, run `./live-test/run.py bench runner canary -product <product>`.
       After an exit 2 because an IDE is not ready or a canary row fails, wait more, and start the
       batch again. A canary row that fails after a new start of IntelliJ IDEA can show a lost
-      Gradle model (see "The plugin build under test").
+      Gradle model (see "The plugin build under test"). For a lost model a wait does not help: each
+      later start has no new sync. Do the repair steps of "Kotlin rows fail after an IDE restart
+      with empty results" in [README.md](../README.md#troubleshooting) for the system folder of
+      the benchmark IDE, `<data root>/ide/<ide>/system`.
    4. `./live-test/run.py bench runner handshake -product <product>` for each product of the kind.
    5. `./live-test/run.py bench runner batch -plan <plan> -batch <batch> -products <the products of the kind> -plugin-version <version>`.
 4. `./live-test/run.py bench triage report -batch <batch>`. Read `summary.md`. Then do the steps

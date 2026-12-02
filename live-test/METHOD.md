@@ -520,7 +520,8 @@ Apart from the content of its arm (section 5.2), the agent gets only the task an
   the version of an IDE only for a product with a run of a plugin arm to do.
 - **Project model.** Before its first run, a batch sends the canary rows (section 2) for the tree
   of each product with a run of a plugin arm to do, until each row gives its expected result; else
-  no run starts. Smart mode alone does not prove the model: after a start of the IDE, a build tool
+  no run starts, and the message names the two causes: a project model that is not right, or a plugin
+  build that changes these rows. Smart mode alone does not prove the model: after a start of the IDE, a build tool
   can still load the model, and a tool then gives an error or a wrong result. A batch with
   `-no-model-check` sends no canary row, and its recorded manifest says so.
 - **MCP connection.** A plugin arm needs its server with the status connected, and arm `C` needs
@@ -550,7 +551,8 @@ the fields of the tracked file, the IDEs of the machine, the commit of the repos
 a tracked file differed from it), and the plugin version (for a batch, null when no run to do of
 the start uses an IDE). A batch also records the models of its
 plan, the image ids, the slots root, the login kind, and the SHA-256 of the question file and the
-key file of each question of its plan. The summary of a batch in `bench/ledger/` shows the
+key file of each question of its plan, and `model_check` (`canary`, or `none` after
+`-no-model-check`). The summary of a batch in `bench/ledger/` shows the
 versions of this record: the plugin, the agent, the models, the image ids, the commit, the login
 kind and the benchmark IDEs. The SHA-256 values of the questions and the keys stay in the batch
 folder of the data root.

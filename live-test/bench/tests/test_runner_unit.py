@@ -1811,8 +1811,9 @@ class BatchTest(CaddyCase):
         with mock.patch.object(runner, "run_one", fake), self.clock():
             code, out, err = self.main("batch", "-plan", plan, "-batch", "b1", "-jobs", "1")
         self.assertEqual((2, []), (code, calls), err)
-        self.assertIn("runner: batch b1: the canary rows canary-a, canary-c of beets fail after 600 s: the project "
-                      "model of the IDE is not right; no run starts", err)
+        self.assertIn("runner: batch b1: the canary rows canary-a, canary-c of beets fail after 600 s: the IDE does not "
+                      "give the expected result (a project model that is not right, or a plugin build that changes "
+                      "these rows); no run starts", err)
         self.assertEqual(41, len(self.canary_calls), "a pass at 0 s, then a pass each 15 s up to 600 s")
         self.assertFalse(os.path.exists(os.path.join(self.runs, "b1")), "no run folder, no write")
 

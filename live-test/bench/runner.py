@@ -155,7 +155,8 @@ the wait for the tree of a product (the tree `<product>`), the batch sends the c
 MODEL_POLL s again, until each row gives its expected result, for at most MODEL_TIMEOUT s. The canary rows are rows of
 the tree of the product, so a planted tree gets only the wait. A pass prints
 `batch <batch>: <n> canary rows of <product> pass after <s> s`. A row that still fails after MODEL_TIMEOUT s exits 2
-before any write, and the message names each failing row. A product with no canary row prints
+before any write, and the message names each failing row and the two causes (a project model that is not
+right, or a plugin build that changes these rows). A product with no canary row prints
 `batch <batch>: <product> has no canary row; the start check does not test its project model`, and the batch goes on.
 `-no-model-check` sends no canary row. When the batch folder has a `manifest.json` of an earlier start, a plugin
 version or an image id of a product with a run to do that differs from the stored `plugin` or `image_ids` value of
@@ -1067,7 +1068,8 @@ def run_batch(plan: str, batch: str, jobs: int = 2, seed: int = 1, plugin_versio
                   flush=True)
         elif failing:
             print(f"runner: batch {batch}: the canary rows {', '.join(failing)} of {product} fail after "
-                  f"{seconds:.0f} s: the project model of the IDE is not right; no run starts", file=sys.stderr)
+                  f"{seconds:.0f} s: the IDE does not give the expected result (a project model that is not "
+                  "right, or a plugin build that changes these rows); no run starts", file=sys.stderr)
             return 2
         else:
             print(f"batch {batch}: {count} canary rows of {product} pass after {seconds:.0f} s", flush=True)
