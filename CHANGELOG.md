@@ -7,6 +7,12 @@ The changelog of the older project, from before the rebrand to IdeSense, is in
 
 ## [Unreleased]
 
+### Fixed
+- The `notes` entry of `ide_find_usages` for a symbol that overrides or implements a base
+  declaration now also says that a usage with `match: BASE` can refer to another declaration that
+  overrides or implements the base declaration. Before, the note gave only the reason "a call
+  through it can run" the symbol, and this reason is false for such a usage (#216).
+
 ## [2.2.1] - 2026-12-02
 
 ### Fixed
