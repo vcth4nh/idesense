@@ -165,6 +165,22 @@ repository, and an entry here.
   the platform `IndexNotReadyException` in dumb mode (seen in RustRover 2026.2, RR-262.8665.323; the
   trace is in #174). The tool checks for dumb mode as the other tools that need the index (#174)
   (`FileStructureTool.doExecute`).
+- **`ide_data_flow` limits.** The Dataflow window has no limit: it computes the children of a row
+  when its user opens the row. The tool walks the tree breadth first and stops at `maxNodes` rows, at
+  `maxDepth` (no default) or at a time limit, because a data-flow tree of a large project can hold
+  thousands of rows. A row that a limit stops gets `truncated`, and a note gives the count for each
+  reason. The values are in "Limits" of [The walk](#the-walk) (`DataFlowTool`, `SliceTreeWalker`).
+- **`ide_data_flow`: the mark `duplicate`.** When a usage occurs two or more times in the tree, the
+  window gives the children to one copy and shows each other copy with no children and no mark. The
+  tool marks such a copy `duplicate: true` from the state of the platform node
+  (`SliceNode.getDuplicate()`), so that an agent does not read the copy as the end of the flow. See
+  "The duplicate mark" in [The walk](#the-walk).
+- **`ide_data_flow`: a filter that does not parse is an error.** The dialog drops such a filter at
+  OK and runs with no filter. The tool returns the parse error, so that the agent gets no result
+  that it did not ask for. See [Not in the tool](#not-in-the-tool) (`DataFlowTool`).
+- **`ide_data_flow`: fixed defaults.** The dialog shows the options of its last use. The tool uses
+  only its parameters, with the defaults of a new IDE, so that a call gives the same result whatever
+  a person last chose in the dialog. See [Not in the tool](#not-in-the-tool).
 
 ## Project Structure
 
