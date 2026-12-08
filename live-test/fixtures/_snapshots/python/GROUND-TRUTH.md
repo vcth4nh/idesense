@@ -12,7 +12,7 @@ a probe to "fix" one. The notes that cover more than one language are in
   `builtins.super.__init__`. PyCharm's `QualifiedNameFinder` now always prefixes
   builtins with `builtins`; 2026.1.3 returned the bare name (`object`).
 - **Python usage rows with `match` `DYNAMIC`.** `usage-area-from-describe` and
-  `usage-area-libraries-scope` give `src/normal.py:79:47` (`key=lambda s: s.area()`:
+  `usage-area-libraries-scope` give `src/normal.py:79:49` (`key=lambda s: s.area()`:
   the parameter `s` has no type) with `match` `DYNAMIC`. The platform rule gives
   it: the PyCharm handlers do not override `processElementUsages`, so Find Usages
   of PyCharm builds each usage with `new UsageInfo(reference)`

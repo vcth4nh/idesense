@@ -15,7 +15,7 @@ a probe to "fix" one. The notes that cover more than one language are in
     (`PhpFindUsagesHandler.processElementUsages` with `checkImplementedMethods`). The
     declaration of an overriding method is no usage.
   - `Circle::area` (`src/Normal.php:22:21`), row `usage-Circle.area-override`: 4 usages
-    (15:51, 63:21, 71:35, 71:48), each with `BASE`. Each call is on a value of the type
+    (15:58, 63:25, 71:39, 71:55), each with `BASE`. Each call is on a value of the type
     `Shape`. The `notes` entry names `\Demo\Shape::area` (`src/Normal.php:12:30`). PhpStorm
     2026.2.0.1 (2026-11-17) lists the same 4 usages for the answer Base Method and for the
     answer Current Method. The reference of a call on a value of an abstract type resolves to

@@ -30,9 +30,10 @@ internal class UsageHit(val element: PsiElement, val offset: Int, val match: Str
 /**
  * The rules of [provider], the provider of the language of [anchor], for each usage: the drop
  * ([SuperMethodsProvider.droppedUsageKind]) and the mark ([SuperMethodsProvider.usageMark]).
- * Each dropped position (file and offset) adds 1 to [dropped] one time. The search can call the
- * processor from more than one thread, thus the set of positions is concurrent and each change
- * of [dropped] holds its lock.
+ * Each dropped position (file and offset) adds 1 to [dropped] one time. The rules also keep the
+ * reference elements that gave a usage ([isFirstUsageOf]). The search can call the processor
+ * from more than one thread, thus the sets are concurrent and each change of [dropped] holds its
+ * lock.
  */
 internal class UsageRules(
     private val provider: SuperMethodsProvider?,
@@ -40,6 +41,10 @@ internal class UsageRules(
     private val dropped: MutableMap<String, Int>?,
 ) {
     private val droppedPositions = ConcurrentHashMap.newKeySet<Pair<Any, Int>>()
+    private val usageElements = ConcurrentHashMap.newKeySet<PsiElement>()
+
+    /** True for the first reference of [usageElement] in the search, false for each later reference of the same element. */
+    fun isFirstUsageOf(usageElement: PsiElement): Boolean = usageElements.add(usageElement)
 
     private companion object {
         val LOG = logger<UsageRules>()
@@ -186,7 +191,11 @@ internal object FindUsagesHandlerSearch {
      *   set to [ReferencesSearch] with language-appropriate `createSearchParameters`.
      *   `processElementUsages` runs additional machinery (text occurrences, progress UI,
      *   language-specific helpers) that asserts EDT inside `JavaFindUsagesHelper` on IntelliJ
-     *   2025.1. The offset of a hit is the `textOffset` of the reference element.
+     *   2025.1. The offset of a hit is the start of the range of the reference in its element
+     *   ([usageOffset]), as `UsageInfo.navigationOffset` gives it, so a method call points at the
+     *   method name and not at the receiver (#307). A reference element gives at most one hit in
+     *   the search, from its reference to the targets with the lowest start ([lowestReference]).
+     *   A later reference of the same element gives no hit, no mark and no drop count.
      *
      * When no factory claims a target, or when no mode gives a handler, the search of that
      * target is a plain [ReferencesSearch].
@@ -495,10 +504,55 @@ internal object FindUsagesHandlerSearch {
     ): Boolean {
         val refElement = ref.element
         if (!refElement.isValid) return true
-        val offset = refElement.textOffset
+        if (!rules.isFirstUsageOf(refElement)) return true
+        val usageRef = lowestReference(ref, targets)
+        val offset = usageOffset(usageRef)
         if (rules.drops(refElement, offset)) return true
-        val match = if (isDynamicReference(ref, targets)) UsageMatch.DYNAMIC else rules.mark(ref, passMark)
+        val match = if (isDynamicReference(usageRef, targets)) UsageMatch.DYNAMIC else rules.mark(usageRef, passMark)
         return processor.process(UsageHit(refElement, offset, match))
+    }
+
+    /**
+     * The reference that gives the usage of the element of [reference]: of [reference] and the other
+     * references of the same element to one of [targets], the one with the lowest start. One element
+     * gives one usage ([UsageRules.isFirstUsageOf]), and this choice does not depend on the order in
+     * which the search gives the references. A JSX element has a reference at the open tag name and
+     * one at the close tag name; Find Usages of WebStorm shows the element one time and goes to the
+     * open tag name. Only an element with more than one reference asks [targets]
+     * (`PsiReference.isReferenceTo`), and only for a reference that starts before [reference]. An
+     * exception gives [reference].
+     */
+    internal fun lowestReference(reference: PsiReference, targets: Collection<PsiElement>): PsiReference =
+        try {
+            val references = reference.element.references
+            if (references.size < 2) reference
+            else {
+                val start = reference.rangeInElement.startOffset
+                references.filter { other -> other.rangeInElement.startOffset < start && targets.any { other.isReferenceTo(it) } }
+                    .minByOrNull { it.rangeInElement.startOffset } ?: reference
+            }
+        } catch (e: ProcessCanceledException) {
+            throw e
+        } catch (e: LinkageError) {
+            throw e
+        } catch (_: Throwable) {
+            reference
+        }
+
+    /**
+     * The file offset of the usage of [reference]: the start of its range in its element, the offset
+     * that Find Usages goes to. `UsageInfo(PsiReference)` stores `getRangeInElement()`, and
+     * `UsageInfo.getNavigationOffset()` gives the start of that range in the file
+     * (`com.intellij.usageView.UsageInfo`, `lib/util-8.jar`, build IC-251.26927.53). The element
+     * can be more than the name: for a PHP method call it is the whole call with its receiver, for
+     * a Java method reference `Counter::next` it starts at `Counter` (#307). This function makes no
+     * `UsageInfo`, which would resolve the reference again and make smart pointers. An element with
+     * no text range (`LightElement.getTextRange` gives null) gives its `textOffset`.
+     */
+    internal fun usageOffset(reference: PsiReference): Int {
+        val element = reference.element
+        val range = element.textRange ?: return element.textOffset
+        return range.startOffset + reference.rangeInElement.startOffset
     }
 
     /**

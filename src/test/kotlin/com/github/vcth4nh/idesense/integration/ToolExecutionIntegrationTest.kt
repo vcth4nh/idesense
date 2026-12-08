@@ -8,6 +8,7 @@ import com.github.vcth4nh.idesense.handlers.SuperMethodsProvider
 import com.github.vcth4nh.idesense.handlers.UsageHit
 import com.github.vcth4nh.idesense.server.models.ContentBlock
 import com.github.vcth4nh.idesense.tools.ToolRegistry
+import com.github.vcth4nh.idesense.tools.intelligence.ExplainSymbolTool
 import com.github.vcth4nh.idesense.tools.intelligence.GetDiagnosticsTool
 import com.github.vcth4nh.idesense.tools.navigation.CallHierarchyTool
 import com.github.vcth4nh.idesense.tools.navigation.FindImplementationsTool
@@ -18,6 +19,7 @@ import com.github.vcth4nh.idesense.tools.navigation.FindSymbolTool
 import com.github.vcth4nh.idesense.tools.navigation.TypeHierarchyTool
 import com.github.vcth4nh.idesense.tools.navigation.ReadFileTool
 import com.github.vcth4nh.idesense.tools.models.DefinitionResult
+import com.github.vcth4nh.idesense.tools.models.ExplainSymbolResult
 import com.github.vcth4nh.idesense.tools.models.FindFileResult
 import com.github.vcth4nh.idesense.tools.models.FindSymbolResult
 import com.github.vcth4nh.idesense.tools.models.FindUsagesResult
@@ -41,6 +43,9 @@ import com.intellij.psi.PsiMethod
 import com.intellij.psi.PsiReference
 import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.psi.search.SearchScope
+import com.intellij.psi.util.PsiTreeUtil
+import com.intellij.psi.xml.XmlElementDecl
+import com.intellij.psi.xml.XmlFile
 import com.intellij.testFramework.IndexingTestUtil
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import com.intellij.util.Processor
@@ -417,6 +422,40 @@ class ToolExecutionIntegrationTest : BasePlatformTestCase() {
         )
     }
 
+    fun testOneElementWithTwoReferencesToTheTargetGivesOneHitAtTheLowerReference() {
+        // #307: an XML tag holds a reference at the open tag name and one at the close tag name,
+        // as a JSX element does. Find Usages shows the element one time. The hit is at the open
+        // tag name whatever reference the search gives first.
+        val file = myFixture.addFileToProject("tags.xml", """
+            <?xml version="1.0"?>
+            <!DOCTYPE root [
+              <!ELEMENT root (item)>
+              <!ELEMENT item (#PCDATA)>
+            ]>
+            <root><item>text</item></root>
+        """.trimIndent()) as XmlFile
+        val (declaration, references) = ReadAction.compute<Pair<XmlElementDecl, List<PsiReference>>, Throwable> {
+            val declaration = PsiTreeUtil.findChildrenOfType(file, XmlElementDecl::class.java).single { it.name == "item" }
+            val tag = file.rootTag!!.findFirstSubTag("item")!!
+            declaration to tag.references.filter { it.isReferenceTo(declaration) }.sortedBy { it.rangeInElement.startOffset }
+        }
+        assertEquals("The tag should refer to the declaration at the open and at the close tag name", 2, references.size)
+        val openTagName = ReadAction.compute<Int, Throwable> { file.text.indexOf("<item>") + 1 }
+
+        val provider = FakeBaseProvider { emptyList() }
+        SuperMethodsProvider.EP.addExplicitExtension(declaration.language, provider, testRootDisposable)
+        for (order in listOf(references, references.reversed())) {
+            provider.directReferencesOf = { if (it == declaration) order else null }
+            val hits = mutableListOf<UsageHit>()
+            ReadAction.run<Throwable> {
+                FindUsagesHandlerSearch.processReferences(
+                    project, declaration, GlobalSearchScope.projectScope(project), Processor<UsageHit> { hits.add(it) }
+                )
+            }
+            assertEquals("One hit at the open tag name", listOf(openTagName), hits.map { it.offset })
+        }
+    }
+
     /** The first page of ide_find_usages for the name anchor [symbol]. */
     private fun findUsagesOf(symbol: String): FindUsagesResult = runBlocking {
         val result = FindUsagesTool().execute(project, buildJsonObject { put("symbol", symbol) })
@@ -486,6 +525,35 @@ class ToolExecutionIntegrationTest : BasePlatformTestCase() {
             listOf(lineOf(file, "new Counter().next()") to null),
             result.usages.map { it.line to it.match }
         )
+    }
+
+    fun testTheColumnOfAUsageIsTheNameInAJavaMethodReference() {
+        // #307: the element of the reference `Counter::next` is the whole method reference, and its
+        // textOffset is the start of `Counter`. Find Usages goes to the start of the range of the
+        // reference in its element (UsageInfo.getNavigationOffset): the name `next`.
+        val file = myFixture.addFileToProject("javamethodref/Counter.java", """
+            package javamethodref;
+            interface IntSource { int get(Counter counter); }
+            class Counter {
+                int next() { return 1; }
+            }
+            class CounterUser {
+                IntSource source() { return Counter::next; }
+            }
+        """.trimIndent()) as PsiJavaFile
+        IndexingTestUtil.waitUntilIndexesAreReady(project)
+        val text = ReadAction.compute<String, Throwable> { file.text }
+        val (line, referenceColumn) = findPosition(text, "Counter::next")
+        val expected = listOf(line to referenceColumn + "Counter::".length)
+
+        val usages = findUsagesOf("javamethodref.Counter#next").usages
+        assertEquals("ide_find_usages", expected, usages.map { it.line to it.column })
+
+        val explained = runBlocking { ExplainSymbolTool().execute(project, buildJsonObject { put("symbol", "javamethodref.Counter#next") }) }
+        val explainedText = (explained.content.first() as ContentBlock.Text).text
+        assertFalse("The call must succeed: $explainedText", explained.isError)
+        val topUsages = json.decodeFromString<ExplainSymbolResult>(explainedText).topUsages.orEmpty()
+        assertEquals("ide_explain_symbol", expected, topUsages.map { it.line to it.column })
     }
 
     fun testClassifyUsageMarksCommentReferences() {

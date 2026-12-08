@@ -50,10 +50,10 @@ The window checks used WebStorm 2026.3 (WS-263.7307.202) with a window, on a cop
   entry of this list).
 - **backstage: a usage in a string has the mark `DYNAMIC`.** `usage-escapeRegExp` gives 20
   usages: 19, and the string of `describe('escapeRegExp', ...)` at
-  `packages/backend-defaults/src/lib/escapeRegExp.test.ts:18:10` with `match` `DYNAMIC`.
+  `packages/backend-defaults/src/lib/escapeRegExp.test.ts:18:11` with `match` `DYNAMIC`.
   `usage-UrlReaderPredicateMux` and `usage-UrlReaderPredicateMux-bysymbol` give 6 usages: 5,
   and the string of `describe('UrlReaderPredicateMux', ...)` at
-  `packages/backend-defaults/src/entrypoints/urlReader/lib/UrlReaderPredicateMux.test.ts:19:10`
+  `packages/backend-defaults/src/entrypoints/urlReader/lib/UrlReaderPredicateMux.test.ts:19:11`
   with `DYNAMIC`. `explain-UrlReaderPredicateMux-pos` has the `usageCount` 6. Find Usages shows
   19 and 5 results. With the toggle "Show Dynamic Usages" on (it is off by default), it also
   shows "Dynamic usages in Project Files 1" with "Usage in string constants" at the same line.
@@ -68,7 +68,7 @@ The window checks used WebStorm 2026.3 (WS-263.7307.202) with a window, on a cop
   `GithubEventRouter.ts:39`, `return 'GithubEventRouter';`) and "Dynamic usages in Project
   Files 3" (the strings of `GithubEventRouter.test.ts:20` and `:35`, and of
   `eventsModuleGithubEventRouter.test.ts:39`). The tool gives the mark `DYNAMIC` to all 4
-  string usages, also to `GithubEventRouter.ts:39:12`. The tool also gives 27 usages in
+  string usages, also to `GithubEventRouter.ts:39:13`. The tool also gives 27 usages in
   Markdown backtick spans with `DYNAMIC`, and the window shows them in no state. The owner of
   the repository accepted these marked usages (see "Find usages: base declarations and marks"
   in [ARCHITECTURE.md](../../../../docs/ARCHITECTURE.md)), so `usage-GithubEventRouter`,
