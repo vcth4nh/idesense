@@ -19,6 +19,8 @@ import com.intellij.ide.util.treeView.smartTree.ProvidingTreeModel
 import com.intellij.ide.util.treeView.smartTree.SmartTreeStructure
 import com.intellij.ide.util.treeView.smartTree.TreeAction
 import com.intellij.lang.LanguageStructureViewBuilder
+import com.intellij.navigation.ItemPresentation
+import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Disposer
 import com.intellij.psi.PsiDocumentManager
@@ -55,7 +57,13 @@ class FileStructureTool : AbstractMcpTool() {
         for per-language filter names.
 
         Gotchas: the languages are Java, Kotlin, Python, JS/TS, Go, PHP, Rust. Other file types
-        return an error if the IDE has no structure view for them.
+        return an error if the IDE has no structure view for them. The tree holds at most $MAX_NODES
+        nodes, read level by level: the upper levels are complete, and the limit cuts the deepest
+        levels first. When the limit cuts the tree, the result has truncated=true, and each node
+        whose children the limit cut ends its line with ${TreeFormatter.CHILDREN_CUT_MARK} (the first
+        line, the file name, when the limit cuts the top level). Then read the file at the line of
+        a marked node, or, for a language that has show categories, pass a show list with fewer
+        categories.
     """.trimIndent()
 
     override val inputSchema: JsonObject = SchemaBuilder.tool()
@@ -102,9 +110,11 @@ class FileStructureTool : AbstractMcpTool() {
                     "No structure view available for language '${psiFile.language.id}'."
                 )
 
-            val nodes = extractStructure(builder, psiFile, project, showOverride, sortOrder)
+            val outline = extractStructure(builder, psiFile, project, showOverride, sortOrder) {
+                walk(it, project, psiFile, MAX_NODES)
+            }
 
-            if (nodes.isEmpty()) {
+            if (outline == null || outline.nodes.isEmpty()) {
                 return@suspendingReadAction createSuccessResult(
                     "File is empty or has no parseable structure.\n\n" +
                         "File: ${psiFile.name}\n" +
@@ -115,18 +125,25 @@ class FileStructureTool : AbstractMcpTool() {
             createJsonResult(FileStructureResult(
                 file = file,
                 language = displayLanguageName(psiFile.language.id),
-                structure = TreeFormatter.format(nodes, psiFile.name)
+                structure = TreeFormatter.format(outline.nodes, psiFile.name, outline.topLevelCut),
+                truncated = outline.truncated,
             ))
         }
     }
 
-    private fun extractStructure(
+    /**
+     * Builds the structure tree of [psiFile] with the filters, node providers and sorters that
+     * [showOverride] and [sortOrder] select, and gives its root to [walkRoot]. Null when the tree
+     * has no root.
+     */
+    internal fun <T> extractStructure(
         builder: com.intellij.ide.structureView.StructureViewBuilder,
         psiFile: PsiFile,
         project: Project,
         showOverride: Set<String>?,
         sortOrder: String?,
-    ): List<StructureNode> {
+        walkRoot: (AbstractTreeNode<*>) -> T,
+    ): T? {
         // Canonicalize JS/TS dialect ids ("ECMAScript 6", "JSX Harmony", "TypeScript JSX")
         // through `displayLanguageName` so the MATCHERS / DEFAULTS lookup hits a single key.
         val canonicalKey = displayLanguageName(psiFile.language.id).lowercase()
@@ -135,11 +152,7 @@ class FileStructureTool : AbstractMcpTool() {
             // Fallback: full StructureView (rare). No filter support here.
             val view = builder.createStructureView(/* fileEditor = */ null, project)
             try {
-                return walkAbstractTreeNode(
-                    SmartTreeStructure(project, view.treeModel).rootElement as AbstractTreeNode<*>,
-                    project,
-                    psiFile,
-                )
+                return walkRoot(SmartTreeStructure(project, view.treeModel).rootElement as AbstractTreeNode<*>)
             } finally {
                 Disposer.dispose(view)
             }
@@ -152,8 +165,8 @@ class FileStructureTool : AbstractMcpTool() {
             val owner = ShowBasedActionsOwner(activeIdeNames)
             val wrappedModel = TreeModelWrapper(model, owner)
             val structure = SmartTreeStructure(project, wrappedModel)
-            val root = structure.rootElement as? AbstractTreeNode<*> ?: return emptyList()
-            return walkAbstractTreeNode(root, project, psiFile)
+            val root = structure.rootElement as? AbstractTreeNode<*> ?: return null
+            return walkRoot(root)
         } finally {
             Disposer.dispose(model)
         }
@@ -219,36 +232,6 @@ class FileStructureTool : AbstractMcpTool() {
         return active
     }
 
-    private fun walkAbstractTreeNode(
-        node: AbstractTreeNode<*>,
-        project: Project,
-        psiFile: PsiFile,
-    ): List<StructureNode> =
-        node.children.mapNotNull { walkChildNode(it, project, psiFile) }
-
-    private fun walkChildNode(
-        node: AbstractTreeNode<*>,
-        project: Project,
-        psiFile: PsiFile,
-    ): StructureNode? {
-        val (rawValue, presentation, line) = when (val value = node.value) {
-            is StructureViewTreeElement -> {
-                val l = (value.value as? PsiElement)?.let { lineOf(project, it, psiFile) } ?: 1
-                Triple<Any?, _, _>(value.value, value.presentation, l)
-            }
-            is Group -> Triple<Any?, _, _>(value, value.presentation, 1)
-            else -> return null
-        }
-        val name = nodeName(presentation.presentableText, rawValue) ?: return null
-        return StructureNode(
-            name = name,
-            modifiers = UniversalModifiers.extract(rawValue),
-            signature = nodeSignature(presentation.locationString),
-            line = line,
-            children = walkAbstractTreeNode(node, project, psiFile),
-        )
-    }
-
     private data class FilterCategoryMatcher(val normalized: String, val patterns: List<String>)
 
     /**
@@ -265,9 +248,90 @@ class FileStructureTool : AbstractMcpTool() {
         override fun setActionActive(name: String, state: Boolean) { /* no-op */ }
     }
 
+    /** The kept part of a structure tree: the [nodes] of the top level, and where the limit cut it. */
+    internal class Outline(val nodes: List<StructureNode>, val topLevelCut: Boolean, val truncated: Boolean)
+
     companion object {
         private const val MAX_NAME_LENGTH = 80
         private val WHITE_SPACE = Regex("\\s+")
+
+        /**
+         * The most nodes of an outline. A large file has an outline of thousands of nodes (#150), and
+         * a structure model can give a node whose children are a copy of the root tree, so the tree
+         * can have no end (#177).
+         */
+        internal const val MAX_NODES = 1000
+
+        /**
+         * Reads the tree below [root] in level order: the children of the root, then their children,
+         * and so on, until the outline has [maxNodes] nodes. So the upper levels are complete, and the
+         * limit cuts the deepest levels first. Each kept node keeps its children in the order of the
+         * model. Each kept node gets one `children` call: after the limit, the call only tells if
+         * the node has a child that the outline would keep, and the node then gets the mark
+         * [StructureNode.childrenCut]. No recursion: a tree can have no end (#177). The walk checks
+         * for a cancel before each `children` call and for each node that it reads.
+         */
+        internal fun walk(root: AbstractTreeNode<*>, project: Project, psiFile: PsiFile, maxNodes: Int): Outline {
+            val top = Kept(root, node = null)
+            val kept = mutableListOf<Kept>()
+            val queue = ArrayDeque<Kept>().apply { add(top) }
+            while (queue.isNotEmpty()) {
+                val parent = queue.removeFirst()
+                ProgressManager.checkCanceled()
+                for (child in parent.treeNode.children) {
+                    val shown = shownOf(child, project, psiFile) ?: continue
+                    if (kept.size >= maxNodes) {
+                        parent.childrenCut = true
+                        break
+                    }
+                    val k = Kept(child, nodeOf(shown))
+                    parent.children.add(k)
+                    kept.add(k)
+                    queue.addLast(k)
+                }
+            }
+            // A node comes after its parent in `kept`, so in the reverse order each node is built after its children.
+            for (k in kept.asReversed()) {
+                k.built = k.node!!.copy(children = k.children.map { it.built!! }, childrenCut = k.childrenCut)
+            }
+            return Outline(
+                nodes = top.children.map { it.built!! },
+                topLevelCut = top.childrenCut,
+                truncated = top.childrenCut || kept.any { it.childrenCut },
+            )
+        }
+
+        /** A node of the walk: its tree node, its text (no text for the root), and its kept children. */
+        private class Kept(val treeNode: AbstractTreeNode<*>, val node: StructureNode?) {
+            val children = mutableListOf<Kept>()
+            var childrenCut = false
+            var built: StructureNode? = null
+        }
+
+        /** What the outline shows of a node: its value, presentation, name and line. */
+        private class Shown(val value: Any?, val presentation: ItemPresentation, val name: String, val line: Int)
+
+        /** What the outline shows of [treeNode], or null for a node that the outline leaves out. */
+        private fun shownOf(treeNode: AbstractTreeNode<*>, project: Project, psiFile: PsiFile): Shown? {
+            ProgressManager.checkCanceled()
+            val (value, presentation, element) = when (val v = treeNode.value) {
+                is StructureViewTreeElement -> Triple(v.value, v.presentation, v.value as? PsiElement)
+                is Group -> Triple<Any?, ItemPresentation, PsiElement?>(v, v.presentation, null)
+                else -> return null
+            }
+            // The line comes before the text: the text of some structure elements depends on whether the AST of the file is loaded, and the old walk read the line first.
+            val line = element?.let { lineOf(project, it, psiFile) } ?: 1
+            val name = nodeName(presentation.presentableText, value) ?: return null
+            return Shown(value, presentation, name, line)
+        }
+
+        /** The text of a kept node, with no children. */
+        private fun nodeOf(shown: Shown) = StructureNode(
+            name = shown.name,
+            modifiers = UniversalModifiers.extract(shown.value),
+            signature = nodeSignature(shown.presentation.locationString),
+            line = shown.line,
+        )
 
         private val jsObjectLiteralClass: Class<*>? by lazy {
             try { Class.forName("com.intellij.lang.javascript.psi.JSObjectLiteralExpression") } catch (_: ClassNotFoundException) { null }

@@ -164,6 +164,28 @@ repository, and an entry here.
   the platform `IndexNotReadyException` in dumb mode (seen in RustRover 2026.2, RR-262.8665.323; the
   trace is in #174). The tool checks for dumb mode as the other tools that need the index (#174)
   (`FileStructureTool.doExecute`).
+- **`ide_file_structure`: at most 1000 nodes, in level order.** The tool reads the structure tree
+  level by level and stops at 1000 nodes, so the upper levels are complete and the deepest levels
+  are cut first. A cut sets `truncated`. Each node whose children the limit cut ends its line
+  with `[children cut]`, and so does the file line when the limit cuts the top level
+  (`FileStructureTool.walk`, `TreeFormatter.CHILDREN_CUT_MARK`). A JSON file of 293 KB gave an
+  outline of 2604 nodes and a response of 326 KB (#150). For other JavaScript files the structure
+  view gave a node whose children are a copy of the root tree. For one JavaScript file the walk
+  with no limit did not return, at a depth of 629 nodes or more, and the File Structure popup
+  showed the outline of that file in less than 10 s (#177). The Structure tool window does not
+  read the whole tree at the start. It puts an `AsyncTreeModel` over a `StructureTreeModel`, and
+  the `AsyncTreeModel` reads the children of a node when the tree asks for them: `getChildCount`
+  and `getChild`, and `isLeaf` for a node with the leaf state `ASYNC`
+  (`lib/intellij.platform.ui.tree.jar`). At the start the window opens the tree to
+  `getMinimumExpandDepth` levels (`TreeUtil.expand`; 2 levels when the model is no
+  `StructureViewModel.ExpandInfoProvider`). Below that, a node opens when a person opens it, or
+  by the auto-expand rules of `StructureViewComponent$MyExpandListener.treeNodesInserted`: the
+  single new child of a node when `ExpandInfoProvider.isSmartExpand` is true, and each new child
+  that `isAutoExpandNode` accepts (`ExpandInfoProvider.isAutoExpand`), above a depth that the
+  registry value `ide.tree.autoExpandMaxDepth` sets (`StructureViewComponent`,
+  `plugins/platform-structureView-plugin/lib/modules/intellij.platform.structureView.jar`,
+  IU-263.7307.200). The tool has no tree that opens nodes on request, so it gives the upper
+  levels first.
 
 ## Project Structure
 
