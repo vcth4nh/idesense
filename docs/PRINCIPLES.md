@@ -117,7 +117,7 @@ For example, `BaseDeclarationsNote.build` writes this note for a symbol with one
 declaration:
 
 ```text
-'<symbol>' overrides or implements <base> (<path>:<line>:<column>). The result also holds the usages of this base declaration, because a call through it can run '<symbol>'. <n> of the <m> usages have match BASE.
+'<symbol>' overrides or implements <base> (<path>:<line>:<column>). The result also holds the usages of this base declaration, because a call through it can run '<symbol>'. A usage with match BASE can also refer to another declaration that overrides or implements the base declaration. <n> of the <m> usages have match BASE.
 ```
 
 A text such as "the tool answers Yes to the question of the IDE" names a question that the
