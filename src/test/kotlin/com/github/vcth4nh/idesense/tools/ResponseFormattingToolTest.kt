@@ -2,8 +2,8 @@ package com.github.vcth4nh.idesense.tools
 
 import com.github.vcth4nh.idesense.server.models.ContentBlock
 import com.github.vcth4nh.idesense.settings.McpSettings
+import com.github.vcth4nh.idesense.tools.navigation.FindClassTool
 import com.github.vcth4nh.idesense.tools.navigation.FindFileTool
-import com.github.vcth4nh.idesense.tools.navigation.SearchTextTool
 import com.github.vcth4nh.idesense.tools.project.GetIndexStatusTool
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import kotlinx.coroutines.runBlocking
@@ -76,7 +76,7 @@ class ResponseFormattingToolTest : BasePlatformTestCase() {
 
     fun testPlainTextErrorsRemainPlainTextInToonMode() = runBlocking {
         settings.responseFormat = McpSettings.ResponseFormat.TOON
-        val tool = SearchTextTool()
+        val tool = FindClassTool()
 
         // A generic tool_error (error + message only) — distinct from the rich structured
         // invalid_arguments/invalid_scope shapes, which carry violations/supportedValues.

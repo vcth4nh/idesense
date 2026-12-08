@@ -49,27 +49,3 @@ These results look wrong, but the IDE returns the same. Do not change the probe 
   are not in the list. Find Usages of PhpStorm shows "Usages in Project Files 13 results".
   The class `ShellExitCodeCalculator` (no row) gives 4 usages and the count 16; PhpStorm shows
   4 results.
-- **phpunit: `search-text-wget` has a line of a code fence.** The match `README.md:20` is a
-  line of a Markdown code fence. It has the label `STRING_LITERAL`, and the Find tool window
-  lists it below "Usage in string constants".
-- **phpunit: `search-text-unordered-comments` and `-strings` equal the IDE.** The rows give 2
-  and 10 matches. These are the lines of Find in Files with "In Comments" ("2 matches in 1
-  file") and with "In String Literals" ("10 matches in 3 files"). PhpStorm PS-263.7307.215,
-  with "Match case" and "Words".
-- **phpunit: `search-text-unordered` and `-code` equal Find in Files (#374).** The rows give 17
-  lines in 5 files and 5 lines in 1 file. Find in Files gives "17 matches in 5 files", and with
-  "Except Comments and String Literals" "5 matches in 1 file". Lines 37, 47, 73, 77 and 83 of
-  `src/Framework/MockObject/Runtime/Rule/PartiallyOrderedParameterSets.php` have the word
-  directly after `$`. "Words" takes `$unordered` as one word, so these lines are no match.
-- **phpunit: `search-text-unordered-dollar` equals Find in Files (#374).** The row gives the 6
-  lines of Find in Files for `$unordered` with "Match case" and "Words" ("6 matches in 1 file",
-  PhpStorm PS-263.7307.215, scope "Project Files"): lines 37, 47, 73, 77, 83 and 84 of
-  `src/Framework/MockObject/Runtime/Rule/PartiallyOrderedParameterSets.php`. Line 84 is also a
-  match of `search-text-unordered` (`$this->unordered`, column 20). The word index of PhpStorm
-  drops the `$` of a variable, and the tool still finds these lines.
-- **phpunit: parked rows.** Each of these rows shows an open defect (see "Parked rows" in
-  `live-test/CONVENTIONS.md`).
-
-  | Row | Issue | Defect |
-  |---|---|---|
-  | `search-text-updateTimestamps-build` | #146 | the files under `build/` are absent |

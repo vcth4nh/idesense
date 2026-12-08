@@ -19,7 +19,6 @@ The "verified against" column cites the exact call site so a future reader can r
 | `ide_find_symbol` | headless Go-to-Symbol popup: `PopupFaithfulSymbolSearch` → `GotoSymbolModel2` (Ctrl+Alt+Shift+N) | `FindSymbolTool.kt` / `PopupFaithfulSymbolSearch.kt` |
 | `ide_find_implementations` | EP: `DefinitionsScopedSearch.search()` (Ctrl+Alt+B) | `FindImplementationsTool.kt` |
 | `ide_find_super_methods` | `LanguageServices.findSuperMethods()` — dispatches to `SuperMethodsProvider` EP per language (Ctrl+U) | `FindSuperMethodsTool.kt` / `handlers/LanguageServices.kt` |
-| `ide_search_text` | the Find in Files engine: `FindInProjectUtil.findUsages` with a `FindModel`, "Words" on and "Match case" as `caseSensitive` (Ctrl+Shift+F); the scope is the content scope of "In Project" (`ProjectScope.getContentScope`) without the folders of the folder name filter (#146) | `SearchTextTool.kt` / `ExcludedPathScope.kt` (`createFilteredScope`) |
 | `ide_type_hierarchy` | EP: `LanguageTypeHierarchy` via `HierarchyTreeWalker`; Rust fallback: `RustTypeHierarchyFallback` (Strategy II) | `TypeHierarchyTool.kt` / `HierarchyTreeWalker.kt` |
 | `ide_call_hierarchy` | EP: `LanguageCallHierarchy` via `HierarchyTreeWalker` | `CallHierarchyTool.kt` / `HierarchyTreeWalker.kt` |
 | `ide_data_flow` | `SliceLanguageSupportProvider` of EP `com.intellij.lang.sliceProvider` → `SliceRootNode`/`SliceNode` walk (`SliceManager.createToolWindow` equivalence; Analyze Data Flow to Here / from Here) | `DataFlowTool.kt` / `SliceTreeWalker.kt` |
@@ -142,36 +141,6 @@ repository, and an entry here.
   name or on an embedded interface (`GoSuperMethodsProvider.tryInterfaceMethodAnchor`).
 - **The Rust type hierarchy is code of the plugin.** RustRover registers no type hierarchy provider,
   so no IDE view exists to mirror (`RustTypeHierarchyFallback`, `RustTypeHierarchyImpl`; see #185).
-- **`ide_search_text`: one match for each line, and the context filter.** The engine of Find in
-  Files gives each occurrence (#374). The tool keeps one match for each line, at the first
-  occurrence of the line that the `context` filter keeps. The Find tool window also merges the
-  occurrences of a line into one row, by the bytecode of IC-251.26927.53 and IU-263.7307.200:
-  `UsageViewPresentation()` sets `myMergeDupLinesAvailable`,
-  `UsageViewSettings.isFilterDuplicatedLine` is true by default, and `GroupNode.addOrGetUsage`
-  merges a usage into a row with `tryMerge`, which calls `UsageInfo2UsageAdapter.merge` (on 263
-  through `canMerge`: the same file and the same line). The window itself was not observed. The
-  differences: the row of the tool has the column of the first match of the line, and the count
-  of the IDE counts each occurrence, not each line (the Find in Files popup, `FindPopupPanel`,
-  IC-251.26927.53). The engine runs with the search context
-  "anywhere", and the `context` filter tests the sets of the Find in Files filters (below)
-  (`SearchTextTool`). The sets come from the per-file matcher of Find in Files,
-  `FindManager.findString` with the search contexts `IN_COMMENTS` and `IN_STRING_LITERALS`, one run
-  of each for a file, at the first read of its set. An occurrence is in a set when the run
-  occurrence with the nearest start at or before it ends at or after its start, the test of the
-  filter "Except Comments and String Literals" (`FindExceptCommentsOrLiteralsData.test`,
-  IC-251.26927.53 and IU-263.7307.200). So an occurrence that overlaps a run occurrence is in the
-  set, and `"code"` keeps the rest. The matcher
-  takes a token as a comment or a string literal by the token sets of the `ParserDefinition` or by
-  the highlighting of the token, so each line of a Markdown code fence is in `"strings"`. A match
-  in both sets, for example in a Python docstring, is in `"comments"` and in `"strings"`, as
-  in the IDE. The label is one of three, `COMMENT` first, then `STRING_LITERAL`, else `CODE`; for a
-  Python docstring `COMMENT` is the group of the Find tool window, which reads only the highlighting
-  (`ChunkExtractor.deriveUsageTypeFromHighlighting`). Where the filter and the group of the IDE
-  differ, the label follows the filter: "In String Literals" lists the command line
-  `sleep $INTERVAL` of a shell script and a plain scalar value of a YAML file, and the Find tool
-  window has these lines below "Unclassified" (WebStorm WS-263.7307.202, PhpStorm
-  PS-263.7307.215); the label is `STRING_LITERAL` (#144) (`SearchTextTool.keepsMatch`,
-  `SearchTextTool.contextLabel`, `FindInFilesContexts`).
 - **The qualified name of a Go field or method.** The tool puts the package and the type before the
   name: `package.Struct.field`, `package.Struct.Mutex` for an embedded `sync.Mutex`,
   `package.Receiver.Method` and `package.Interface.method`. A field and an interface method get the
@@ -795,7 +764,7 @@ constraints exclude).
 ## Pagination
 
 The plugin supports cursor-based pagination for search tools that return flat result lists:
-`ide_find_usages`, `ide_search_text`, `ide_find_class`, `ide_find_file`, `ide_find_symbol`, `ide_find_implementations`.
+`ide_find_usages`, `ide_find_class`, `ide_find_file`, `ide_find_symbol`, `ide_find_implementations`.
 
 **Key components:**
 - `PaginationService` (`server/PaginationService.kt`): Application-level light service managing cursor cache
@@ -949,13 +918,6 @@ Each entry gives the contract, the consequence for the code, and the class that 
   is `@ApiStatus.Internal` in IU-263.7307.200, and ideaIC-2025.1.3 has no such method. The
   analysis of `ide_diagnostics` does not use `suspendingReadAction` (`DiagnosticsAnalysisService`
   uses `ReadAction.compute`, the daemon and `CodeSmellDetector`), so it does not wait.
-- **The engine of Find in Files logs an exception and returns.** `FindInProjectTask.findUsages`
-  catches an exception that is no cancellation, logs it and returns as if the search was complete
-  (IC-251.26927.53 and IU-263.7307.200), so `SearchTextTool` keeps an exception of its processor and
-  throws it after the run, but for an exception that the engine catches outside the processor (in
-  a searcher, or in the read of a file) the engine gives no public signal. The engine runs in no
-  smart read action, so `SearchTextTool` gives `index_not_ready` when the count of
-  `DumbService.getModificationTracker` changed during the run or the IDE is in dumb mode after it.
 - **A refactoring does nothing in dumb mode.** `BaseRefactoringProcessor.doRun` runs its search in
   `ProgressManager.runProcessWithProgressSynchronously`; the search catches the platform
   `IndexNotReadyException` and only sets a flag. After the search, when the flag is set or the IDE

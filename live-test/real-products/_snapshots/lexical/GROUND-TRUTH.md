@@ -26,18 +26,6 @@ The window checks used WebStorm 2026.3 (WS-263.7307.202) with a window, on a cop
   `<ImageComponent` (`ImageNode.tsx:304:8`) to `const ImageComponent = React.lazy(...)`
   (`ImageNode.tsx:53:7`, kind CONSTANT), not to the file of the component. Go to Declaration
   opens the same place.
-- **lexical: `search-text-CollapsibleContainerNode` has 27 matches.** Find in Files gives 28
-  occurrences. The tool keeps one match for each line (an approved deviation,
-  [ARCHITECTURE.md](../../../../docs/ARCHITECTURE.md)).
-- **lexical: `search-text-ImageNode-injected-fragment` has 39 matches.** They are the 39 lines
-  of Find in Files ("43 matches in 14 files" with "Match case" and "Words"). Line 458 of
-  `packages/lexical-website/docs/react/plugins.md` is a line of a code fence with the info
-  string `jsx`. It has the label `STRING_LITERAL`, and the Find tool window lists it below
-  "Usage in string constants".
-- **lexical: `search-text-gamma-after-escape` equals Find in Files (#309).** The row gives 3
-  lines of `LexicalReconciler.test.ts`: 562, 570 and 585. Find in Files with "Match case" and
-  "Words" gives the same 3 matches. In lines 570 and 585 the word comes directly after the
-  escape `\n` in a string.
 - **lexical: no row pins a subtype count of the node classes.** The counts of `ParagraphNode`,
   `ElementNode`, `LexicalNode` and `DecoratorNode` (subtypes, implementations, overrides of
   `createDOM` and `decorate`) can include classes of `examples/`. Each example folder has its

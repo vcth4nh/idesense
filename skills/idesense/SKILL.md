@@ -4,14 +4,14 @@ description: >
   Guide for using JetBrains IdeSense tools for code navigation and analysis (plus the retained
   rename/move refactorings).
   TRIGGER: When ANY of these MCP tools are available in the current session: ide_find_usages,
-  ide_find_definition, ide_find_class, ide_find_file, ide_search_text, ide_diagnostics,
+  ide_find_definition, ide_find_class, ide_find_file, ide_diagnostics,
   ide_explain_symbol, ide_index_status, ide_sync_files, ide_find_symbol, ide_file_structure,
   ide_type_hierarchy, ide_call_hierarchy, ide_data_flow, ide_find_implementations,
   ide_find_super_methods.
   Use when performing code navigation (find usages, go to definition, find class),
   code analysis (diagnostics, type hierarchy, call hierarchy, data flow),
   refactoring (rename, move),
-  or searching code (text search, symbol search, file search).
+  or searching code (symbol search, file search).
   Prefer IDE tools over grep/find/sed for ALL semantic code operations.
 ---
 
@@ -31,7 +31,6 @@ The IdeSense server exposes JetBrains IDE indexing and analysis capabilities (pl
 | Go to a symbol's definition | `ide_find_definition` | Never - grep can't resolve through imports/generics |
 | Find a class by name | `ide_find_class` | Only if IDE unavailable |
 | Find a file by name | `ide_find_file` | `Glob` is fine for simple patterns |
-| Search for a word in code | `ide_search_text` | `Grep` is fine for regex patterns or a part of a word (the IDE tool is Find in Files with "Words" on) |
 | Rename a symbol across project | `ide_refactor_rename` | Never - sed/replace breaks code |
 | Move a file to another directory | `ide_move_file` | Never - mv/git mv bypasses IDE move semantics |
 | Check errors/warnings, build output, or test results | `ide_diagnostics` | Never - no equivalent |
@@ -68,9 +67,9 @@ Omit `paths` to sync the entire project.
 
 ## Pagination
 
-`ide_find_usages`, `ide_find_class`, `ide_find_file`, `ide_search_text`, `ide_find_implementations`, and `ide_find_symbol` return paginated results. The first response carries `nextCursor` and `hasMore` (`ide_find_usages` also includes a legacy `truncated` field mirroring `hasMore`). To fetch the next page, call the **same tool** again with `cursor: "<nextCursor>"` — on a cursor call the search arguments (query, file/line/column, scope) are ignored; only `cursor`, `pageSize`, and `project_path` are read. Stop when `hasMore` is `false`. For `ide_find_implementations`, a fresh search requires `file` + `line` + `column` together. `ide_find_usages` requires `symbol` or all three. The schema marks them optional so that cursor calls can omit them.
+`ide_find_usages`, `ide_find_class`, `ide_find_file`, `ide_find_implementations`, and `ide_find_symbol` return paginated results. The first response carries `nextCursor` and `hasMore` (`ide_find_usages` also includes a legacy `truncated` field mirroring `hasMore`). To fetch the next page, call the **same tool** again with `cursor: "<nextCursor>"` — on a cursor call the search arguments (query, file/line/column, scope) are ignored; only `cursor`, `pageSize`, and `project_path` are read. Stop when `hasMore` is `false`. For `ide_find_implementations`, a fresh search requires `file` + `line` + `column` together. `ide_find_usages` requires `symbol` or all three. The schema marks them optional so that cursor calls can omit them.
 
-`totalCollected` counts the results collected so far for the cursor, not a project-wide total: while `hasMore` is `true`, more results can exist. A cursor stops the collection at 5,000 results. After them `hasMore` is `false`, also when more results exist. `pageSize` echoes the page size of the call. Fields that quote a source line (`preview`, the `context` of `ide_search_text` matches) hold at most 200 characters of the line, cut to a window around the match with `…` at each cut end, so `pageSize` also bounds the size of a page.
+`totalCollected` counts the results collected so far for the cursor, not a project-wide total: while `hasMore` is `true`, more results can exist. A cursor stops the collection at 5,000 results. After them `hasMore` is `false`, also when more results exist. `pageSize` echoes the page size of the call. Fields that quote a source line (`preview`) hold at most 200 characters of the line, cut to a window around the match with `…` at each cut end, so `pageSize` also bounds the size of a page.
 
 ## Parameter Rules
 
@@ -95,8 +94,7 @@ Omit `paths` to sync the entire project.
 ### "I need to find a class/file/symbol"
 1. `ide_find_class` - classes by name (exact by default; `fuzzySearch: true` for CamelCase: `USvc` finds `UserService`)
 2. `ide_find_file` - files by name
-3. `ide_search_text` - the lines of Find in Files with "Words" on and the scope "In Project", without folders such as `build/` and `node_modules/`
-4. `ide_find_symbol` - methods, fields, functions, and other symbols by name
+3. `ide_find_symbol` - methods, fields, functions, and other symbols by name
 
 ### "I need to refactor"
 1. `ide_refactor_rename` - rename symbol + all references atomically *(disabled by default; enable in Settings → Tools → IdeSense)*
@@ -136,7 +134,7 @@ Omit `paths` to sync the entire project.
 
 9. **Asking for a deep call tree of a frequently called function**: `ide_call_hierarchy` (default `maxDepth` 3) holds at most 200 nodes. When the result has `truncated: true`, lower `maxDepth`, start from one caller, or use `ide_find_usages` for the full flat list of direct callers.
 
-10. **Using `ide_find_class` for methods/functions**: It searches class-like/type declarations (classes, interfaces, enums, records, structs, traits, objects, annotations, and similar), not methods/fields/functions. Use `ide_find_symbol`, or `ide_search_text` for a quick word lookup.
+10. **Using `ide_find_class` for methods/functions**: It searches class-like/type declarations (classes, interfaces, enums, records, structs, traits, objects, annotations, and similar), not methods/fields/functions. Use `ide_find_symbol`, or a text search for a quick word lookup.
 
 ## Tool Availability
 

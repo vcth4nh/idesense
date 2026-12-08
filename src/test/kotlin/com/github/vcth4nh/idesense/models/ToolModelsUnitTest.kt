@@ -964,69 +964,6 @@ class ToolModelsUnitTest : TestCase() {
         assertEquals("", deserialized.directory)
     }
 
-    // SearchTextResult tests
-
-    fun testSearchTextResultSerialization() {
-        val result = SearchTextResult(
-            matches = listOf(
-                TextMatch("src/Main.kt", 10, 5, "val config = ConfigManager()", "CODE"),
-                TextMatch("src/Service.kt", 25, 12, "// TODO: refactor this", "COMMENT")
-            ),
-            totalCollected = 2,
-            query = "config"
-        )
-
-        val serialized = json.encodeToString(result)
-        val deserialized = json.decodeFromString<SearchTextResult>(serialized)
-
-        assertEquals(2, deserialized.matches.size)
-        assertEquals(2, deserialized.totalCollected)
-        assertEquals("config", deserialized.query)
-        assertEquals("src/Main.kt", deserialized.matches[0].file)
-    }
-
-    fun testSearchTextResultEmpty() {
-        val result = SearchTextResult(matches = emptyList(), totalCollected = 0, query = "NonExistentTerm")
-
-        val serialized = json.encodeToString(result)
-        val deserialized = json.decodeFromString<SearchTextResult>(serialized)
-
-        assertTrue(deserialized.matches.isEmpty())
-        assertEquals(0, deserialized.totalCollected)
-    }
-
-    // TextMatch tests
-
-    fun testTextMatchSerialization() {
-        val match = TextMatch(
-            file = "src/Processor.kt",
-            line = 50,
-            column = 15,
-            context = "val result = processor.process(data)",
-            contextType = "CODE"
-        )
-
-        val serialized = json.encodeToString(match)
-        val deserialized = json.decodeFromString<TextMatch>(serialized)
-
-        assertEquals("src/Processor.kt", deserialized.file)
-        assertEquals(50, deserialized.line)
-        assertEquals(15, deserialized.column)
-        assertEquals("val result = processor.process(data)", deserialized.context)
-        assertEquals("CODE", deserialized.contextType)
-    }
-
-    fun testTextMatchAllContextTypes() {
-        val contextTypes = listOf("CODE", "COMMENT", "STRING_LITERAL")
-
-        contextTypes.forEach { contextType ->
-            val match = TextMatch("file.kt", 1, 1, "test context", contextType)
-            val serialized = json.encodeToString(match)
-            val deserialized = json.decodeFromString<TextMatch>(serialized)
-            assertEquals(contextType, deserialized.contextType)
-        }
-    }
-
     fun testImplementationLocationCarriesQualifiedName() {
         val loc = ImplementationLocation(
             name = "Anonymous in Foo.bar()",
@@ -1129,9 +1066,6 @@ class ToolModelsUnitTest : TestCase() {
             ).jsonObject,
             "find_file" to json.encodeToJsonElement(
                 FindFileResult(files = emptyList(), query = "q", totalCollected = 7, hasMore = true)
-            ).jsonObject,
-            "search_text" to json.encodeToJsonElement(
-                SearchTextResult(matches = emptyList(), query = "q", totalCollected = 7, hasMore = true)
             ).jsonObject,
         )
 

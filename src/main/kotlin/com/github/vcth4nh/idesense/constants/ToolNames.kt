@@ -13,7 +13,6 @@ object ToolNames {
     const val FILE_STRUCTURE = "ide_file_structure"
     const val FIND_CLASS = "ide_find_class"
     const val FIND_FILE = "ide_find_file"
-    const val SEARCH_TEXT = "ide_search_text"
     const val READ_FILE = "ide_read_file"
 
     // Intelligence tools
@@ -53,7 +52,6 @@ object ToolNames {
         READ_FILE,
         REFACTOR_RENAME,
         RESTART_IDE,
-        SEARCH_TEXT,
         SYNC_FILES,
         TYPE_HIERARCHY
     )

@@ -54,7 +54,7 @@ class FindUsagesTool : AbstractMcpTool() {
         internal fun searchInfrastructureErrorMessage(error: Throwable): String {
             val detail = error.message?.takeIf { it.isNotBlank() }?.let { ": $it" } ?: ""
             return "Reference search failed due to IDE/plugin API incompatibility (${error::class.simpleName}$detail). " +
-                "Try ide_search_text as a fallback and check plugin compatibility against the current IDE build."
+                "Try a text search as a fallback and check plugin compatibility against the current IDE build."
         }
 
         // Shared with ide_explain_symbol so both report the same usageType vocabulary.
@@ -84,7 +84,7 @@ class FindUsagesTool : AbstractMcpTool() {
 
     override val description = """
         Find references to a symbol in the chosen scope — semantic, not text. Prefer this over
-        ide_search_text for usages: it resolves through imports, aliases, overrides, and generics
+        a text search for usages: it resolves through imports, aliases, overrides, and generics
         that text search misses. Anchor on a symbol name or qualified name (symbol), or put the
         caret on the symbol name (file + line + column).
 
@@ -94,7 +94,7 @@ class FindUsagesTool : AbstractMcpTool() {
 
         Gotchas: requires smart mode (not indexing). If the IDE's find-usages code for the language fails
         in a part of the search, a warnings list on the first page flags the partial coverage. For a quick literal
-        word sweep use ide_search_text; for "who calls this" as a tree use ide_call_hierarchy.
+        word sweep use a text search; for "who calls this" as a tree use ide_call_hierarchy.
     """.trimIndent()
 
     override val inputSchema: JsonObject = SchemaBuilder.tool()

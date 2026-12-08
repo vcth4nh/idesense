@@ -98,4 +98,3 @@ The rows that reach a file of the PhpStorm installation (the PHP stubs in
 `plugins/php-impl/lib/modules/intellij.php.backend.jar`) are `shape` rows:
 `def-array_map-into-stubs`, `hier-callee-Arr.get-d1` and `find-class-Uuid-libraries-scope`. An
 update of PhpStorm can move a stub to another file.
-| `search-text-dynamodb`, `search-text-dynamodb-strings` | `composer.lock` of the bootstrap: it has one match |

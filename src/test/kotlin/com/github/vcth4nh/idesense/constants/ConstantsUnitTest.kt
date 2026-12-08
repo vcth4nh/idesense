@@ -51,7 +51,6 @@ class ConstantsUnitTest : TestCase() {
             ToolNames.FILE_STRUCTURE,
             ToolNames.FIND_CLASS,
             ToolNames.FIND_FILE,
-            ToolNames.SEARCH_TEXT,
             ToolNames.READ_FILE,
             ToolNames.DIAGNOSTICS,
             ToolNames.EXPLAIN_SYMBOL,

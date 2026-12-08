@@ -16,7 +16,6 @@ import com.github.vcth4nh.idesense.tools.navigation.FindImplementationsTool
 import com.github.vcth4nh.idesense.tools.navigation.FindSuperMethodsTool
 import com.github.vcth4nh.idesense.tools.navigation.FindSymbolTool
 import com.github.vcth4nh.idesense.tools.navigation.FindUsagesTool
-import com.github.vcth4nh.idesense.tools.navigation.SearchTextTool
 import com.github.vcth4nh.idesense.tools.navigation.TypeHierarchyTool
 import com.github.vcth4nh.idesense.tools.project.GetIndexStatusTool
 import com.github.vcth4nh.idesense.tools.project.InstallPluginTool
@@ -24,7 +23,6 @@ import com.github.vcth4nh.idesense.tools.project.RestartIdeTool
 import com.github.vcth4nh.idesense.tools.project.SyncFilesTool
 import com.github.vcth4nh.idesense.tools.refactoring.MoveFileTool
 import com.github.vcth4nh.idesense.tools.refactoring.RenameSymbolTool
-import com.github.vcth4nh.idesense.handlers.isExcludedPath
 import com.github.vcth4nh.idesense.settings.McpSettings
 import junit.framework.TestCase
 import kotlinx.serialization.json.jsonArray
@@ -678,30 +676,6 @@ class ToolsUnitTest : TestCase() {
         assertNull("Should not have required array (all params optional for pagination)", schema[SchemaConstants.REQUIRED])
     }
 
-    fun testSearchTextToolSchema() {
-        val tool = SearchTextTool()
-
-        assertEquals(ToolNames.SEARCH_TEXT, tool.name)
-        assertNotNull(tool.description)
-
-        val schema = tool.inputSchema
-        assertEquals(SchemaConstants.TYPE_OBJECT, schema[SchemaConstants.TYPE]?.jsonPrimitive?.content)
-
-        val properties = schema[SchemaConstants.PROPERTIES]?.jsonObject
-        assertNotNull(properties)
-
-        assertNotNull("Should have project_path property", properties?.get(ParamNames.PROJECT_PATH))
-        assertNotNull("Should have query property", properties?.get(ParamNames.QUERY))
-        assertNotNull("Should have context property", properties?.get(ParamNames.CONTEXT))
-        assertNotNull("Should have caseSensitive property", properties?.get(ParamNames.CASE_SENSITIVE))
-        assertNotNull("Should have limit property", properties?.get(ParamNames.LIMIT))
-        assertNotNull("Should have cursor property", properties?.get("cursor"))
-        assertNotNull("Should have pageSize property", properties?.get("pageSize"))
-
-        assertNull("Should not have anyOf (incompatible with Anthropic API)", schema["anyOf"])
-        assertNull("Should not have required array (all params optional for pagination)", schema[SchemaConstants.REQUIRED])
-    }
-
     fun testNewSearchToolsAreRegistered() {
         val registry = ToolRegistry()
         registry.registerBuiltInTools()
@@ -714,10 +688,6 @@ class ToolsUnitTest : TestCase() {
         val findFileTool = registry.getTool(ToolNames.FIND_FILE)
         assertNotNull("ide_find_file should be registered", findFileTool)
         assertEquals(ToolNames.FIND_FILE, findFileTool?.name)
-
-        val searchTextTool = registry.getTool(ToolNames.SEARCH_TEXT)
-        assertNotNull("ide_search_text should be registered", searchTextTool)
-        assertEquals(ToolNames.SEARCH_TEXT, searchTextTool?.name)
     }
 
 
@@ -819,43 +789,6 @@ class ToolsUnitTest : TestCase() {
         val properties = tool.inputSchema[SchemaConstants.PROPERTIES]?.jsonObject
         assertNotNull("Should have properties", properties)
         assertNotNull("Should have maxResults property", properties?.get("maxResults"))
-    }
-
-    // ── isExcludedPath pure logic tests ─────────────────────────────────────
-
-    fun testIsExcludedPathDetectsBuildDirs() {
-        assertTrue("bin/ should be excluded",     isExcludedPath("bin/Main.class"))
-        assertTrue("build/ should be excluded",   isExcludedPath("build/libs/app.jar"))
-        assertTrue("out/ should be excluded",     isExcludedPath("out/production/Main.class"))
-        assertTrue(".gradle/ should be excluded", isExcludedPath(".gradle/cache/file.jar"))
-    }
-
-    fun testIsExcludedPathDetectsVenvDirs() {
-        // Root-level venv dirs
-        assertTrue(".venv/ should be excluded",   isExcludedPath(".venv/lib/python3.11/site-packages/flask/__init__.py"))
-        assertTrue("venv/ should be excluded",    isExcludedPath("venv/lib/python3.11/site-packages/flask/__init__.py"))
-        assertTrue(".env/ should be excluded",    isExcludedPath(".env/lib/python3.11/site-packages/flask/__init__.py"))
-        assertTrue("env/ should be excluded",     isExcludedPath("env/lib/python3.11/site-packages/flask/__init__.py"))
-        // Nested venv dirs (e.g. multi-module projects like python-services/.venv/)
-        assertTrue("nested .venv/ should be excluded", isExcludedPath("python-services/.venv/lib/python3.13/site-packages/h11/_writers.py"))
-        assertTrue("nested venv/ should be excluded",  isExcludedPath("backend/venv/lib/python3.11/flask/__init__.py"))
-    }
-
-    fun testIsExcludedPathDetectsNodeModules() {
-        assertTrue("node_modules/ should be excluded",        isExcludedPath("node_modules/@types/react/index.d.ts"))
-        assertTrue("nested node_modules/ should be excluded", isExcludedPath("packages/ui/node_modules/react/index.js"))
-    }
-
-    fun testIsExcludedPathDetectsWorktrees() {
-        assertTrue(".worktrees/ should be excluded",        isExcludedPath(".worktrees/feature-branch/src/Main.kt"))
-        assertTrue(".claude/worktrees/ should be excluded", isExcludedPath(".claude/worktrees/fix-123/src/Main.kt"))
-    }
-
-    fun testIsExcludedPathAllowsSourcePaths() {
-        assertFalse("src/ should not be excluded",        isExcludedPath("src/main/kotlin/Foo.kt"))
-        assertFalse("nested bin path should not match",   isExcludedPath("src/bin/config.txt"))
-        assertFalse("nested build path should not match", isExcludedPath("src/build/notes.md"))
-        assertFalse("root file should not be excluded",   isExcludedPath("README.md"))
     }
 
 }

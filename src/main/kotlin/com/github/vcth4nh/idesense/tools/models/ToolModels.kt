@@ -392,29 +392,3 @@ data class FileMatch(
     val path: String,
     val directory: String
 )
-
-// ide_search_text output
-@OptIn(ExperimentalSerializationApi::class)
-@Serializable
-data class SearchTextResult(
-    val matches: List<TextMatch>,
-    val query: String,
-    val nextCursor: String? = null,
-    val hasMore: Boolean = false,
-    val totalCollected: Int = 0,
-    val offset: Int = 0,
-    val pageSize: Int = 0,
-    val stale: Boolean = false,
-    // The files that the search skipped because of their size (#374). Omitted from the JSON when null.
-    @EncodeDefault(EncodeDefault.Mode.NEVER)
-    val notes: List<String>? = null
-)
-
-@Serializable
-data class TextMatch(
-    val file: String,
-    val line: Int,
-    val column: Int,
-    val context: String,       // line content
-    val contextType: String    // "CODE", "COMMENT", "STRING_LITERAL"
-)

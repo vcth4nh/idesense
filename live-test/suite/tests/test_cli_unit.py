@@ -296,7 +296,7 @@ class RowSnapshotTest(unittest.TestCase):
                "documentation": "prose", "signature": "func A()"}
         self.assertEqual({"matches": [{"file": "a.go", "line": 1, "column": 1, "contextType": "CODE"}],
                           "signature": "func A()"},
-                         row_snapshot({"id": "s", "tool": "ide_search_text"}, raw, "/p", product=True))
+                         row_snapshot({"id": "s", "tool": U}, raw, "/p", product=True))
 
     def test_harness_errors_pass_through_every_mode(self):
         for mode in ("exact", "ordered", "shape"):
@@ -377,7 +377,7 @@ class RowProblemsTest(unittest.TestCase):
 
     def test_cursor_source_must_have_the_same_tool(self):
         self.assertEqual("b: cursorFrom must name a row of the same tool",
-                         self.one(self.CANARY, self.PAGE1, {"id": "b", "tool": "ide_search_text", "params": {},
+                         self.one(self.CANARY, self.PAGE1, {"id": "b", "tool": "ide_find_class", "params": {},
                                                             "compare": "shape", "cursorFrom": "a"}))
 
     def test_chained_row_must_be_a_shape_row(self):

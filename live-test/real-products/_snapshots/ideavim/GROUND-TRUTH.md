@@ -34,18 +34,6 @@ pin.
   `com.jetbrains.intellij.tools:ide-starter-squashed`). The tool gives the same 4. One of the
   three is a compiled class with no source file, `AnAction.class`. Until the fix of #316, the
   tool gave `internal_error` for this query.
-- **ideavim: `search-text-matchpairs-strings` has 6 matches.** They are the 6 lines of Find in
-  Files with the filter "In String Literals". One of them is `doc/set-commands.md`, line 67, a
-  line in a Markdown code fence. It has the label `STRING_LITERAL`, and the Find tool window
-  lists it below "Usage in string constants".
-- **ideavim: `search-text-matchpairs` and `search-text-matchpairs-code` equal Find in Files
-  (#317).** `search-text-matchpairs` gives 17 lines in 11 files. Find in Files with "Match case"
-  and "Words" gives "18 matches in 11 files": line 75 of
-  `vim-engine/src/main/kotlin/com/maddyhome/idea/vim/api/OptionProperties.kt` has two matches,
-  and the tool keeps one match for each line. `search-text-matchpairs-code` gives 9 lines, the 9
-  matches of Find in Files with "Except Comments and String Literals". Both rows have line 28 of
-  `ideavim-common/src/main/resources/dictionaries/ideavim.dic`, a file of the type `Dictionary`,
-  which has no word indexer.
 
 ## Parked rows
 

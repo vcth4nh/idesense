@@ -70,12 +70,6 @@ These results look wrong, but the IDE returns the same. Do not change the probe 
   not resolve symbol definition". The columns are those of a tool call: GoLand counts the tab
   of the indent as 4 columns (see "Columns" in
   [live-test/README.md](../../../README.md#throwaway-ide-with-a-display)).
-- **`ide_search_text` rows.** The search-text rows pin the approved deviation
-  "`ide_search_text`: one match for each line, and the context filter" (see "Where a tool differs
-  from the IDE on purpose" in
-  [docs/ARCHITECTURE.md](../../../../docs/ARCHITECTURE.md#where-a-tool-differs-from-the-ide-on-purpose)).
-  `search-text-tailscale-code` has matches in `go.mod`, `go.sum` and an HTML file. The label
-  of a match that is not in a comment and not in a string literal is `CODE`.
 - **More types than methods.** `impls-Validator` has 24 types and `impls-Validator.Validate`
   has 21 methods. Three types get the method from an embedded type, and that method is
   already in the list. With the library scope the two anchors gave 1,947 types and 1,933

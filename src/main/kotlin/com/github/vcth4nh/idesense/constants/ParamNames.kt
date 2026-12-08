@@ -42,8 +42,6 @@ object ParamNames {
     // Symbol search parameters
     const val QUERY = "query"
     const val LIMIT = "limit"
-    const val CONTEXT = "context"
-    const val CASE_SENSITIVE = "caseSensitive"
 
     // Preview parameters
     const val FULL_ELEMENT_PREVIEW = "fullElementPreview"

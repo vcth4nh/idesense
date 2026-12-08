@@ -19,6 +19,10 @@ The changelog of the older project, from before the rebrand to IdeSense, is in
   IDEA, PHP in PhpStorm, and SQL. The tool is on by default, and the plugin lists it when a
   language has the analysis in the IDE.
 
+### Removed
+- This release removes the tool `ide_search_text`. A calling agent can use its own text search
+  instead, for example grep.
+
 ### Fixed
 - The `notes` entry of `ide_find_usages` for a symbol that overrides or implements a base
   declaration now also says that a usage with `match: BASE` can refer to another declaration that
@@ -38,14 +42,6 @@ The changelog of the older project, from before the rebrand to IdeSense, is in
 - A platform `IndexNotReadyException` that code of the IDE throws inside a tool call gives the
   error `index_not_ready` with the wait instruction, and a warning in the log. Before, the call
   gave `internal_error` and an error record in the log (#399).
-- `ide_search_text` takes its lines from the Find in Files engine of the IDE, with "Words" on and
-  "Match case" set by `caseSensitive`. The word index search before did not find a word directly
-  after an escape such as `\n` in a string (#309), a line in a file whose file type has no word
-  indexer (#317), or a line in a Kotlin file in no source root (#328). It gave no line for a query
-  with `$`, and it took a word directly after `$` as a match (#374). The scope is "In Project",
-  without the folders of the folder name filter. A search that the IDE cancels, or an error inside
-  the search, now fails the call. The first page has a `notes` entry for each file that the search
-  skipped because of its size.
 - `ide_type_hierarchy` gives the `name` `anonymous` to a class that has no name and no text in
   the type hierarchy of the IDE, for example a TypeScript class expression. Go to Implementation
   shows such a class as `anonymous`. Before, the `name` was the first 60 characters of the source
