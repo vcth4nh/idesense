@@ -38,6 +38,12 @@ These results look wrong, but the IDE returns the same. Do not change the probe 
   `isNil`. `ide_find_usages` at the same position gives 41 imports and 78 references in 60
   enclosing scopes. The two tools group the call sites in different ways (nested functions,
   test callbacks), so the call hierarchy has 59 callers that are no FILE node.
+- **nest: `hier-sub-Server` has 6 class expressions (#304).** The tool gives 15 subtypes, as
+  the Type Hierarchy window of WebStorm shows. The 6 class expressions of
+  `packages/microservices/test/nest-microservice.spec.ts` (`new (class extends Server { ... })()`)
+  have the name `anonymous`, `qualifiedName` null and the `enclosingScope` `["strategy"]`, the
+  variable that holds the instance. The window shows these nodes with an icon and no text (see
+  "`ide_type_hierarchy`: the name `anonymous`" in `docs/ARCHITECTURE.md`).
 
 ## Parked rows
 
@@ -52,11 +58,6 @@ These results look wrong, but the IDE returns the same. Do not change the probe 
   two calls had the first-call form, and `explain-Catch-pos` gave the parameter type
   `Type<any> | Abstract<any>[]` (the text of Quick Documentation) for the source
   `Array<Type<any> | Abstract<any>>`.
-- `hier-sub-Server` (#304): 15 subtypes, as the Type Hierarchy window of WebStorm shows.
-  The 6 anonymous classes of `packages/microservices/test/nest-microservice.spec.ts` get the
-  first 60 characters of their source text as `name`, and `strategy` (the variable that holds
-  the instance) as `qualifiedName`. The window shows these nodes with no text. The row has
-  `compare` `shape`, because its result holds source text.
 - `super-ExpressAdapter.listen-deep-chain` (#305): the result has one of the three
   overloads of `AbstractHttpAdapter.listen` (`packages/core/adapters/http-adapter.ts`, lines
   132-134), and the line changes between IDE sessions (132, 133 or 134). The gutter marker of

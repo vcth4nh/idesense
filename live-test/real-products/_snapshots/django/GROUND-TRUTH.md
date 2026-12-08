@@ -40,11 +40,14 @@ The window observations are from PyCharm 2026.3.0.1 (PY-263.7307.329) on 2026-11
   attributes from `PyClass.getInstanceAttributes()` (bytecode of
   `intellij.python.community.impl.jar`, build 263.7307.329). The row
   `file-structure-operations.base.py` is not in the input files for this reason.
-- **django: parked rows.** `impls-Field`, `hier-sub-Field`, `find-class-Node`,
-  `find-class-QuSe-fuzzy` and `hier-sub-BaseCommand-production-scope` are parked with #176: a
-  class declared in a function gets the qualified name of the function. The rows
-  `impls-BaseDatabaseOperations`, `hier-sub-BaseCache-production-scope` and
-  `find-class-DaOp-fuzzy` have no such class and are blessed. `def-DEBUG-via-lazy-settings`
+- **django: classes declared in a function (#176).** Such a class has `qualifiedName` null.
+  `impls-Field` and `hier-sub-Field` give 122 classes, 16 of them declared in a test method.
+  `hier-sub-BaseCommand-production-scope` gives 87, with 20. `find-class-Node` gives 8, with 2,
+  and `find-class-QuSe-fuzzy` gives 28, with 2. The type hierarchy rows give the
+  `enclosingScope` of such a class, for example `["SchemaEditorTests",
+  "test_effective_default_callable"]`. `ide_find_class` and `ide_find_implementations` give no
+  `enclosingScope`.
+- **django: parked rows.** `def-DEBUG-via-lazy-settings`
   (`settings.DEBUG`: the tool gives an error, "Choose Declaration" lists 4 results by name only)
   and `def-jQuery-into-vendored-js` (the tool gives the first of 2 declarations of `jQuery`) are
   parked with #178. `usage-get_valid_filename` is parked with #186: the usage in the doctest of

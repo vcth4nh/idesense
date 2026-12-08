@@ -78,16 +78,15 @@ The window observations used IntelliJ IDEA 2026.3 (IU-263.7307.200).
   The list shows `{...}` for the body of a lambda, also when the body is an expression: the
   source is `request -> new HandlerExecutionChain(new Object())`. For a nested class the tool
   gives only the name of the class, and the list shows "Name in Outer" (7 of the 21 entries).
-- **spring-framework: parked rows.** Each of these rows shows an open defect (see "Parked
-  rows" in `live-test/CONVENTIONS.md`).
-  - `hier-sub-BeanPostProcessor-d20` (#304): the anonymous class at
-    `GenericApplicationContextTests.java`, line 615, gets the `qualifiedName`
-    `org.springframework.beans.factory.support.BeanDefinitionBuilder#setRole`, a method of
-    another class. Go to Implementation shows it as "Anonymous in
-    refreshForAotRegisterProxyHint() in GenericApplicationContextTests".
-  - `hier-sub-ApplicationContext-d20` and `hier-sub-AbstractApplicationContext-d20` (#304): each
-    tree has 8 Java anonymous classes and 1 local class (`TestContext`) in test sources. Each of
-    these classes gets the method that holds it as `qualifiedName`, for example
-    `org.springframework.context.event.PayloadApplicationEventTests#payloadObjectWithPayloadType`.
-    The rows with the suffix `-production-scope` give the same two trees with the scope
-    `production`. They have no anonymous class and no local class, and they are blessed.
+- **spring-framework: the `-d20` type hierarchies have classes with no qualified name (#304).**
+  `hier-sub-BeanPostProcessor-d20` gives 83 subtypes, `hier-sub-ApplicationContext-d20` 38 and
+  `hier-sub-AbstractApplicationContext-d20` 28. 14, 9 and 9 of them are in test sources and
+  have no qualified name of their own: Java anonymous classes, one Kotlin object expression and
+  the local class `TestContext`. Each of them has `qualifiedName` null and an `enclosingScope`
+  with the names around it, for example `["GenericApplicationContextTests",
+  "refreshForAotRegisterProxyHint"]` for the anonymous class at
+  `GenericApplicationContextTests.java`, line 615. The name of a node is the first part of the
+  text of its node in the Type Hierarchy window (`ClassLikePsi.descriptorDisplayName`):
+  `Anonymous class` for an anonymous class or an object expression. The rows with the suffix
+  `-production-scope` give the same trees with the scope `production`, with none of these
+  classes.
