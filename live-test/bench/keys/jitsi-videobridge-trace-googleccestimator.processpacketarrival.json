@@ -63,7 +63,6 @@
       "jitsi-media-transform/src/main/kotlin/org/jitsi/nlj/util/DataSize.kt:30",
       "jitsi-media-transform/src/main/kotlin/org/jitsi/nlj/util/DataSize.kt:34",
       "jitsi-media-transform/src/main/kotlin/org/jitsi/nlj/util/DataSize.kt:37",
-      "jitsi-media-transform/src/main/kotlin/org/jitsi/nlj/util/DataSize.kt:97",
       "jitsi-media-transform/src/main/kotlin/org/jitsi_modified/impl/neomedia/rtp/remotebitrateestimator/config/OveruseDetectorConfig.kt:23"
     ],
     "forbidden": [
@@ -80,6 +79,7 @@
     ],
     "not_counted": [
       "jitsi-media-transform/src/main/kotlin/org/jitsi/nlj/rtp/bandwidthestimation/BandwidthEstimator.kt:93",
+      "jitsi-media-transform/src/main/kotlin/org/jitsi/nlj/util/DataSize.kt:97",
       "jitsi-media-transform/src/main/kotlin/org/jitsi/nlj/util/DataSize.kt:98",
       "jitsi-media-transform/src/main/kotlin/org/jitsi_modified/impl/neomedia/rtp/remotebitrateestimator/config/OveruseDetectorConfig.kt:27"
     ]
@@ -89,7 +89,7 @@
     "rule": "The start calls an abstract method whose override in `GoogleCcEstimator` reaches 42 Java methods up to 5 calls deep; a logging setting of the checkout turns off the time-series blocks, and the getters that the compiler makes and the constructors of the objects that the call makes also count."
   },
   "key_file": null,
-  "source": "The derivation is a Python program that computes the forward reachability over the bytecode of the compiled code, with the class of the receiver fixed to `GoogleCcEstimator` and a class hierarchy analysis for the other calls; it drops the calls inside the time-series blocks, keeps the constructors that the source writes, and maps each method to its declaration line, which gives the 55 required lines. The second method is a run-time trace of the real code path: 150000 calls on 50 real estimators in ten stream shapes saw 55 of the 55 required lines and no forbidden line.",
+  "source": "The derivation is a Python program that computes the forward reachability over the bytecode of the compiled code, with the class of the receiver fixed to `GoogleCcEstimator` and a class hierarchy analysis for the other calls; it drops the calls inside the time-series blocks, keeps the constructors that the source writes, and maps each method to its declaration line, which gives 55 lines. One of them, the name line of the extension property Int.bytes, is not counted, so 54 lines are required. The second method is a run-time trace of the real code path: 150000 calls on 50 real estimators in ten stream shapes saw 54 of the 54 required lines and no forbidden line.",
   "conventions": 6,
   "chains": {
     "jitsi-media-transform/src/main/java/org/jitsi_modified/impl/neomedia/rtp/remotebitrateestimator/AimdRateControl.java:98": "AimdRateControl.changeBitrate calls AimdRateControl.additiveRateIncrease at jitsi-media-transform/src/main/java/org/jitsi_modified/impl/neomedia/rtp/remotebitrateestimator/AimdRateControl.java:168.",
@@ -156,12 +156,12 @@
     "jitsi-media-transform/src/main/kotlin/org/jitsi/nlj/util/DataSize.kt:30": "A constructor is a function. DataSizeKt.getBytes makes a DataSize object at jitsi-media-transform/src/main/kotlin/org/jitsi/nlj/util/DataSize.kt:98, so its constructor (declared on this line) runs.",
     "jitsi-media-transform/src/main/kotlin/org/jitsi/nlj/util/DataSize.kt:34": "BitrateTracker.update calls DataSize.getBits at jitsi-media-transform/src/main/kotlin/org/jitsi/nlj/util/BitrateTracker.kt:47. It is the getter that the compiler makes for the property on this line.",
     "jitsi-media-transform/src/main/kotlin/org/jitsi/nlj/util/DataSize.kt:37": "GoogleCcEstimator.doProcessPacketArrival calls DataSize.getBytes at jitsi-media-transform/src/main/kotlin/org/jitsi/nlj/rtp/bandwidthestimation/GoogleCcEstimator.kt:82. It is the getter that the compiler makes for the property on this line.",
-    "jitsi-media-transform/src/main/kotlin/org/jitsi/nlj/util/DataSize.kt:97": "RemoteBitrateEstimatorAbsSendTime.incomingPacketInfo calls DataSizeKt.getBytes at jitsi-media-transform/src/main/java/org/jitsi_modified/impl/neomedia/rtp/remotebitrateestimator/RemoteBitrateEstimatorAbsSendTime.java:240. It is the getter of the extension property Int.bytes; the property name is on this line, and its get() on the next line.",
+    "jitsi-media-transform/src/main/kotlin/org/jitsi/nlj/util/DataSize.kt:97": "RemoteBitrateEstimatorAbsSendTime.incomingPacketInfo calls DataSizeKt.getBytes at jitsi-media-transform/src/main/java/org/jitsi_modified/impl/neomedia/rtp/remotebitrateestimator/RemoteBitrateEstimatorAbsSendTime.java:240, the getter of the extension property Int.bytes. Its name is on this line and its get() on line 98. The conventions do not decide between the name line of a property and the line of its explicit accessor, so both lines are not counted.",
     "jitsi-media-transform/src/main/kotlin/org/jitsi/nlj/util/DataSize.kt:98": "The get() of the extension property Int.bytes (DataSize.kt:97 holds its name). The conventions do not decide between the line of an explicit accessor and the name line of its property.",
     "jitsi-media-transform/src/main/kotlin/org/jitsi_modified/impl/neomedia/rtp/remotebitrateestimator/config/OveruseDetectorConfig.kt:23": "OverUseDetectorOptions.<init> calls OveruseDetectorConfig.Companion.getInitialThreshold at jitsi-media-transform/src/main/java/org/jitsi_modified/impl/neomedia/rtp/remotebitrateestimator/OverUseDetectorOptions.java:41. It is the getter that the compiler makes for the property on this line.",
     "jitsi-media-transform/src/main/kotlin/org/jitsi_modified/impl/neomedia/rtp/remotebitrateestimator/config/OveruseDetectorConfig.kt:27": "It runs only in the class initializer of OveruseDetector (jitsi-media-transform/src/main/java/org/jitsi_modified/impl/neomedia/rtp/remotebitrateestimator/OveruseDetector.java:50), at the first use of that class in the process. Code that runs only to load a class at its first use does not count."
   },
-  "hidden": "processPacketArrival is a template method of the abstract BandwidthEstimator: it calls the abstract doProcessPacketArrival, whose override in GoogleCcEstimator calls the Java delay-based and loss-based estimators, and from there 42 Java methods, at a depth of up to 5 calls. The time-series blocks are off by jvb/lib/logging.properties. Getters that the compiler makes (DataSize.bytes, DataSize.bits, Int.bytes, a config getter of a companion) and the constructors of the objects that the call makes (a new detector after a reset or a timeout, the bitrate tracker, DataSize) are part of the answer.",
+  "hidden": "processPacketArrival is a template method of the abstract BandwidthEstimator: it calls the abstract doProcessPacketArrival, whose override in GoogleCcEstimator calls the Java delay-based and loss-based estimators, and from there 42 Java methods, at a depth of up to 5 calls. The time-series blocks are off by jvb/lib/logging.properties. Getters that the compiler makes (DataSize.bytes, DataSize.bits, a config getter of a companion) and the constructors of the objects that the call makes (a new detector after a reset or a timeout, the bitrate tracker, DataSize) are part of the answer. The getter of the extension property Int.bytes runs too, but its two lines, the name line and the line of its get(), are not counted.",
   "naive": "A call hierarchy (callees) of processPacketArrival stops at the abstract doProcessPacketArrival and lists the time-series calls. A text search for the class names finds the same-name classes of the other engine (bandwidthestimation2: AimdRateControl, SendSideBandwidthEstimation, InterArrivalDelta). Neither gives the Kotlin getters, and a plain callee list does not show which constructors the source writes.",
   "inputs": []
 }
