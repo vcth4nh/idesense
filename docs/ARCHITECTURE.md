@@ -66,6 +66,14 @@ repository, and an entry here.
 - **`ide_type_hierarchy` with `direction: both`.** The result is the union of the supertypes walk
   and the subtypes walk, as two lists, not the combined tree of the IDE. See
   [Why `direction: both` is a union](#why-direction-both-is-a-union) (`TypeHierarchyTool`).
+- **`ide_type_hierarchy`: the name `anonymous`.** The Type Hierarchy window of WebStorm shows a
+  TypeScript class expression (`new (class extends Server { ... })()`) with an icon and no text,
+  and the class has no name. A result has no icon, so the tool gives the node the name
+  `anonymous`, the text of the Go to Implementation list for the same class (#304)
+  (`ClassLikePsi.descriptorDisplayName`, `ClassLikePsi.NO_NAME`). A node with a text in the
+  hierarchy keeps that text (a Java anonymous class: `Anonymous class`), and a class with an empty
+  name keeps it (a PHP anonymous class). `ide_call_hierarchy` takes its names from the same
+  function.
 - **The order of same-name symbols.** `ide_find_symbol` and the name anchors put declarations before
   values (field, variable, property, constant, parameter), then a symbol in a file of its own name,
   then sort by file, line and column (`SameNameSymbolOrder`). The popup sorts by proximity to the file

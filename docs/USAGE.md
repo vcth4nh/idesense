@@ -1351,6 +1351,7 @@ Retrieves a depth-limited type hierarchy (supertypes and subtypes) for a class o
 - `supertypes` is a tree. Each entry has its own `supertypes` list, down to `maxDepth` levels. The list is `null` when the entry has none.
 - `subtypes` is one flat list of the subtypes, up to `maxDepth` levels. Its entries have no `supertypes` and no link to their parent.
 - Each entry also has `line`, `column` and `enclosingScope`. `enclosingScope` is `null` when `qualifiedName` has a value. An entry for a file or a directory (no qualified name) has an empty list.
+- `name` is the text of the node in the type hierarchy of the IDE, else the name of the class. A class with neither, for example a TypeScript class expression, has the name `anonymous`, as Go to Implementation shows it.
 
 **Kind Values:**
 - `CLASS` - Concrete class
