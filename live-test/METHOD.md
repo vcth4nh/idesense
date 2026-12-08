@@ -457,7 +457,8 @@ Apart from the content of its arm (section 5.2), the agent gets only the task an
 - **Tools.** The agent has each normal tool of Claude Code: the shell, the file tools and the
   search tools. No arm takes a tool away. Only the memory probe (section 5.6) runs with no tools.
 - **Tree.** The tree is at a neutral path, the slot path. The path has no word that tells the
-  agent of a benchmark. The benchmark IDE has the same tree open at the same path.
+  agent of a benchmark. The benchmark IDE has the same tree open at the same path. The folders of
+  each benchmark IDE are at a neutral path too, because a tool result can hold such a path.
 - **Proxy.** The container reaches the IDE only through a filter proxy. The proxy passes the
   tools that the plugin enables by default. So the plugin arm has no rename, no file move, no
   plugin install, no restart and no file read through the IDE.
