@@ -46,6 +46,10 @@ The changelog of the older project, from before the rebrand to IdeSense, is in
   without the folders of the folder name filter. A search that the IDE cancels, or an error inside
   the search, now fails the call. The first page has a `notes` entry for each file that the search
   skipped because of its size.
+- `ide_type_hierarchy` gives the `name` `anonymous` to a class that has no name and no text in
+  the type hierarchy of the IDE, for example a TypeScript class expression. Go to Implementation
+  shows such a class as `anonymous`. Before, the `name` was the first 60 characters of the source
+  text of the class, with its line breaks (#304).
 
 ## [2.2.1] - 2026-12-02
 

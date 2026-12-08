@@ -35,6 +35,13 @@ import com.intellij.psi.PsiNamedElement
  */
 internal object ClassLikePsi {
 
+    /**
+     * The name of a hierarchy node whose element has no name and no text in the IDE hierarchy, for
+     * example a TypeScript class expression. Go to Implementation lists such a class as `anonymous`
+     * (#304).
+     */
+    const val NO_NAME = "anonymous"
+
     private fun loadClass(fqn: String): Class<*>? = runCatching { Class.forName(fqn) }.getOrNull()
 
     // Class-like types
@@ -71,12 +78,13 @@ internal object ClassLikePsi {
      * collect only sections sharing the first section's attributes.
      *
      * Falls back to `PsiNamedElement.name` when the descriptor has no
-     * highlighted text (e.g. synthetic descriptors from the Rust fallback).
+     * highlighted text (e.g. synthetic descriptors from the Rust fallback),
+     * and to [NO_NAME] when the element has no name either.
      */
     fun descriptorDisplayName(descriptor: HierarchyNodeDescriptor, psi: PsiElement): String {
         val name = runCatching { extractPrimaryText(descriptor) }.getOrNull()
         if (!name.isNullOrBlank()) return name.trim()
-        return (psi as? PsiNamedElement)?.name ?: psi.text.take(60)
+        return (psi as? PsiNamedElement)?.name ?: NO_NAME
     }
 
     private fun extractPrimaryText(descriptor: HierarchyNodeDescriptor): String? {
