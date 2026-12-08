@@ -139,6 +139,9 @@ internal object SliceTreeWalker {
                     if (!timeUp.get()) throw e
                     return
                 } catch (e: Exception) {
+                    // At the end of the time budget the exception can come from the cancelled
+                    // indicator: finish() gives the row its data and the mark TIME.
+                    if (timeUp.get()) return
                     fail(row, e)
                 }
                 queue.removeFirst()

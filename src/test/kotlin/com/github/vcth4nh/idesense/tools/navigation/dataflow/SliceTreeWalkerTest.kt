@@ -260,6 +260,12 @@ class SliceTreeWalkerTest : BasePlatformTestCase() {
         assertTrue("The cancel did not reach the held search", hold.interrupted)
     }
 
+    // A CancellationException that is not a ProcessCanceledException goes on to the caller.
+    fun testACancellationExceptionOfARowGoesOn() {
+        val error = runCatching { walk(scriptedTree(failure = Failure(row = "b", step = Step.CANCELLED))) }.exceptionOrNull()
+        assertTrue("Expected a CancellationException, got $error", error is CancellationException)
+    }
+
     // The search for the children of one row throws: that row gets truncated=true, and the walk
     // gives the other rows and their children.
     fun testARowWhoseChildrenFailKeepsTheOtherRows() {
@@ -358,7 +364,7 @@ class SliceTreeWalkerTest : BasePlatformTestCase() {
 
     private fun rows(node: DataFlowNode): List<DataFlowNode> = listOf(node) + node.children.orEmpty().flatMap(::rows)
 
-    private enum class Step { TEXT, CHILDREN }
+    private enum class Step { TEXT, CHILDREN, CANCELLED }
 
     /** The step of the row with the name [row] that throws. */
     private class Failure(val row: String, val step: Step)
@@ -405,6 +411,7 @@ class SliceTreeWalkerTest : BasePlatformTestCase() {
 
         override fun processChildren(processor: Processor<in SliceUsage>) {
             if (target === script.failing && script.step == Step.CHILDREN) throw IllegalStateException("The test search fails")
+            if (target === script.failing && script.step == Step.CANCELLED) throw java.util.concurrent.CancellationException("The test search is cancelled")
             val children = ReadAction.compute<List<SliceUsage>, Throwable> {
                 script.children[target].orEmpty().map { ScriptedUsage(it, this) }
             }

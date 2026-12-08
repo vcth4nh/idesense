@@ -302,8 +302,9 @@ Works for all languages (each plugin registers its own `QueryExecutor`).
 **Registration flow** (`ToolRegistry`, during `McpServerService` init):
 1. `registerUniversalTools()` — tools that work in every IDE (incl. `ide_refactor_rename`,
    `ide_sync_files`, `ide_find_implementations`, `ide_install_plugin`/`ide_restart`)
-2. `registerLanguageNavigationTools()` — the hierarchy tools, and `ide_find_super_methods`
-   (gated by `LanguageServices.hasAnySuperMethodsProvider()`)
+2. `registerLanguageNavigationTools()` — the hierarchy tools, `ide_find_super_methods`
+   (gated by `LanguageServices.hasAnySuperMethodsProvider()`) and `ide_data_flow`
+   (gated by `SliceProviders.languageNames()`)
 
 ## Hierarchy Tools (IDE Extension-Point Delegation)
 
@@ -514,7 +515,7 @@ languages, for example `JavaSliceUsage.computeText` and `KotlinSliceUsage.comput
 is the line number only when `UsageInfo2UsageAdapter.computeText` takes the chunks of
 `ChunkExtractor`: a text file with a document, and a usage with a navigation offset. Then the tool
 drops chunk 0. Else chunk 0 is the element text (no document) or the kind and the name of the
-element (a binary file), and it stays. The tool also drops the chunk that Java and Kotlin put
+element (a binary file), and it stays. The tool also drops the chunk that Java, Kotlin and PHP put
 after chunk 0 (`FontUtil.spaceAndThinSpace()`, a space and a thin space). So `text`
 keeps the additions of the language plugin: the location (`in X.set(String)`), the Java
 ` (filter: …)` text, and the Kotlin `(Tracking lambda parameter)` text. `expression` is the text of

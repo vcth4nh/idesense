@@ -33,6 +33,6 @@ class SliceRowsUnitTest : TestCase() {
 
     private companion object {
         // FontUtil.spaceAndThinSpace() with a font that has the thin space.
-        const val SEPARATOR = "  "
+        const val SEPARATOR = " \u2009"
     }
 }

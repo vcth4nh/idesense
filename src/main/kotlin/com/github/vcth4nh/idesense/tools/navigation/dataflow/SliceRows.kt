@@ -15,8 +15,8 @@ internal object SliceRows {
 
     /**
      * The row text of the IDE without the line number. With [lineNumberFirst], chunk 0 is the line
-     * number; else chunk 0 is the element text or the kind of the element, and it stays. The Java
-     * and Kotlin rows put [separator] after chunk 0 (`FontUtil.spaceAndThinSpace`); it is dropped.
+     * number; else chunk 0 is the element text or the kind of the element, and it stays. The Java,
+     * Kotlin and PHP rows put [separator] after chunk 0 (`FontUtil.spaceAndThinSpace`); it is dropped.
      */
     fun joinRowChunks(chunkTexts: List<String>, lineNumberFirst: Boolean, separator: String): String {
         val rest = chunkTexts.drop(1).let { if (it.firstOrNull() == separator) it.drop(1) else it }

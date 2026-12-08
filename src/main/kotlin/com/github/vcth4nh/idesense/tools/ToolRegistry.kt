@@ -241,7 +241,8 @@ class ToolRegistry {
      * (Java, Kotlin, Python, JavaScript/TypeScript, PHP, Rust).
      *
      * Tools are registered when at least one language handler is available
-     * for the tool's functionality.
+     * for the tool's functionality. `ide_data_flow` needs a slice provider, and not each of
+     * these languages has one.
      */
     private fun registerLanguageNavigationTools() {
         for (tool in languageNavigationTools) {
