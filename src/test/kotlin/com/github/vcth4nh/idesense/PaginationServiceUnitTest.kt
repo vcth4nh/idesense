@@ -1,5 +1,6 @@
 package com.github.vcth4nh.idesense
 
+import com.github.vcth4nh.idesense.exceptions.SearchTargetInvalidatedException
 import com.github.vcth4nh.idesense.server.PaginationService
 import junit.framework.TestCase
 import kotlinx.coroutines.CoroutineScope
@@ -220,12 +221,12 @@ class PaginationServiceUnitTest : TestCase() {
         assertFalse(result.page.hasMore)
     }
 
-    fun testExtenderFailureReturnsSearchInvalidated() = runBlocking {
+    fun testLostTargetReturnsSearchInvalidated() = runBlocking {
         val service = createTestService()
         // Use more results than pageSize so extension is NOT triggered on first page
         val initial = (1..5).map { PaginationService.SerializedResult("key$it", JsonPrimitive("data$it")) }
         val extender: suspend (Set<String>, Int) -> List<PaginationService.SerializedResult> = { _, _ ->
-            throw IllegalStateException("Target element no longer valid")
+            throw SearchTargetInvalidatedException()
         }
         val token = service.createCursor("tool", initial, initial.map { it.key }.toSet(), extender, 42L, "/project")
         // First page: offset=0, pageSize=3 → 0+3 < 5 → no extension
@@ -235,6 +236,27 @@ class PaginationServiceUnitTest : TestCase() {
         val result = service.getPage(p1.page.nextCursor!!, 3, "/project", 42L)
         assertTrue(result is PaginationService.GetPageResult.Error)
         assertEquals(PaginationService.CursorError.SEARCH_INVALIDATED, (result as PaginationService.GetPageResult.Error).reason)
+        assertTrue((result as PaginationService.GetPageResult.Error).message.contains("file changes"))
+    }
+
+    fun testOtherExtenderFailureNamesTheFailure() = runBlocking {
+        val service = createTestService()
+        // Use more results than pageSize so extension is NOT triggered on first page
+        val initial = (1..5).map { PaginationService.SerializedResult("key$it", JsonPrimitive("data$it")) }
+        val extender: suspend (Set<String>, Int) -> List<PaginationService.SerializedResult> = { _, _ ->
+            throw IllegalStateException("boom")
+        }
+        val token = service.createCursor("tool", initial, initial.map { it.key }.toSet(), extender, 42L, "/project")
+        // First page: offset=0, pageSize=3 → 0+3 < 5 → no extension
+        val p1 = service.getPage(token, 3, "/project", 42L) as PaginationService.GetPageResult.Success
+        assertEquals(3, p1.page.items.size)
+        // Second page: offset=3, pageSize=3 → 3+3 >= 5 → extension triggered → fails
+        val result = service.getPage(p1.page.nextCursor!!, 3, "/project", 42L)
+        assertTrue(result is PaginationService.GetPageResult.Error)
+        val message = (result as PaginationService.GetPageResult.Error).message
+        assertEquals(PaginationService.CursorError.SEARCH_FAILED, result.reason)
+        assertTrue(message, message.contains("IllegalStateException: boom"))
+        assertFalse(message, message.contains("file changes"))
     }
 
     // --- BUG-1: hasMore=false when extender is exhausted ---

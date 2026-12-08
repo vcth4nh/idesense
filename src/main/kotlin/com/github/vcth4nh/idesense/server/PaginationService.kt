@@ -2,8 +2,10 @@ package com.github.vcth4nh.idesense.server
 
 import com.github.vcth4nh.idesense.exceptions.IndexNotReadyException
 import com.github.vcth4nh.idesense.exceptions.SearchCancelledException
+import com.github.vcth4nh.idesense.exceptions.SearchTargetInvalidatedException
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.components.Service
+import com.intellij.openapi.diagnostic.logger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -22,6 +24,8 @@ import kotlin.coroutines.cancellation.CancellationException
 class PaginationService(private val coroutineScope: CoroutineScope) : Disposable {
 
     companion object {
+        private val LOG = logger<PaginationService>()
+
         const val TTL_MINUTES = 10L
         const val MAX_CURSORS = 20
         const val MAX_CACHED_RESULTS_PER_CURSOR = 5000
@@ -67,7 +71,8 @@ class PaginationService(private val coroutineScope: CoroutineScope) : Disposable
         EXPIRED,
         NOT_FOUND,
         WRONG_PROJECT,
-        SEARCH_INVALIDATED
+        SEARCH_INVALIDATED,
+        SEARCH_FAILED
     }
 
     private val cursors = ConcurrentHashMap<String, CursorEntry>()
@@ -204,10 +209,17 @@ class PaginationService(private val coroutineScope: CoroutineScope) : Disposable
                         CursorError.SEARCH_INVALIDATED,
                         "Search context invalidated due to IDE/plugin API incompatibility. Please re-search."
                     )
-                } catch (_: Exception) {
+                } catch (_: SearchTargetInvalidatedException) {
                     return@withLock GetPageResult.Error(
                         CursorError.SEARCH_INVALIDATED,
                         "Search context invalidated due to file changes. Please re-search."
+                    )
+                } catch (e: Exception) {
+                    LOG.warn("The search for a later page of the cursor failed", e)
+                    val detail = e.message?.let { ": $it" } ?: ""
+                    return@withLock GetPageResult.Error(
+                        CursorError.SEARCH_FAILED,
+                        "The search for the next page failed: ${e.javaClass.simpleName}$detail. Please re-search."
                     )
                 }
             }

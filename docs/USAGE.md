@@ -113,6 +113,8 @@ Paginated tools (`ide_find_usages`, `ide_find_class`, `ide_find_file`, `ide_find
 - `stale` is `true` when the PSI of the project (the IDE's code model) changed after the cursor was made. Search again for current results.
 - A cursor expires 10 minutes after its last use. The server keeps at most 20 cursors. A new cursor then removes the cursor that was used least recently.
 - An expired cursor returns `tool_error` with the message `Cursor expired. Please re-search.` An unknown or removed cursor returns `tool_error` with the message `Cursor not found. Please re-search.`
+- A later page can fail when the search runs again. If the target of the search is no longer valid, the page returns `tool_error` with the message `Search context invalidated due to file changes. Please re-search.`
+- If the search fails for another reason, the page returns `tool_error` with the message `The search for the next page failed: <exception>: <message>. Please re-search.` The log of the IDE holds a warning with the stack trace.
 - `ide_find_usages` also returns `truncated`. Its value always equals `hasMore`.
 
 Fields that quote a source line (`preview`) hold at most 200 characters of the line. A longer line, for example in a minified file, is cut to a 200-character window around the match, and `…` marks each cut end. Thus `pageSize` also bounds the size of a page.
