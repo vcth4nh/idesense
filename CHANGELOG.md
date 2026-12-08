@@ -67,6 +67,11 @@ The changelog of the older project, from before the rebrand to IdeSense, is in
   qualifier change in the same way, for example `Channel.ALPHA` in Python, `CoerceMode::Int` in
   Rust, the Java method reference `Counter::next` and a qualified link in a Kotlin KDoc
   comment (#307).
+- `ide_file_structure` with no `show` now lists the items that a Rust macro call makes, as the
+  Structure tool window of RustRover does by default ("Show Items from Macro Expansions" is on).
+  Before, the default outline hid these items, and a file with only such items, for example a
+  test file with 82 `rgtest!` calls, gave "File is empty or has no parseable structure." A `show`
+  list without `macro_expanded` still hides them (#190).
 
 ## [2.2.1] - 2026-12-02
 
