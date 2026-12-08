@@ -123,11 +123,19 @@ These results look wrong, but the IDE returns the same. Do not change the probe 
   `str.join` and two for `range.__new__`. The line numbers are those of the stubs that this
   PyCharm build bundles. With PyCharm 2026.2 the tool gave 17 callees; the list of that version
   is not recorded.
-- **beets: parked rows.** `find-class-DummyPlugin`, `find-symbol-template-lang-python`,
-  `impls-BeetsPlugin`, `hier-sub-BeetsPlugin` and `hier-sub-FieldQuery` are parked with #176:
-  a local class gets the qualified name of its function, and a class attribute the name of its
-  class. `def-_.map-first-of-many` (`_.map` in `beetsplug/web/static/beets.js`) is parked with
-  #178: the tool gives the first of the declarations that "Choose Declaration" lists.
+- **beets: classes declared in a function (#176).** Such a class has `qualifiedName` null.
+  `find-class-DummyPlugin` gives 10 classes `DummyPlugin`: 8 of them are declared in test
+  methods of `test/test_plugins.py`, and they differ only by their line. `impls-BeetsPlugin`
+  and `hier-sub-BeetsPlugin` give 103 classes, 16 of them declared in a function.
+  `hier-sub-FieldQuery` gives 17, and 1 of them is declared in a function (`HeadQuery` in
+  `LimitPlugin.queries`, `beetsplug/limit.py`, line 86). The type hierarchy rows give the
+  `enclosingScope` of such a class, for example `["LimitPlugin", "queries"]`. `ide_find_class`
+  and `ide_find_implementations` give no `enclosingScope`.
+- **beets: parked rows.** `find-symbol-template-lang-python` is parked with #176: the class
+  attribute `template` (`beetsplug/bpd/__init__.py`, line 120) gets the qualified name of its
+  class, `beetsplug.bpd.BPDError`. `def-_.map-first-of-many` (`_.map` in
+  `beetsplug/web/static/beets.js`) is parked with #178: the tool gives the first of the
+  declarations that "Choose Declaration" lists.
   `file-structure-backbone.js` is parked with #177 (see the next note). No row has `jquery.js`
   for `ide_file_structure` (#177): the tool gives no answer for
   `beetsplug/web/static/jquery.js` and leaves the walk at work in the IDE.
