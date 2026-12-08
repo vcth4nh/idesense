@@ -72,6 +72,12 @@ The changelog of the older project, from before the rebrand to IdeSense, is in
   Before, the default outline hid these items, and a file with only such items, for example a
   test file with 82 `rgtest!` calls, gave "File is empty or has no parseable structure." A `show`
   list without `macro_expanded` still hides them (#190).
+- `ide_find_symbol` now finds an item that a Rust macro call makes, for example a test function
+  of an `rgtest!` call. Its `name` is the name of the item, and its `file`, `line` and `column`
+  are the name in the macro call, where Go to Symbol of RustRover goes. Before, the tool returned
+  no such item. A symbol name in `ide_explain_symbol`, `ide_find_usages`, `ide_call_hierarchy`
+  and `ide_type_hierarchy` goes through the same search, so it now also finds such an item.
+  Before, `ide_explain_symbol` gave "Symbol not found in project files" for it (#188).
 
 ## [2.2.1] - 2026-12-02
 

@@ -11,11 +11,14 @@ import com.intellij.psi.search.GlobalSearchScope
 
 /**
  * Converts an IDE [NavigationItem] (returned from [PopupFaithfulSymbolSearch]) into our
- * wire-format [SymbolData]. Returns `null` when the item cannot be converted or is filtered out:
+ * wire-format [SymbolData]. The file, the position and the scope check come from the navigation
+ * element of the item, where the IDE goes. The name, the kind and the qualified name come from
+ * the navigation element too, or from the item itself when the navigation element has no name
+ * ([named]). Returns `null` when the item cannot be converted or is filtered out:
  *  - PsiElement cannot be extracted from the NavigationItem
  *  - The element's containing file is outside [scope]
  *  - The element's language doesn't match [languageFilter] (case-insensitive)
- *  - The element has no extractable name
+ *  - Neither the navigation element nor the item has an extractable name
  */
 internal object SymbolDataConverter {
 
@@ -25,7 +28,8 @@ internal object SymbolDataConverter {
         scope: GlobalSearchScope,
         languageFilter: Set<String>? = null
     ): SymbolData? {
-        val targetElement = targetElement(item) ?: return null
+        val element = elementOf(item) ?: return null
+        val targetElement = element.navigationElement ?: element
         val language = getLanguageName(targetElement)
 
         // Apply language filter if specified (case-insensitive — the tool's `language`
@@ -38,12 +42,12 @@ internal object SymbolDataConverter {
         if (!scope.contains(file)) return null
         val relativePath = ProjectUtils.getToolFilePath(project, file)
 
-        val name = nameOf(targetElement) ?: return null
+        val (namedElement, name) = named(element, targetElement) ?: return null
 
-        val qualifiedName = QualifiedNameUtil.getQualifiedName(targetElement)
+        val qualifiedName = QualifiedNameUtil.getQualifiedName(namedElement)
 
         val line = getLineNumber(project, targetElement) ?: 1
-        val kind = determineKind(targetElement)
+        val kind = determineKind(namedElement)
 
         return SymbolData(
             name = name,
@@ -56,22 +60,33 @@ internal object SymbolDataConverter {
     }
 
     /** The name that [convert] gives for [item], with no other work. Null when it has none. */
-    fun nameOf(item: NavigationItem): String? = targetElement(item)?.let(::nameOf)
+    fun nameOf(item: NavigationItem): String? =
+        elementOf(item)?.let { named(it, it.navigationElement ?: it)?.second }
 
-    private fun targetElement(item: NavigationItem): PsiElement? {
-        val element = when (item) {
-            is PsiElement -> item
-            else -> {
-                // Try to extract PsiElement from NavigationItem
-                try {
-                    val method = item.javaClass.getMethod("getElement")
-                    method.invoke(item) as? PsiElement
-                } catch (e: Exception) {
-                    null
-                }
+    private fun elementOf(item: NavigationItem): PsiElement? = when (item) {
+        is PsiElement -> item
+        else -> {
+            // Try to extract PsiElement from NavigationItem
+            try {
+                val method = item.javaClass.getMethod("getElement")
+                method.invoke(item) as? PsiElement
+            } catch (e: Exception) {
+                null
             }
-        } ?: return null
-        return element.navigationElement ?: element
+        }
+    }
+
+    /**
+     * The element that gives the name, the kind and the qualified name of [element], with its
+     * name: the navigation element [target], or else [element] when [target] has no name. In
+     * RustRover the navigation element of an item that a macro call makes is the token of its name
+     * in the macro call, or the path of the macro when the macro writes the name itself
+     * (`RsExpandedElementExtKt.findNavigationTargetIfMacroExpansion`), and neither has a name
+     * (#188). Null when neither has a name.
+     */
+    private fun named(element: PsiElement, target: PsiElement): Pair<PsiElement, String>? {
+        nameOf(target)?.let { return target to it }
+        return nameOf(element)?.let { element to it }
     }
 
     private fun nameOf(targetElement: PsiElement): String? = when (targetElement) {
