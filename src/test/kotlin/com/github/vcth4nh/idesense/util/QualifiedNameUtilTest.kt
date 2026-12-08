@@ -1,10 +1,21 @@
 package com.github.vcth4nh.idesense.util
 
+import com.github.vcth4nh.idesense.server.models.ContentBlock
 import com.github.vcth4nh.idesense.testutil.JAVA_PROJECT_DESCRIPTOR
+import com.github.vcth4nh.idesense.tools.models.TypeHierarchyResult
+import com.github.vcth4nh.idesense.tools.navigation.TypeHierarchyTool
 import com.intellij.openapi.application.ReadAction
+import com.intellij.psi.PsiAnonymousClass
 import com.intellij.psi.PsiJavaFile
+import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.testFramework.LightProjectDescriptor
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import org.jetbrains.kotlin.psi.KtClassOrObject
+import org.jetbrains.kotlin.psi.KtObjectDeclaration
 
 /**
  * Overrides [getProjectDescriptor] so the test runtime brings a mock JDK onto the classpath.
@@ -268,6 +279,143 @@ class QualifiedNameUtilTest : BasePlatformTestCase() {
 
         // Throwing provider was skipped; JavaQualifiedNameProvider still wins.
         assertEquals("com.example.Foo", result)
+    }
+
+    fun testJavaAnonymousClassInAMethodHasNoQualifiedName() {
+        // #304: the walk to the parents gave the name of the method that holds the class. Copy
+        // Reference asks the providers for the class only, and the Java provider gives no name.
+        val file = myFixture.configureByText(
+            "Holder.java",
+            """
+            package com.example;
+            public class Holder {
+                public class Inner {}
+                public Object make() {
+                    return new Runnable() { public void run() {} };
+                }
+            }
+            """.trimIndent()
+        ) as PsiJavaFile
+
+        val (anonymous, inner, make) = ReadAction.compute<List<String?>, Throwable> {
+            val holder = file.classes[0]
+            listOf(
+                QualifiedNameUtil.getQualifiedName(PsiTreeUtil.findChildOfType(file, PsiAnonymousClass::class.java)!!),
+                QualifiedNameUtil.getQualifiedName(holder.innerClasses[0]),
+                QualifiedNameUtil.getQualifiedName(holder.findMethodsByName("make", false)[0]),
+            )
+        }
+
+        assertNull("An anonymous class has no qualified name of its own, got: '$anonymous'", anonymous)
+        assertEquals("com.example.Holder.Inner", inner)
+        assertTrue("A method keeps Class#method, got: '$make'", make!!.startsWith("com.example.Holder#make"))
+    }
+
+    fun testJavaAnonymousClassInTheQualifierOfACallHasNoQualifiedName() {
+        // #304: the class is in a lambda, in the arguments of a call that is the qualifier of a call
+        // of setRole. The walk got to the reference expression of setRole, and the Java provider
+        // resolves a reference: the class got the name of a method of another class.
+        val file = myFixture.configureByText(
+            "User.java",
+            """
+            package com.example;
+            interface Factory { Object make(); }
+            class Builder {
+                static Builder root(Factory f) { return new Builder(); }
+                Builder setRole(int role) { return this; }
+            }
+            public class User {
+                void register() {
+                    Builder.root(() -> new Runnable() { public void run() {} }).setRole(2);
+                }
+            }
+            """.trimIndent()
+        ) as PsiJavaFile
+
+        val result = ReadAction.compute<String?, Throwable> {
+            QualifiedNameUtil.getQualifiedName(PsiTreeUtil.findChildOfType(file, PsiAnonymousClass::class.java)!!)
+        }
+
+        assertNull("An anonymous class has no qualified name of its own, got: '$result'", result)
+    }
+
+    fun testJavaEnumConstantBodyHasNoQualifiedName() {
+        // The body of an enum constant is an anonymous class. The walk gave the name of the constant.
+        val file = myFixture.configureByText(
+            "Mode.java",
+            """
+            package com.example;
+            public enum Mode {
+                INT { int apply(int x) { return x; } };
+                abstract int apply(int x);
+            }
+            """.trimIndent()
+        ) as PsiJavaFile
+
+        val (name, scope) = ReadAction.compute<Pair<String?, List<String>>, Throwable> {
+            val body = PsiTreeUtil.findChildOfType(file, PsiAnonymousClass::class.java)!!
+            QualifiedNameUtil.getQualifiedName(body) to PsiUtils.getEnclosingScope(body)
+        }
+
+        assertNull("An enum constant body has no qualified name of its own, got: '$name'", name)
+        assertEquals(listOf("Mode", "INT"), scope)
+    }
+
+    fun testKotlinObjectExpressionAndLocalClassHaveNoQualifiedName() {
+        // #304, #176: KotlinQualifiedNameProvider gives KtClassOrObject.getFqName, which is null for
+        // an object expression and for a local class. The walk gave the name of the function.
+        val file = myFixture.configureByText(
+            "KHolder.kt",
+            """
+            package com.example
+
+            interface Task { fun run() }
+
+            class KHolder {
+                fun make(): Task = object : Task { override fun run() {} }
+                fun local() { class Local }
+            }
+            """.trimIndent()
+        )
+
+        val names = ReadAction.compute<List<String?>, Throwable> {
+            val classes = PsiTreeUtil.findChildrenOfType(file, KtClassOrObject::class.java)
+            listOf(
+                QualifiedNameUtil.getQualifiedName(classes.single { it is KtObjectDeclaration && it.isObjectLiteral() }),
+                QualifiedNameUtil.getQualifiedName(classes.single { it.name == "Local" }),
+                QualifiedNameUtil.getQualifiedName(classes.single { it.name == "KHolder" }),
+            )
+        }
+
+        // The object expression, the local class, the class KHolder.
+        assertEquals(listOf(null, null, "com.example.KHolder"), names)
+    }
+
+    fun testTypeHierarchyGivesAnAnonymousSubtypeAnEnclosingScope() {
+        // #304: with no qualifiedName, ide_type_hierarchy gives the context of the class in enclosingScope.
+        myFixture.addFileToProject("Api.java", "public interface Api { void call(); }")
+        myFixture.addFileToProject(
+            "Maker.java",
+            """
+            public class Maker {
+                public Api make() {
+                    return new Api() { public void call() {} };
+                }
+            }
+            """.trimIndent()
+        )
+
+        val text = runBlocking {
+            val result = TypeHierarchyTool().execute(project, buildJsonObject {
+                put("className", "Api")
+                put("direction", "subtypes")
+            })
+            (result.content.first() as ContentBlock.Text).text.also { assertFalse(it, result.isError) }
+        }
+        val subtype = Json { ignoreUnknownKeys = true }.decodeFromString<TypeHierarchyResult>(text).subtypes.single()
+
+        assertNull("qualifiedName of the anonymous subtype: $text", subtype.qualifiedName)
+        assertEquals(listOf("Maker", "make"), subtype.enclosingScope)
     }
 
     fun testPythonInstanceAttributeViaPyQualifiedNameOwnerFallback() {
