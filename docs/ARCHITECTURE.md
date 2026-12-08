@@ -71,8 +71,9 @@ repository, and an entry here.
   `anonymous`, the text of the Go to Implementation list for the same class (#304)
   (`ClassLikePsi.descriptorDisplayName`, `ClassLikePsi.NO_NAME`). A node with a text in the
   hierarchy keeps that text (a Java anonymous class: `Anonymous class`), and a class with an empty
-  name keeps it (a PHP anonymous class). `ide_call_hierarchy` takes its names from the same
-  function.
+  name keeps it (a PHP anonymous class). `ide_call_hierarchy` keeps the text of the
+  element as the name for such a node (for example `func() Module` for a Go field of a function
+  type).
 - **The order of same-name symbols.** `ide_find_symbol` and the name anchors put declarations before
   values (field, variable, property, constant, parameter), then a symbol in a file of its own name,
   then sort by file, line and column (`SameNameSymbolOrder`). The popup sorts by proximity to the file
