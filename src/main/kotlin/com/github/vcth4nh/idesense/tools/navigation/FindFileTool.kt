@@ -58,7 +58,7 @@ class FindFileTool : AbstractMcpTool() {
 
     override val description = """
         Find files by name using the IDE's file index — the fastest way to locate a file when you
-        know its name. Use this over ide_search_text or ide_find_symbol for file-by-name lookups.
+        know its name. Use this over a text search or ide_find_symbol for file-by-name lookups.
         Supports camelCase ("USJ" → "UserService.java"), substring ("User" → "UserService.java"),
         and wildcards ("*Test.kt").
 

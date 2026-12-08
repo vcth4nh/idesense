@@ -14,7 +14,6 @@ import com.github.vcth4nh.idesense.tools.navigation.FindImplementationsTool
 import com.github.vcth4nh.idesense.tools.navigation.FindSymbolTool
 import com.github.vcth4nh.idesense.tools.navigation.FindUsagesTool
 import com.github.vcth4nh.idesense.tools.navigation.ReadFileTool
-import com.github.vcth4nh.idesense.tools.navigation.SearchTextTool
 import com.github.vcth4nh.idesense.tools.navigation.dataflow.SliceProviders
 import com.github.vcth4nh.idesense.tools.project.GetIndexStatusTool
 import com.github.vcth4nh.idesense.tools.project.InstallPluginTool
@@ -44,7 +43,6 @@ import java.util.concurrent.ConcurrentHashMap
  * - `ide_find_class` - Class search using CLASS_EP_NAME index
  * - `ide_find_file` - File search using FILE_EP_NAME index
  * - `ide_find_symbol` - Search for symbols by name (universal, popup-backed)
- * - `ide_search_text` - Text search with the Find in Files engine ("Words" on)
  * - `ide_diagnostics` - Analyze code for problems and available intentions
  * - `ide_explain_symbol` - Fused declaration/doc/supers/implementations/usages overview
  * - `ide_install_plugin` - Install a locally built plugin .zip into this IDE (disabled by default)
@@ -212,7 +210,6 @@ class ToolRegistry {
         register(FindClassTool())
         register(FindFileTool())
         register(FindSymbolTool())
-        register(SearchTextTool())
         register(ReadFileTool())
 
         // Navigation tools (EP-delegated, universal)

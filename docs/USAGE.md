@@ -17,7 +17,6 @@ These tools work in every supported JetBrains IDE:
 | `ide_find_class` | Search classes/interfaces by name | Enabled |
 | `ide_find_file` | Search files by name | Enabled |
 | `ide_find_symbol` | Search code symbols by name | Enabled |
-| `ide_search_text` | Text search with the Find in Files engine ("Words" on) | Enabled |
 | `ide_diagnostics` | Analyze file problems with fresh IDE diagnostics, plus optional build/test results | Enabled |
 | `ide_explain_symbol` | Fused symbol overview: declaration, signature, docs, supers, implementations, usage summary | Enabled |
 | `ide_index_status` | Check indexing status | Enabled |
@@ -54,7 +53,6 @@ These tools give results for the languages in the table. The plugin always lists
   - [ide_find_definition](#ide_find_definition)
   - [ide_find_class](#ide_find_class)
   - [ide_find_file](#ide_find_file)
-  - [ide_search_text](#ide_search_text)
   - [ide_diagnostics](#ide_diagnostics)
   - [ide_explain_symbol](#ide_explain_symbol)
   - [ide_index_status](#ide_index_status)
@@ -107,7 +105,7 @@ When `ide_find_usages`, `ide_call_hierarchy`, `ide_find_implementations` or `ide
 
 ### Pagination and Result Size
 
-Paginated tools (`ide_find_usages`, `ide_find_class`, `ide_find_file`, `ide_search_text`, `ide_find_implementations`, `ide_find_symbol`) return `nextCursor`, `hasMore`, `offset`, `pageSize`, `totalCollected` and `stale`:
+Paginated tools (`ide_find_usages`, `ide_find_class`, `ide_find_file`, `ide_find_implementations`, `ide_find_symbol`) return `nextCursor`, `hasMore`, `offset`, `pageSize`, `totalCollected` and `stale`:
 
 - `pageSize` is the page size of the call (the requested value, or the value stored in the cursor). An empty page reports it too.
 - `totalCollected` counts the results collected so far for this cursor. While `hasMore` is `true`, more results can exist, so the value is not a total.
@@ -117,7 +115,7 @@ Paginated tools (`ide_find_usages`, `ide_find_class`, `ide_find_file`, `ide_sear
 - An expired cursor returns `tool_error` with the message `Cursor expired. Please re-search.` An unknown or removed cursor returns `tool_error` with the message `Cursor not found. Please re-search.`
 - `ide_find_usages` also returns `truncated`. Its value always equals `hasMore`.
 
-Fields that quote a source line (`preview`, and `context` in `ide_search_text` matches) hold at most 200 characters of the line. A longer line, for example in a minified file, is cut to a 200-character window around the match, and `…` marks each cut end. Thus `pageSize` also bounds the size of a page.
+Fields that quote a source line (`preview`) hold at most 200 characters of the line. A longer line, for example in a minified file, is cut to a 200-character window around the match, and `…` marks each cut end. Thus `pageSize` also bounds the size of a page.
 
 ---
 
@@ -460,80 +458,6 @@ Searches for files by name using the IDE's file index.
 still run and `warnings` names the failed contributor, so partial coverage is visible
 instead of looking like a complete result. `warnings` is `null` when the search ran
 complete; it is reported on the first page of a fresh search.
-
----
-
-### ide_search_text
-
-Searches for text with the Find in Files engine of the IDE, with "Words" on and "Match case" as
-`caseSensitive`. The scope is "In Project" of Find in Files, but the tool leaves out the folders
-`bin/`, `build/`, `out/`, `.gradle/`, `.env/` and `env/` directly below the project folder, and the
-folders `.venv/`, `venv/`, `node_modules/`, `.worktrees/` and `.claude/worktrees/` at each depth.
-In this scope, the result has the lines that Find in Files lists for the same options.
-
-"Words": a query that starts with a word character (a Java identifier character: a letter, a
-digit, `_`, `$` and a few more) matches only where no word character comes directly before it,
-and a query that ends with one only where none comes directly after it. A word character directly
-after a `\` does not count before the query, for example the `n` of `\n`. When the first character
-of the query is no word character, the character before the match must not be the same character,
-and the same holds for the last character and the character after. So `->user` does not match in
-`-->user`, `foo(` does not match in `foo((`, and `name` does not match the `name` of `$name`:
-search `$name` for it.
-
-**Use when:**
-- Searching for word occurrences across the codebase, also of a language keyword
-- Finding string literals, comments, or code patterns
-- Filtering searches by context (code only, comments only, strings only)
-
-**Parameters:**
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `query` | string | Yes* | Text to search for, as Find in Files with "Words" on (not a pattern/regex). It can hold more than one word, for example `$request->user`. Required for a fresh search; ignored when `cursor` is provided. |
-| `context` | string | No | Where to search: `"code"`, `"comments"`, `"strings"`, or `"all"` (default). Each filter keeps the matches of a context filter of Find in Files: `"comments"` is "In Comments", `"strings"` is "In String Literals", and `"code"` is "Except Comments and String Literals", also in a file that is no program source. The IDE takes a token as a string literal also when it highlights the token as a string. So each line of a Markdown code fence is in `"strings"`, with an info string and with none, and a backtick span is in `"code"`. A number literal is in `"code"`. The `contextType` of a match is `COMMENT` when "In Comments" finds it, else `STRING_LITERAL` when "In String Literals" finds it, else `CODE`. A match that overlaps a match of one of these two filters is in the set of that filter, as in "Except Comments and String Literals": each of the three matches of `0.0` in the string `"0.0.0.0"` is in `"strings"`. A match that is in a comment and in a string literal for the IDE, for example in a Python docstring, comes with `"comments"` and with `"strings"`, and its `contextType` is `COMMENT`. A result has one match for each line: a line with the word in two contexts has one match in `"all"` and one match in each of the two filtered results. |
-| `caseSensitive` | boolean | No | Case sensitive search (default: true) |
-| `cursor` | string | No | Pagination cursor from a previous response. When provided, returns the next page; search parameters are ignored. |
-| `pageSize` | integer | No | Results per page (default: 100, max: 500) |
-| `limit` | integer | No | Deprecated alias for `pageSize` (default: 100, max: 500) |
-
-**Example Request:**
-
-```json
-{
-  "method": "tools/call",
-  "params": {
-    "name": "ide_search_text",
-    "arguments": {
-      "query": "TODO",
-      "context": "comments"
-    }
-  }
-}
-```
-
-**Example Response:**
-
-```json
-{
-  "matches": [
-    {
-      "file": "src/main/kotlin/com/example/UserService.kt",
-      "line": 42,
-      "column": 8,
-      "context": "// TODO: add caching",
-      "contextType": "COMMENT"
-    }
-  ],
-  "totalCollected": 1,
-  "query": "TODO"
-}
-```
-
-**Response Notes:**
-- `line` and `column` point at the occurrence itself, also inside a multi-line comment or string.
-- The match's `context` is its source line; a line longer than 200 characters is cut to a window around the match (see [Pagination and Result Size](#pagination-and-result-size)).
-- The search does not read a file that is larger than the file size limit of the IDE, as Find in Files. The first page then has `notes`, with one entry that names each such file. When `hasMore` is `true` on the first page, the entry can lack such a file, because the search stops when it has enough lines. With no such file, the result has no `notes` key.
-- When the IDE cancels the search before its end, the call is an error: the result of a cancelled search is not complete.
 
 ---
 

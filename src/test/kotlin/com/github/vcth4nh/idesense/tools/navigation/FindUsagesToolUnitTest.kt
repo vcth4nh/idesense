@@ -11,6 +11,6 @@ class FindUsagesToolUnitTest : TestCase() {
 
         assertTrue("Should mention search infrastructure failure", message.contains("Reference search failed due to IDE/plugin API incompatibility"))
         assertTrue("Should include original error type", message.contains("NoSuchMethodError"))
-        assertTrue("Should suggest ide_search_text fallback", message.contains("ide_search_text"))
+        assertTrue("Should suggest a text search fallback", message.contains("a text search"))
     }
 }

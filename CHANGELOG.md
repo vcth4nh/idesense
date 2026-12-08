@@ -19,6 +19,10 @@ The changelog of the older project, from before the rebrand to IdeSense, is in
   IDEA, PHP in PhpStorm, and SQL. The tool is on by default, and the plugin lists it when a
   language has the analysis in the IDE.
 
+### Removed
+- This release removes the tool `ide_search_text`. A calling agent can use its own text search
+  instead, for example grep.
+
 ### Fixed
 - The `notes` entry of `ide_find_usages` for a symbol that overrides or implements a base
   declaration now also says that a usage with `match: BASE` can refer to another declaration that

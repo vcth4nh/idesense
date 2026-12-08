@@ -18,7 +18,6 @@ import com.github.vcth4nh.idesense.tools.navigation.FindSuperMethodsTool
 import com.github.vcth4nh.idesense.tools.navigation.FindSymbolTool
 import com.github.vcth4nh.idesense.tools.navigation.FindUsagesTool
 import com.github.vcth4nh.idesense.tools.navigation.ReadFileTool
-import com.github.vcth4nh.idesense.tools.navigation.SearchTextTool
 import com.github.vcth4nh.idesense.tools.navigation.TypeHierarchyTool
 import com.github.vcth4nh.idesense.tools.project.GetIndexStatusTool
 import com.github.vcth4nh.idesense.tools.project.InstallPluginTool
@@ -71,7 +70,7 @@ class DocsDriftUnitTest : TestCase() {
     private fun allToolInstances(): List<McpTool> = listOf(
         FindUsagesTool(), FindDefinitionTool(), TypeHierarchyTool(), CallHierarchyTool(),
         FindImplementationsTool(), FindSymbolTool(), FindSuperMethodsTool(), FileStructureTool(),
-        FindClassTool(), FindFileTool(), SearchTextTool(), ReadFileTool(), GetDiagnosticsTool(),
+        FindClassTool(), FindFileTool(), ReadFileTool(), GetDiagnosticsTool(),
         ExplainSymbolTool(), GetIndexStatusTool(), SyncFilesTool(), InstallPluginTool(),
         RestartIdeTool(), RenameSymbolTool(), MoveFileTool(), DataFlowTool()
     )
@@ -88,7 +87,7 @@ class DocsDriftUnitTest : TestCase() {
     private fun tableToolSet(md: String) = tableCol1Tool.findAll(md).map { it.groupValues[1] }.toSet()
 
     fun testCanonicalCounts() {
-        assertEquals("Expected 21 tools in ToolNames.ALL", 21, allTools.size)
+        assertEquals("Expected 20 tools in ToolNames.ALL", 20, allTools.size)
         assertEquals(
             "Default-disabled set must be exactly the mutating tools plus ide_read_file (analysis-only default, #72)",
             setOf(

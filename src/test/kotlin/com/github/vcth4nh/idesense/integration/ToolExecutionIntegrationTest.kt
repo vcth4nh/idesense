@@ -1054,7 +1054,6 @@ class ToolExecutionIntegrationTest : BasePlatformTestCase() {
             ToolNames.FIND_CLASS,
             ToolNames.FIND_FILE,
             ToolNames.READ_FILE,
-            ToolNames.SEARCH_TEXT,
             // Intelligence tools
             ToolNames.DIAGNOSTICS,
             ToolNames.EXPLAIN_SYMBOL,

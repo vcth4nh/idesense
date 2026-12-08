@@ -72,7 +72,7 @@ class FindDefinitionTool : AbstractMcpTool() {
 
     override val description = """
         Jump to the declaration of the symbol under the caret — the IDE's Go to Definition (F4 / Ctrl+B).
-        Use when you have a reference and need to see the declaration; prefer this over ide_search_text
+        Use when you have a reference and need to see the declaration; prefer this over a text search
         or ide_find_class when you already know where the usage is.
 
         Returns: file path, 1-based line/column of the declaration, code preview, symbol name, kind,

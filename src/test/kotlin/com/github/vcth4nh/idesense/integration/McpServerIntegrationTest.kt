@@ -134,8 +134,7 @@ class McpServerIntegrationTest : BasePlatformTestCase() {
             ToolNames.FIND_IMPLEMENTATIONS,
             ToolNames.FIND_SUPER_METHODS,
             ToolNames.FIND_CLASS,
-            ToolNames.FIND_FILE,
-            ToolNames.SEARCH_TEXT
+            ToolNames.FIND_FILE
         )
 
         expectedNavigationTools.forEach { toolName ->
