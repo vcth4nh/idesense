@@ -213,6 +213,18 @@ class IdeHomeTest(BenchIdeTestCase):
         self.assert_refused(os.path.join(self.root, "ide"), text)
         self.assert_refused(link, text)
         self.assert_refused(os.path.join(self.root, "ide"), text, BENCH_ROOT=root_link)
+        self.assert_refused(self.root + "/", text)
+        self.assert_refused(os.path.join(self.root, "zz") + "/", text)
+
+    def test_a_home_that_only_starts_with_the_text_of_the_data_root_is_accepted(self):
+        root = os.path.join(self.tmp, "ab")
+        project = os.path.join(root, "trees", "p")
+        os.makedirs(project)
+        home = os.path.join(self.tmp, "abc")
+        r = self.run_script("dry-run", "goland", project, BENCH_ROOT=root, BENCH_IDES=home)
+        self.assertNotIn("in the data root", r.stderr)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("-Didea.config.path=%s/goland/config\n" % home, r.stdout)
 
     def test_a_home_with_the_word_bench_is_refused_before_any_change(self):
         target = os.path.join(self.tmp, "my-Bench")
