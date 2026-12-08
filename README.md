@@ -38,6 +38,7 @@ Advanced tools work across multiple languages based on available plugins:
 These tools give results for each language whose plugin is installed. Find Super Methods is listed only when the IDE has a plugin for one of its languages.
 - **Type Hierarchy** - Explore class inheritance chains
 - **Call Hierarchy** - Trace method/function call relationships
+- **Data Flow** - Trace where a value can come from and where it goes, as the IDE's Analyze Data Flow actions do (Java, Kotlin, Groovy, PHP, SQL)
 - **Find Implementations** - Discover interface/abstract implementations
 - **Find Super Methods** - Navigate method override hierarchies
 - **File Structure** - View hierarchical file structure like IDE's Structure view, including Markdown heading outlines
@@ -86,7 +87,7 @@ Perfect for AI-assisted development workflows where accuracy and safety matter.
 
 ## Available Tools
 
-The plugin provides **20 MCP tools** — 15 enabled by default, 5 opt-in (toggle any tool in <kbd>Settings</kbd> > <kbd>Tools</kbd> > <kbd>IdeSense</kbd>). The matrix below shows per-language support and test status; for parameters, examples, and return shapes, see **[USAGE.md](docs/USAGE.md)**.
+The plugin provides **21 MCP tools** — 16 enabled by default, 5 opt-in (toggle any tool in <kbd>Settings</kbd> > <kbd>Tools</kbd> > <kbd>IdeSense</kbd>). The matrix below shows per-language support and test status; for parameters, examples, and return shapes, see **[USAGE.md](docs/USAGE.md)**.
 
 **Legend:**
 - **✅** supported & tested
@@ -120,6 +121,7 @@ The plugin provides **20 MCP tools** — 15 enabled by default, 5 opt-in (toggle
 |------|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|
 | `ide_diagnostics` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `ide_explain_symbol` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `ide_data_flow` | ⚠️ | ⚠️ | ⛔ | ⛔ | ⛔ | ⛔ | ⚠️ | ⛔ |
 
 **Refactoring**
 
@@ -140,6 +142,7 @@ The plugin provides **20 MCP tools** — 15 enabled by default, 5 opt-in (toggle
 
 > **Notes:**
 > - Refactoring tools (`ide_refactor_rename`, `ide_move_file`) are supported but not yet live-tested here (⚠️).
+> - `ide_data_flow` is not yet live-tested here (⚠️). Python, JavaScript, TypeScript, Go and Rust have no data-flow analysis in their IDEs (⛔).
 > - `ide_search_text` is backed by the IDE's word index, so language keywords (e.g. Kotlin `fun`) may not be matched even though identifiers and most words are.
 
 ## Requirements

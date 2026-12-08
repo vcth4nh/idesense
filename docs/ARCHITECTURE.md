@@ -22,6 +22,7 @@ The "verified against" column cites the exact call site so a future reader can r
 | `ide_search_text` | service: `PsiSearchHelper.getInstance(project).processElementsWithWord` (word index) | `SearchTextTool.kt` |
 | `ide_type_hierarchy` | EP: `LanguageTypeHierarchy` via `HierarchyTreeWalker`; Rust fallback: `RustTypeHierarchyFallback` (Strategy II) | `TypeHierarchyTool.kt` / `HierarchyTreeWalker.kt` |
 | `ide_call_hierarchy` | EP: `LanguageCallHierarchy` via `HierarchyTreeWalker` | `CallHierarchyTool.kt` / `HierarchyTreeWalker.kt` |
+| `ide_data_flow` | `SliceLanguageSupportProvider` of EP `com.intellij.lang.sliceProvider` → `SliceRootNode`/`SliceNode` walk (`SliceManager.createToolWindow` equivalence; Analyze Data Flow to Here / from Here) | `DataFlowTool.kt` / `SliceTreeWalker.kt` |
 | `ide_file_structure` | EP: `LanguageStructureViewBuilder` → `TreeModelWrapper` + `SmartTreeStructure` (Structure view) | `FileStructureTool.kt` |
 | `ide_read_file` | none — `PsiUtils.resolveVirtualFileAnywhere` / `PsiManager.findFile` (VFS + PSI) | `ReadFileTool.kt` |
 | `ide_diagnostics` | multiple: `DaemonCodeAnalyzerEx` (open files) + `CodeSmellDetector` (closed files) + `BuildDiagnosticsCacheService` + `TestResultsCollector` | `GetDiagnosticsTool.kt` / `DiagnosticsAnalysisService.kt` |
@@ -187,6 +188,9 @@ Package map under `src/main/kotlin/com/github/vcth4nh/idesense/`
   PSI reflection layer (kind/qualifiedName/name without compile-time language deps);
   `HierarchyScope`; `RustTypeHierarchyFallback`/`Impl` (Strategy II — RustRover
   ships no type-hierarchy provider). See "Hierarchy Tools" below.
+- `tools/navigation/dataflow/` — the data-flow tree of `ide_data_flow`: `SliceProviders` (the
+  slicer providers of each language), `SliceTreeWalker` (the breadth-first walk of the IDE's
+  slicer nodes), `SliceRows` (the row data). See "Data Flow" below.
 - `handlers/` — `LanguageServices` (object with `getKind`/`findSuperMethods` dispatch)
   backed by `LanguageKindResolver` and `SuperMethodsProvider` IntelliJ `LanguageExtension`
   EPs (declared in `plugin.xml`). Also: `PopupFaithfulSymbolSearch`/`ClassSearch`
@@ -410,6 +414,154 @@ at the cause of the failure. The message of the walker goes to the log at INFO.
 
 Related issues: #218, #223 and #225 (Go call hierarchy), #224 (Python property), #185 (Rust subtypes).
 
+## Data Flow
+
+`ide_data_flow` gives the tree of the IDE actions "Analyze Data Flow to Here" and "Analyze Data
+Flow from Here" (the slicer). It does no analysis of its own: it walks the nodes of the Dataflow
+window, with no window. Code: `DataFlowTool` and `tools/navigation/dataflow/`. The source
+citations below are of intellij-community at the tag `idea/263.7307.200`
+(`platform/lang-impl/src/com/intellij/slicer/` unless the text names another folder).
+
+### The call
+
+1. `DataFlowTool.doExecute` checks the arguments before the smart mode check: the anchor
+   (`SymbolAnchor.parse`), `direction`, `filter` only with `to_here`, `showDereferences` only with
+   `from_here`, `maxDepth`, `maxNodes` and `scope`. Then `requireSmartMode`.
+2. One smart read action (`suspendingReadAction`) finds the element as
+   `SliceHandler.getExpressionAtCaret` does (`SliceHandler.java:43-58`): the offset of the position
+   through `TargetElementUtil.adjustOffset`, no element at offset 0, `findElementAt`, the provider of
+   the file language, `provider.getExpressionAtCaret(atCaret, dataFlowToThis)`, and only a physical
+   element. A `symbol` goes through `SymbolAnchorResolver` (see "Symbol Anchors"), and the provider
+   gets the leaf at the name of the declaration (`PsiUtils.identifierOffset`). The same read action
+   makes the `SliceAnalysisParams` (`AnalysisScope` of the project, the module or the file, with
+   `setIncludeTestSource`; `valueFilter` from `provider.parseFilter`) and
+   `provider.createRootUsage`. Its last step reads the modification count of `DumbService`.
+3. `SliceTreeWalker.walk` runs outside the read action. It makes
+   `SliceRootNode(project, DuplicateMap(), rootUsage)`, as `SliceManager.createToolWindow` does
+   (`SliceManager.java:100-104`). The window hides the root node (`tree.setRootVisible(false)`,
+   `SlicePanel.java:238`), so the top row of the window is the single child of the root node: the
+   `SliceNode` of the root usage. The tool returns that node as `root`.
+4. After the walk the tool reads the count again. A changed count, or dumb mode at the end, gives
+   the note that rows can be missing: a search in dumb mode gives an empty result with no signal
+   (see "Dumb mode can start after a dumb mode check" in "Platform Contracts and Traps").
+
+### The walk
+
+- **Order.** The walk is breadth first from the top row. For each row, one short read action runs
+  `node.update()` (the row text), `node.calculateDupNode()` and `SliceRows.describe`. A row that
+  is no duplicate and is inside the limits gets `node.getChildren()` with no outer read action:
+  `SliceUsage.processChildren` runs the search in its own non-blocking read action
+  (`SliceUsage.java:109`), which starts again after a write action. The children are sorted with
+  `SliceTreeBuilder.SLICE_NODE_COMPARATOR`, the comparator of the window (`SlicePanel.java:131`):
+  in one file by text offset, else by file name (`Comparing.compare` of the names, so the case
+  counts), and a node with no file last. The window put `ProbeTest.kt` before `Probes.kt` in
+  IntelliJ IDEA 2026.3 (IU-263.7307.200), and `ProbeTest.php` before `Probes.php` in PhpStorm
+  2026.3 (PS-263.7307.215).
+- **Threads.** The walk runs on `Dispatchers.Default` under `ProgressManager.runProcess` with its
+  own `ProgressIndicatorBase`: `SliceUsage.processChildren` calls `checkCanceled` on the indicator
+  of the thread, and it fails when the thread has none (`SliceUsage.java:65-66`). A watcher
+  coroutine cancels the indicator at the end of the time limit and when the call is cancelled. A
+  `ProcessCanceledException` that is not of the walk (a write action, or a read of the impatient
+  reader: `SliceNode.doGetChildren` runs in `executeByImpatientReader`, `SliceNode.java:103`) runs
+  the step again after `ProgressIndicatorUtils.yieldToPendingWriteActions`. An
+  `IndexNotReadyException` waits for smart mode and runs the step again. No step runs on the EDT:
+  Kotlin K2 refuses the analysis on the EDT and in a write action
+  (`KaBaseAnalysisPermissionChecker`: "Called in the EDT thread.", "Called from a write action.";
+  `plugins/Kotlin/lib/modules/intellij.libraries.kotlinc.analysis.api.impl.base.jar`,
+  IU-263.7307.200), and the K2 slicer calls `analyze` for the children and for the row text
+  (`KotlinSliceUsageSuffix`). The window also computes the children on a background thread in a
+  read action (`StructureTreeModel` with `Invoker.forBackgroundThreadWithReadAction`,
+  `platform/ui.tree/src/com/intellij/ui/tree/StructureTreeModel.java:70`).
+- **Limits.** `DataFlowTool.DEFAULT_MAX_NODES` (200), `MAX_NODES_LIMIT` (1000) and
+  `WALK_TIME_BUDGET_MS` (60 s); `maxDepth` has no default. The IDE has no limit: no class of the
+  slicer has a depth limit or a node limit, and the window computes the children of a row on
+  demand. A row that a limit stops gets `truncated` (`SliceTruncation`: `NODE_BUDGET`, `DEPTH`,
+  `TIME`), and the note gives the count for each limit (`DataFlowTool.notes`).
+- **Which copy holds the children.** `calculateDupNode` puts the usage of a node into the
+  `DuplicateMap` of the tree (`DuplicateMap.putNodeCheckDupe`, a `putIfAbsent`). When a node
+  computes its children and an earlier node has the same usage, it gives no children ("don't open
+  a node if there is a duplicate above", `SliceNode.java:89`). So the order of the walk decides
+  which copy of a usage holds the children. The window gave the children to the copy nearest to
+  the top in each order of clicks that was tried: in IntelliJ IDEA 2026.3 (IU-263.7307.200), with
+  `java/java-tests/testData/codeInsight/slice/backward/InterMethod.java`, the copy of `g` at depth
+  2 held the children, also when the path to the copy at depth 4 was opened first. Breadth first
+  gives the same row (`SliceTreeWalkerTest.testBackwardInterMethodBreadthFirstDuplicate`,
+  `testBreadthFirstGivesTheChildrenToTheShallowCopy`). The IDE tests of the `<flownN>` markers
+  (`SliceTestUtil.checkUsages`) use no duplicate map, so they give the children to each copy.
+- **The duplicate mark.** The node holds the state (`SliceNode.getDuplicate()`,
+  `DuplicateNodeRenderer.DuplicatableNode`). The window shows no mark: the call of
+  `DuplicateNodeRenderer.paintDuplicateNodesBackground` in `SlicePanel.createTree` is commented out
+  (`SlicePanel.java:225-233`). In IntelliJ IDEA 2026.3 a duplicate row had the colors of the other
+  rows, no icon, no tooltip and no expand arrow. The tool gives `duplicate: true`, because a row
+  with no children and no mark reads as the end of a flow.
+
+### Row data
+
+`SliceRows.describe` runs after `node.update()`. `text` joins the cached chunks of the usage
+(`usage.getPresentation().getText()`: `UsageInfo2UsageAdapter.computeText` and the overrides of the
+languages, for example `JavaSliceUsage.computeText` and `KotlinSliceUsage.computeText`). It drops
+chunk 0 (the line number) and the thin space (U+2009) that Java and Kotlin put after it. So `text`
+keeps the additions of the language plugin: the location (`in X.set(String)`), the Java
+` (filter: …)` text, and the Kotlin `(Tracking lambda parameter)` text. `expression` is the text of
+the usage range (`UsageInfo.getRangeInElement`) to the end of its first line: `ChunkExtractor`
+makes that range bold, and the row shows one line. `remark` is
+`getPresentation().getTooltipText()`, for example "Variable dereferenced" on a dereference row
+(`JavaSliceDereferenceUsage`, `KotlinSliceDereferenceUsage`). `line` and `column` come from
+`usage.getNavigationOffset()` in the host document. The window draws a row with the renderer of
+its provider (`SlicePanel.MultiLanguageTreeCellRenderer`). The SQL renderer
+(`SqlSliceUsageCellRenderer`) shows a database object as its kind and name in bold, so the `text`
+of such a row can be different (not checked in a running IDE).
+
+### Internal API
+
+`SliceRootNode`, `SliceNode` and `DuplicateMap` are `@ApiStatus.Internal` in 2026.3
+(`lib/intellij.platform.lang.impl.jar`, IU-263.7307.200). In 2025.1.3 they are not internal
+(`lib/app-client.jar`, IC-251.26927.53), and the signatures that the tool uses are the same in the
+two builds. The public alternative, `SliceUsage.processChildren` with a duplicate map of the
+plugin, copies the duplicate rule of `SliceNode` and can drift from the IDE (principle 2,
+"Delegate to the platform"). The plugin verifier reports the use of internal API as a warning
+only: `pluginVerification.failureLevel` is `COMPATIBILITY_PROBLEMS` (#74). The provider lookup
+`LanguageSlicing` is also internal in 2026.3. `SliceProviders` reads the same extension point
+through a `LanguageExtension` of the plugin (public API). The language list of the tool
+description comes from the beans of that extension point, on each read of the description, so a
+language plugin that loads later counts.
+
+### Languages
+
+The providers of `com.intellij.lang.sliceProvider` in the 2026.3 IDEs (the registration in the
+plugin XML of the jar):
+
+| IDE | Language | Provider | Value filter | Dereferences |
+|---|---|---|---|---|
+| IntelliJ IDEA (IU-263.7307.200) | Java | `com.intellij.slicer.JavaSliceProvider` (`plugins/java/lib/modules/intellij.java.backend.jar`) | yes, not for the type `void` or the null type (`supportValueFilters`) | yes |
+| IntelliJ IDEA | Kotlin (K2) | `org.jetbrains.kotlin.idea.k2.codeinsight.slicer.KotlinSliceProvider` (`plugins/Kotlin/lib/modules/intellij.kotlin.codeInsight.jar`) | no | yes |
+| IntelliJ IDEA | Groovy | `org.jetbrains.plugins.groovy.slicer.GroovySliceProvider` (`plugins/Groovy/lib/Groovy.jar`) | no | no |
+| PhpStorm (PS-263.7307.215) | PHP | `com.jetbrains.php.slicer.PhpSliceProvider` (`plugins/php-impl/lib/modules/intellij.php.backend.jar`) | no | yes |
+| IntelliJ IDEA, PhpStorm, PyCharm, WebStorm, GoLand, RustRover | SQL | `com.intellij.sql.slicer.SqlSliceProvider` (`plugins/DatabaseTools/lib/modules/intellij.database.sql.impl.jar`) | no | no |
+
+"Dereferences" tells whether the provider reads `SliceAnalysisParams.showInstanceDereferences`.
+PyCharm, WebStorm, GoLand and RustRover have no provider for Python, JavaScript, TypeScript, Go or
+Rust, and no other data-flow action. The test IDE (IC 2025.1.3) runs the K2 provider
+(`DataFlowToolKotlinTest.testTheTestIdeRunsTheK2Provider`).
+
+### Not in the tool
+
+- **The grouped views.** "Group by Leaf Expression" (`GroupByLeavesAction`: Java, Kotlin, Groovy
+  and SQL add it to a backward tree in `registerExtraPanelActions`) and "Group by Leaf Expression
+  Nullness" (Java `CanItBeNullAction`, Kotlin `KotlinGroupByNullnessAction`). The provider methods
+  `startAnalyzeLeafValues` and `startAnalyzeNullness` open a new tab of the tool window or an
+  error dialog, and each language makes its own analyzer (the SQL method `createLeafAnalyzer` is
+  private; IU-263.7307.200, `intellij.database.sql.impl.jar`).
+- **Two scopes of the dialog.** The VCS scope (uncommitted files) and the named custom scopes of
+  `BaseAnalysisActionDialog`.
+- **The remembered options.** The dialog shows the options of its last use (`SliceManager` keeps
+  them in the workspace). The tool reads only its parameters, with the defaults of a new IDE:
+  `AnalysisUIOptions.SCOPE_TYPE = AnalysisScope.PROJECT`, `ANALYZE_TEST_SOURCES = true`, and
+  `SliceManager.StoredSettingsBean.showDereferences = true`.
+- **A filter that does not parse.** The dialog shows the parse error while its user types, but it
+  drops such a filter at OK (`SliceBackwardHandler.java:92` catches `SliceFilterParseException`).
+  The tool returns the parse error.
+
 ## Symbol Search
 
 Symbol search across all languages drives IntelliJ's headless "Go to Symbol" popup stack via `PopupFaithfulSymbolSearch` (in `handlers/PopupFaithfulSymbolSearch.kt`):
@@ -422,8 +574,8 @@ Symbol search across all languages drives IntelliJ's headless "Go to Symbol" pop
 
 ## Symbol Anchors
 
-`ide_explain_symbol`, `ide_call_hierarchy` and `ide_find_usages` take a `symbol` (a name or a
-qualified name) or `file` + `line` + `column`. `SymbolAnchor.parse` rejects both forms together, a
+`ide_explain_symbol`, `ide_call_hierarchy`, `ide_find_usages` and `ide_data_flow` take a `symbol`
+(a name or a qualified name) or `file` + `line` + `column`. `SymbolAnchor.parse` rejects both forms together, a
 blank name and an incomplete position (`invalid_arguments`). The `className` of
 `ide_type_hierarchy` resolves in the same way. `SymbolAnchorResolver.resolve` (in a read action):
 
