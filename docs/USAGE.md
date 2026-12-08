@@ -666,8 +666,9 @@ ambiguous name returns a `candidates` list instead of guessing.
 
 **Response Notes:**
 - Facets are capped summaries: `implementations` up to 10 (`implementationsTruncated`), `usageCount` counted up to 200 (`usagesTruncated`), `topUsages` up to 5, `documentation` up to 4000 characters (`documentationTruncated`). Page through the dedicated tools for full sets.
-- A `null` facet means not applicable, not requested, or degraded (degradations are named in `warnings`); an empty list means searched-and-empty — the same convention as `ide_diagnostics`.
+- A `null` facet means not applicable, not requested, or failed (a failed facet is named in `warnings`); an empty list means searched-and-empty — the same convention as `ide_diagnostics`. A partial `implementations` facet is not `null` (see below).
 - Usage counting and implementation search run over project files; library usages are not counted.
+- If a searcher of the implementation search throws, `implementations` holds the rows of the other searchers, and `warnings` has the entry that `ide_find_implementations` gives for it, with the same limits (see "Degraded searches" of `ide_find_implementations`). If a searcher finds that the index is not ready, `implementations` is `null`, and `warnings` has `Implementations facet failed: ` with the text of the error `index_not_ready`.
 - `usageCount` and `topUsages` come from the same search as `ide_find_usages`. For a Go, Java, JavaScript, Kotlin, PHP, Python, Rust or TypeScript member with base declarations, `usageCount` counts the same union as `ide_find_usages`. For a PHP method, `usageCount` also counts the usages of the methods that override or implement it. `usageCount` includes the `COMMENT` usages. `topUsages` lists the code usages with no `match` first, then the `BASE` usages, then the `OVERRIDE` usages, then the `DYNAMIC` usages, then the `COMMENT` usages. A `topUsages` row can have `match` (`BASE`, `OVERRIDE` or `DYNAMIC`), as in `ide_find_usages`.
 - `usageCount` and `topUsages` do not hold a usage that `ide_find_usages` leaves out. `notes` (absent when it has no entry) has the same entries as the notes of `ide_find_usages` for the base methods that the search does not search and for each kind of usage that it leaves out.
 - On an ambiguous `symbol`, only `candidates` and `message` are populated — re-call with a qualified name or position from the list.
@@ -1498,6 +1499,18 @@ Finds implementation, inheritor, and override locations for a class/interface/tr
   "stale": false
 }
 ```
+
+**Degraded searches:** each language plugin adds its own searchers to the implementation search
+of the IDE. If a searcher throws mid-search, the search of the IDE logs the exception, goes on
+with the other searchers, and ends as a complete search. The tool keeps the rows of the other
+searchers, and `warnings` names the failed searcher and its exception: `Implementation searcher
+<Searcher> threw <Exception>; its remaining results were skipped — implementations may be
+incomplete. Try again later.` Such a failure can end by itself after some minutes. Only the first
+page of a fresh search has `warnings`, and the key is absent when no searcher failed. Not each
+failure gets an entry: a failure in a search that a searcher runs inside itself, in the search for
+lambdas and method references, on a later page that searches again, or a cancellation gives none.
+So an absent `warnings` key does not prove a complete list. If a searcher finds that the index is
+not ready, the call gives the error `index_not_ready`.
 
 ---
 

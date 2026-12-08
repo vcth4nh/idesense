@@ -17,6 +17,12 @@ The changelog of the older project, from before the rebrand to IdeSense, is in
   `truncated` is `true` when the limit cut the tree, and each node whose children the limit cut
   ends its line with `[children cut]`. A JSON file of 293 KB gave 2604 nodes and a response of
   326 KB. The limit also stops the walk of a tree with no end (#150, #177).
+- `ide_find_implementations` and the `implementations` list of `ide_explain_symbol` keep the
+  rows of the other searchers when one searcher of the implementation search throws an
+  exception, and `warnings` names the searcher and the exception. Before, the IDE logged the
+  exception, and the tool returned a short list with no sign. Not each failure gets an entry (see
+  "Degraded searches" in `docs/USAGE.md`). When a searcher finds the index not ready,
+  `ide_find_implementations` gives the error `index_not_ready` (#387).
 
 ## [2.2.1] - 2026-12-02
 

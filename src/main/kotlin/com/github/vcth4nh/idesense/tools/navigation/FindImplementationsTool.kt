@@ -4,6 +4,7 @@ import com.github.vcth4nh.idesense.constants.ErrorMessages
 import com.github.vcth4nh.idesense.constants.ParamNames
 import com.github.vcth4nh.idesense.handlers.BuiltInSearchScope
 import com.github.vcth4nh.idesense.handlers.BuiltInSearchScopeResolver
+import com.github.vcth4nh.idesense.handlers.FindUsagesHandlerSearch
 import com.github.vcth4nh.idesense.handlers.LanguageServices
 import com.github.vcth4nh.idesense.server.PaginationService
 import com.github.vcth4nh.idesense.server.ProjectResolver
@@ -18,15 +19,24 @@ import com.github.vcth4nh.idesense.util.PsiUtils
 import com.github.vcth4nh.idesense.util.QualifiedNameUtil
 import com.intellij.codeInsight.navigation.GotoTargetHandler
 import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.diagnostic.ControlFlowException
 import com.intellij.openapi.diagnostic.logger
+import com.intellij.openapi.extensions.ExtensionPointName
+import com.intellij.openapi.project.IndexNotReadyException
 import com.intellij.openapi.project.Project
 import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiNamedElement
 import com.intellij.psi.SmartPointerManager
 import com.intellij.psi.search.GlobalSearchScope
+import com.intellij.psi.search.SearchScope
 import com.intellij.psi.search.searches.DefinitionsScopedSearch
 import com.intellij.psi.util.PsiModificationTracker
+import com.intellij.util.ExecutorsQuery
+import com.intellij.util.Processor
+import com.intellij.util.QueryExecutor
+import com.intellij.util.UniqueResultsQuery
+import java.util.concurrent.CancellationException
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.jsonPrimitive
@@ -146,6 +156,8 @@ class FindImplementationsTool : AbstractMcpTool() {
 
         Returns: implementing classes/methods with file paths, 1-based line/column, kind, and
         qualified name. Paginated (each cursor collects up to about ${PaginationService.MAX_CACHED_RESULTS_PER_CURSOR} results) — pass the returned cursor for the next page; the count reflects collected results, not a guaranteed whole-project total.
+        If a searcher of the implementation search throws, the first page of a fresh search names it
+        in warnings, and the results can be incomplete. No warnings key is no proof of a full list.
 
         Gotchas: requires smart mode. For the supertype chain use ide_type_hierarchy; for "who
         extends X" in a tree use ide_type_hierarchy with direction=subtypes.
@@ -189,7 +201,13 @@ class FindImplementationsTool : AbstractMcpTool() {
 
         requireSmartMode(project)
 
+        // Filled inside the read action; read after it completes. Non-empty when a searcher of the
+        // implementation search threw (#387). Only the first page of a fresh search shows it: that
+        // rule is the rule of the handler warnings of ide_find_usages.
+        val searchWarnings = mutableListOf<String>()
         val cursorToken = suspendingReadAction {
+            // The platform runs this block again after it cancels an attempt for a write action.
+            searchWarnings.clear()
             val element = resolveElementFromArguments(project, arguments, allowLibraryFilesForPosition = true).getOrElse {
                 return@suspendingReadAction null to createErrorResult(it.message ?: ErrorMessages.COULD_NOT_RESOLVE_SYMBOL)
             }
@@ -202,7 +220,7 @@ class FindImplementationsTool : AbstractMcpTool() {
             }
             val collectLimit = maxOf(PaginationService.DEFAULT_OVERCOLLECT, pageSize)
             val collector = ImplementationLocations.Collector(collectLimit)
-            collectImplementations(project, target, scope, collector)
+            collectImplementations(project, target, scope, collector, searchWarnings)
 
             // A search that stopped at the limit can have more results: the next pages search again.
             // A search that came to its end is complete and needs no second search.
@@ -214,7 +232,7 @@ class FindImplementationsTool : AbstractMcpTool() {
                             val element = targetPointer.element
                                 ?: throw IllegalStateException("Target element no longer valid")
                             val more = ImplementationLocations.Collector(limit, seenKeys)
-                            collectImplementations(project, element, scope, more)
+                            collectImplementations(project, element, scope, more, mutableListOf())
                             more.results.map(::serialize)
                         }
                     }
@@ -247,7 +265,8 @@ class FindImplementationsTool : AbstractMcpTool() {
                 totalCollected = page.totalCollected,
                 offset = page.offset,
                 pageSize = page.pageSize,
-                stale = page.stale
+                stale = page.stale,
+                warnings = searchWarnings.takeIf { it.isNotEmpty() }
             )
         }
     }
@@ -257,15 +276,19 @@ class FindImplementationsTool : AbstractMcpTool() {
         data = json.encodeToJsonElement(impl)
     )
 
-    /** Runs the searches of this tool for [target] and gives each hit to [collector]. */
+    /**
+     * Runs the searches of this tool for [target] and gives each hit to [collector]. [warnings] gets
+     * an entry for each searcher of the implementation search that threw.
+     */
     private fun collectImplementations(
         project: Project,
         target: PsiElement,
         scope: BuiltInSearchScope,
-        collector: ImplementationLocations.Collector
+        collector: ImplementationLocations.Collector,
+        warnings: MutableList<String>
     ) {
         val searchScope = BuiltInSearchScopeResolver.resolveGlobalScope(project, scope)
-        DefinitionsScopedSearch.search(target, searchScope, true).forEach(com.intellij.util.Processor { impl ->
+        ImplementationLocations.searchDefinitions(target, searchScope, warnings, Processor { impl ->
             collector.addInCallback { ImplementationLocations.convert(impl, project, searchScope) }
         })
         collector.throwFailure()
@@ -281,6 +304,112 @@ class FindImplementationsTool : AbstractMcpTool() {
  * ide_explain_symbol so both render the same implementation identity.
  */
 internal object ImplementationLocations {
+
+    private val LOG = logger<ImplementationLocations>()
+
+    /**
+     * The extension point of the searcher that the static initializer of [DefinitionsScopedSearch]
+     * registers. The platform field for it, `DEFINITIONS_SEARCH_EP_NAME`, is private.
+     */
+    private val DEFINITIONS_SEARCH_EP_NAME =
+        ExtensionPointName<QueryExecutor<PsiElement, PsiElement>>("com.intellij.definitionsSearch")
+
+    /**
+     * Runs the search of `DefinitionsScopedSearch.search(target, scope, true)` and gives each hit to
+     * [processor].
+     *
+     * The platform runs the searchers in `ExecutorsQuery.processResults`. For an exception of a
+     * searcher that is no `IndexNotReadyException` and no `ProcessCanceledException`, it calls
+     * `LOG.error`, goes on with the next searcher and returns as for a complete search: the short
+     * list has no signal (#387). It also goes on after an `IndexNotReadyException`, with no log
+     * record. This function builds the same query, a `UniqueResultsQuery` of an `ExecutorsQuery`,
+     * with the searchers of the platform in their order: the searcher that the static initializer
+     * of [DefinitionsScopedSearch] registers, then the extensions of [DefinitionsScopedSearch.EP_NAME]
+     * (`SmartExtensionPoint.getExtensions`; IC-251.26927.53 and IU-263.7307.200). Each searcher runs
+     * in a [ReportingSearcher].
+     *
+     * @throws com.github.vcth4nh.idesense.exceptions.IndexNotReadyException (the error
+     *   `index_not_ready`) when a searcher threw the `IndexNotReadyException` of the platform. The
+     *   search stops at that searcher.
+     */
+    fun searchDefinitions(
+        target: PsiElement,
+        scope: SearchScope,
+        warnings: MutableList<String>,
+        processor: Processor<in PsiElement>
+    ) {
+        val searchers = (listOf<QueryExecutor<PsiElement, DefinitionsScopedSearch.SearchParameters>>(DefinitionsSearchSearcher()) +
+            DefinitionsScopedSearch.EP_NAME.extensionList).map { ReportingSearcher(it, warnings) }
+        val query = ExecutorsQuery(DefinitionsScopedSearch.SearchParameters(target, scope, true), searchers)
+        UniqueResultsQuery<PsiElement, PsiElement>(query).forEach(processor)
+        // ExecutorsQuery does not let an IndexNotReadyException through, so it is thrown here.
+        if (searchers.any { it.indexNotReady }) {
+            throw com.github.vcth4nh.idesense.exceptions.IndexNotReadyException(ErrorMessages.INDEX_NOT_READY)
+        }
+    }
+
+    /**
+     * The searcher that the static initializer of [DefinitionsScopedSearch] registers
+     * (`lambda$static$0`): it runs the extensions of `com.intellij.definitionsSearch` with the
+     * element of the search, and it stops at the first that returns false. An exception of one
+     * extension ends this searcher, as in the platform. [running] is the extension that runs, so
+     * that a warning can name it.
+     */
+    private class DefinitionsSearchSearcher : QueryExecutor<PsiElement, DefinitionsScopedSearch.SearchParameters> {
+        var running: Any = this
+
+        override fun execute(
+            queryParameters: DefinitionsScopedSearch.SearchParameters,
+            consumer: Processor<in PsiElement>
+        ): Boolean = DEFINITIONS_SEARCH_EP_NAME.extensionList.all { searcher ->
+            running = searcher
+            searcher.execute(queryParameters.element, consumer)
+        }
+    }
+
+    /**
+     * Runs [searcher] for [searchDefinitions]:
+     * - `IndexNotReadyException` stops the search: this searcher returns false and sets
+     *   [indexNotReady], and [searchDefinitions] throws after the query.
+     * - A `CancellationException`, also a `ProcessCanceledException`, goes on to `ExecutorsQuery`, so
+     *   the platform decides. IU-263.7307.200 cancels the search. IC-251.26927.53 and
+     *   IU-253.28294.334 throw a `ProcessCanceledException` again, but they give another
+     *   `CancellationException` to `LOG.error` and go on with the next searcher.
+     * - Each other exception, also a `ControlFlowException`, becomes an entry of [warnings] and a
+     *   WARN record, and the search goes on with the next searcher, as in the platform. A
+     *   control-flow exception must not go to a logger, so its WARN record has only its class name.
+     */
+    private class ReportingSearcher(
+        private val searcher: QueryExecutor<PsiElement, DefinitionsScopedSearch.SearchParameters>,
+        private val warnings: MutableList<String>
+    ) : QueryExecutor<PsiElement, DefinitionsScopedSearch.SearchParameters> {
+        var indexNotReady = false
+            private set
+
+        override fun execute(
+            queryParameters: DefinitionsScopedSearch.SearchParameters,
+            consumer: Processor<in PsiElement>
+        ): Boolean = try {
+            searcher.execute(queryParameters, consumer)
+        } catch (_: IndexNotReadyException) {
+            indexNotReady = true
+            false
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val failed = (searcher as? DefinitionsSearchSearcher)?.running ?: searcher
+            if (e is ControlFlowException) {
+                LOG.warn("Implementation searcher ${failed.javaClass.name} threw ${e.javaClass.name}")
+            } else {
+                LOG.warn("Implementation searcher ${failed.javaClass.name} threw", e)
+            }
+            val message = "Implementation searcher ${FindUsagesHandlerSearch.warningClassName(failed.javaClass)} threw " +
+                "${FindUsagesHandlerSearch.warningClassName(e.javaClass)}; its remaining results were skipped — " +
+                "implementations may be incomplete. Try again later."
+            if (message !in warnings) warnings.add(message)
+            true
+        }
+    }
 
     private val rsImplItemClass: Class<*>? by lazy {
         try { Class.forName("org.rust.lang.core.psi.RsImplItem") } catch (_: ClassNotFoundException) { null }
