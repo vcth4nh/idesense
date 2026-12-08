@@ -17,6 +17,7 @@ import com.intellij.slicer.SliceTreeBuilder
 import com.intellij.slicer.SliceUsage
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -64,8 +65,9 @@ internal object SliceTreeWalker {
         val timeUp = AtomicBoolean()
         val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(limits.timeBudgetMs)
         // The finally block also runs when the coroutine is cancelled: the cancel reaches the
-        // blocking walk through the indicator.
-        val watch = launch(Dispatchers.Default) {
+        // blocking walk through the indicator. UNDISPATCHED enters the try block before launch
+        // returns, so a cancel that comes before a thread runs the watcher also runs the block.
+        val watch = launch(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) {
             try {
                 delay(limits.timeBudgetMs)
                 timeUp.set(true)

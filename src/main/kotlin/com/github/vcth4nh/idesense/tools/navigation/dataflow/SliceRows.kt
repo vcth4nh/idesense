@@ -12,7 +12,7 @@ import com.intellij.util.concurrency.annotations.RequiresReadLock
 /** The rows of the Dataflow window of the IDE (the slicer tree) as result rows. */
 internal object SliceRows {
 
-    private const val THIN_SPACE = " "
+    private const val THIN_SPACE = "\u2009"
 
     /**
      * The row text of the IDE without the line number. Chunk 0 of a row is the line number; the
@@ -26,7 +26,7 @@ internal object SliceRows {
      * row text is the cached presentation of the usage.
      *
      * A usage with no place in a text document (a compiled class with no source) gets line 0 and
-     * column 0.
+     * column 0. The expression stops at the end of its first line.
      */
     @RequiresReadLock
     fun describe(project: Project, node: SliceNode): DataFlowNode {

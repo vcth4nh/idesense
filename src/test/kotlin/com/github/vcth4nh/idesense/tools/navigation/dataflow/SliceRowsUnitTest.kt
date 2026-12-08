@@ -9,7 +9,7 @@ class SliceRowsUnitTest : TestCase() {
     fun testJoinDropsLineNumberAndThinSpace() {
         assertEquals(
             "l = d; in X.set(String)",
-            SliceRows.joinRowChunks(listOf("52", "  ", "l = ", "d", ";", " in X.set(String)"))
+            SliceRows.joinRowChunks(listOf("52", " \u2009", "l = ", "d", ";", " in X.set(String)"))
         )
     }
 

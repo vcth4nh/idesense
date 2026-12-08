@@ -25,13 +25,14 @@ data class DataFlowResult(
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class DataFlowNode(
-    // The host file of the row (also for injected code); line and column are 1-based.
+    // The host file of the row (also for injected code); line and column are 1-based, and 0 when
+    // the usage has no place in a text document.
     val file: String,
     val line: Int,
     val column: Int,
     // The row text of the IDE without the line number.
     val text: String,
-    // The bold part of the row: the text of the usage range.
+    // The bold part of the row: the text of the usage range, to the end of its first line.
     val expression: String,
     // The hover text of the row, when it has one.
     @EncodeDefault(EncodeDefault.Mode.NEVER)
