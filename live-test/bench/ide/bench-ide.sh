@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Start, stop and examine one dedicated benchmark IDE instance in serverMode. <ide> is a kind of
 # bench/products.json, and the MCP port of the instance is the port of that kind in the table.
-# The instance has its own config, system, plugins and log folders below BENCH/ide/<ide>/ and its
+# The instance has its own config, system, plugins and log folders below BENCH_IDES/<ide>/ and its
 # own MCP port, so that it never reaches an IDE of the fleet (ports 29170 to 29178).
 #
 # Usage: bench-ide.sh start|prepare|dry-run <ide> <project dir>...
@@ -19,8 +19,11 @@
 #   dry-run also does the probe and prints the launch command with or without the prefix.
 # Environment:
 #   BENCH_ROOT        the data root (default $HOME/dev/idesense-bench). Each project dir must be
-#                     below BENCH_ROOT/trees/ or below BENCH_SLOTS/, each folder of the instance below
-#                     BENCH_ROOT/ide/.
+#                     below BENCH_ROOT/trees/ or below BENCH_SLOTS/.
+#   BENCH_IDES        the home of the benchmark IDEs (default $HOME/dev/jb). Each folder of the instance
+#                     must be below BENCH_IDES/<ide>/. A tool result can hold the path of such a folder,
+#                     and no path may tell the agent of a benchmark. So a home whose real path is in the
+#                     data root, or holds the word bench in any case, is refused before any change.
 #   BENCH_SLOTS       the slots root (default $HOME/dev/ws; common.trees slot makes the slots). When
 #                     a project dir is below it, start adds it to the trusted paths of trusted-paths.xml.
 #   BENCH_APPS        the Toolbox apps folder (default $HOME/.local/share/JetBrains/Toolbox/apps). The first
@@ -33,6 +36,7 @@
 set -euo pipefail
 
 BENCH_ROOT="${BENCH_ROOT:-$HOME/dev/idesense-bench}"
+BENCH_IDES="${BENCH_IDES:-$HOME/dev/jb}"
 BENCH_SLOTS="${BENCH_SLOTS:-$HOME/dev/ws}"
 BENCH_APPS="${BENCH_APPS:-$HOME/.local/share/JetBrains/Toolbox/apps}"
 BENCH_IDE_XMX="${BENCH_IDE_XMX:-4096m}"
@@ -57,15 +61,20 @@ if [ "$port" -ge 29170 ] && [ "$port" -le 29178 ]; then die "port $port is a fle
 [ "$port" = "$ide_port" ] || die "port $port is not the port of $ide ($ide_port): refused"
 URL="http://127.0.0.1:$port/mcp/streamable-http"
 
-# --- The four folders of the instance: below BENCH_ROOT/ide/, no symbolic link, 60 characters or fewer
-# (unix socket paths below the system folder must stay below the limit of 108).
+# --- The home of the benchmark IDEs: outside the data root, and no word bench in its real path (see the header).
 root="$(realpath -m -- "$BENCH_ROOT")"
-IDE_DIR="$root/ide/$ide"
+ides="$(realpath -m -- "$BENCH_IDES")"
+case "$ides/" in "$root/"*) die "BENCH_IDES $ides is in the data root $root: refused" ;; esac
+[[ "${ides,,}" != *bench* ]] || die "BENCH_IDES $ides holds the word bench: refused"
+
+# --- The four folders of the instance: below BENCH_IDES/, no symbolic link, 60 characters or fewer
+# (unix socket paths below the system folder must stay below the limit of 108).
+IDE_DIR="$ides/$ide"
 declare -A P
 for k in "${KEYS[@]}"; do
   p="$IDE_DIR/$k"
   r="$(realpath -m -- "$p")"
-  case "$r" in "$root/ide/"?*) ;; *) die "path $p resolves to $r, which is not below $root/ide/: refused" ;; esac
+  case "$r" in "$ides/"?*) ;; *) die "path $p resolves to $r, which is not below $ides/: refused" ;; esac
   [ "$r" = "$p" ] || die "path $p resolves to $r through a symbolic link: refused"
   [ "${#r}" -le 60 ] || die "path $r has ${#r} characters, more than 60: refused"
   P[$k]="$r"

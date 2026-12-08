@@ -10,10 +10,12 @@ result can claim) is in [METHOD.md](../METHOD.md), section 5. The keys come from
 This file also holds the parts that the audit shares with the benchmark: the settings, the data
 root, the setup from zero and the plugin build under test.
 
-The commands run from the root of the repository. `B` is the data root:
+The commands run from the root of the repository. `B` is the data root, and `I` is the home of the
+benchmark IDEs:
 
 ```bash
 B="${BENCH_ROOT:-$HOME/dev/idesense-bench}"
+I="${BENCH_IDES:-$HOME/dev/jb}"
 ```
 
 ## Files
@@ -48,6 +50,7 @@ The settings come from environment variables. No tracked file holds a value of o
 |---|---|---|
 | `BENCH_ROOT` | The data root | `~/dev/idesense-bench` |
 | `BENCH_SLOTS` | The slots root: the folder of the slots (a slot is a copy of a tree for the runs, see below the folder list) | `~/dev/ws` |
+| `BENCH_IDES` | The home of the benchmark IDEs: one folder for each kind, with the folders of its IDE (see "The plugin build under test") | `~/dev/jb` |
 | `BENCH_APPS` | The Toolbox apps folder, with the IDE installs | `~/.local/share/JetBrains/Toolbox/apps` |
 | `BENCH_SECRET_FILE` | The file of the secret of the login: one line | No default |
 | `BENCH_LOGIN` | `api-key` (the secret goes to `ANTHROPIC_API_KEY`) or `subscription` (the token of `claude setup-token`, to `CLAUDE_CODE_OAUTH_TOKEN`). No container run with `subscription` is verified yet. | `api-key` |
@@ -55,10 +58,10 @@ The settings come from environment variables. No tracked file holds a value of o
 | `BENCH_IDE_XMX` | `bench-ide.sh start`: the heap of a benchmark IDE | `4096m` |
 | `BENCH_TRACE_OUT` | The trace file of a copy of `gokeys trace` | |
 
-A path must be absolute. The data root and the slots root are used as real paths: a symbolic link
-in them is resolved. No message shows the value of `BENCH_SECRET_FILE` or of `BENCH_LOGIN`. The
-runner sets `BENCH_SLOT` and `BENCH_AID` in a container. `BENCH_PORT` and `BENCH_INIT` are for the
-tests only.
+A path must be absolute. The data root, the slots root and the home of the benchmark IDEs are used
+as real paths: a symbolic link in them is resolved. No message shows the value of
+`BENCH_SECRET_FILE` or of `BENCH_LOGIN`. The runner sets `BENCH_SLOT` and `BENCH_AID` in a
+container. `BENCH_PORT` and `BENCH_INIT` are for the tests only.
 
 The data root is outside the repository: it is large, the worktrees share it, and it holds product
 source.
@@ -68,7 +71,6 @@ source.
   trees/<tree>/  <tree>.manifest  slots.json   the master trees, their manifests, the slots
   keys/<tree>/                    the full key files and the calls files
   plugin/                         the plugin zips under test (bench build)
-  ide/<ide>/                      the folders of the benchmark IDEs (bench-ide.sh)
   images/<product>.json           the records of the product images
   proxy/routes.json  proxy/log/   the routes of the proxy and its request logs
   proxy/serve.out  proxy/serve.pid  the output and the process id of a proxy in the background
@@ -82,7 +84,8 @@ source.
 
 A slot is a copy of a master tree at a neutral path, `<slots root>/<slot id>/<product>`. The slot
 id comes from the name of the tree. The agent in the container and the benchmark IDE see the same
-slot path.
+slot path. The folders of the benchmark IDEs are at a neutral path too, outside the data root (see
+"The plugin build under test").
 
 **The lock.** One user of the benchmark IDEs at a time: `runner batch`, a single `runner run`,
 `runner handshake`, each command of the audit that calls an IDE (see
@@ -104,8 +107,9 @@ Requirements:
   installed IDE. `bench-ide.sh` finds the install of a kind in the folder of that kind below
   `BENCH_APPS`, for example `intellij-idea`. When the first start of a new benchmark IDE gets no
   answer, see step 7.
-- A data root with a short path: the path of each folder of a benchmark IDE (`$B/ide/<ide>/...`)
-  has 60 characters or fewer, else `bench-ide.sh` refuses it.
+- A home of the benchmark IDEs (`$I`) outside the data root, with no word `bench` in its path, and
+  with a short path: the path of each folder of a benchmark IDE (`$I/<ide>/...`) has 60 characters
+  or fewer. Else `bench-ide.sh` refuses it.
 - The checkout of each product of `bench/products.json` in `live-test/real-products/`
   (see "Get a checkout" in [README.md](../README.md#get-a-checkout)).
 - On the host, the tools of the bootstrap of each product of the wide set: `common.trees prepare`
@@ -265,16 +269,16 @@ Requirements:
    | `phpstorm` | lychee | 4096m | 93 s | 4.7 GB |
    | `rustrover` | ruff | 4096m | about 180 s | 4.1 GB |
 
-   When the first start of a new kind (no folder `$B/ide/<ide>/` before the call) gets no answer
-   (`bench-ide.sh`: `no answer to initialize ... after 300 s`), read `$B/ide/<ide>/launch.out` and
-   `$B/ide/<ide>/log/idea.log`. When one of them names a license, trial, login or agreement
+   When the first start of a new kind (no folder `$I/<ide>/` before the call) gets no answer
+   (`bench-ide.sh`: `no answer to initialize ... after 300 s`), read `$I/<ide>/launch.out` and
+   `$I/<ide>/log/idea.log`. When one of them names a license, trial, login or agreement
    dialog, the owner of the machine does these steps one time. An agent or a script never answers
    such a dialog.
 
    ```bash
    flock -n "$B/state/lock" true && live-test/bench/ide/bench-ide.sh stop <ide>
    live-test/bench/ide/bench-ide.sh dry-run <ide> <slot folder>...
-   flock -n "$B/state/lock" true && env <variable>="$B/ide/<ide>/ide.vmoptions" <launcher>
+   flock -n "$B/state/lock" true && env <variable>="$I/<ide>/ide.vmoptions" <launcher>
    ```
 
    The first line stops the IDE of the failed start. The failed start already made the folders of
@@ -327,7 +331,11 @@ with a named product that has no slot exits 2 before the build. After a failure,
 The kinds of the benchmark IDEs and their ports are in `bench/products.json` (`ides`), and the
 field `ide` of a product names its kind. One benchmark IDE holds each product of its kind. The
 port of a kind is the port of its fleet IDE plus 200, for example 29374 for `goland`. The folders
-of a kind are in `$B/ide/<ide>/`. The benchmark IDEs never use a fleet port (29170 to 29178).
+of a kind are in `$I/<ide>/`, outside the data root. A tool result can hold the path of such a
+folder, for example the path of a library that the IDE keeps below its system folder. So
+`bench-ide.sh` refuses a home in the data root or with the word `bench` in its real path, before
+any change: no path may tell the agent of a benchmark (see [METHOD.md](../METHOD.md), section 5.3).
+The benchmark IDEs never use a fleet port (29170 to 29178).
 The variable `BENCH_IDE_XMX` of a call sets the heap of the IDEs that the call starts (default
 `4096m`), for example `BENCH_IDE_XMX=6g ./live-test/run.py bench build -start -products backstage,webpack`.
 When systemd can give one,
@@ -343,6 +351,15 @@ live-test/bench/ide/bench-ide.sh stop pycharm
 `bench-ide.sh stop` also ends the `dbus-monitor` child of the IDE, because this child does not end
 with the IDE. The fleet stop has the same rule: see "Stop" in
 ["Operate the IDEs"](../README.md#operate-the-ides).
+
+**Folders in the data root.** An older `bench-ide.sh` kept the folders of a kind in `$B/ide/<ide>/`.
+No code moves or deletes them. Stop each benchmark IDE before you update to a checkout with
+`BENCH_IDES`. After the update, `bench-ide.sh stop` reads only the pid file in `$I/<ide>/`: it does
+not stop an IDE that runs from `$B/ide/<ide>/`, and a start of that kind refuses the port of that
+IDE. The first start of a kind in `$I/<ide>/` copies the config folder of the installed IDE again,
+as each first start does (see step 7 of "Setup from zero"). Its system folder is new, so the IDE
+builds its indexes again, and IntelliJ IDEA runs a new Gradle sync of a Gradle product (see the
+next paragraph). After that start, you can delete `$B/ide/<ide>/`.
 
 **The Gradle model of the benchmark IntelliJ IDEA.** After the first Gradle sync of a product (for
 example spring-framework), the IDE keeps the model of the sync in memory. It writes the model to
@@ -639,7 +656,7 @@ one kind at a time, with the same batch name in each call.
       Gradle model (see "The plugin build under test"). For a lost model a wait does not help: each
       later start has no new sync. Do the repair steps of "Kotlin rows fail after an IDE restart
       with empty results" in [README.md](../README.md#troubleshooting) for the system folder of
-      the benchmark IDE, `<data root>/ide/<ide>/system`.
+      the benchmark IDE, `$I/<ide>/system`.
    4. `./live-test/run.py bench runner handshake -product <product>` for each product of the kind.
    5. `./live-test/run.py bench runner batch -plan <plan> -batch <batch> -products <the products of the kind> -plugin-version <version>`.
 4. `./live-test/run.py bench triage report -batch <batch>`. Read `summary.md`. Then do the steps

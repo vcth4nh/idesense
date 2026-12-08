@@ -1,9 +1,9 @@
 """Unit tests of ide/bench-ide.sh: the argument and guard logic, without an IDE.
 
-Each test points BENCH_ROOT, BENCH_APPS and HOME at a temporary folder with a fake app (a launcher
-that only writes a marker file) and puts a fake `ss` first on PATH. No test launches a real IDE,
-reads the fleet config, or calls a port. The tests of the files that start writes use `prepare`,
-which does each step of start before the launch.
+Each test points BENCH_ROOT, BENCH_IDES, BENCH_APPS and HOME at a temporary folder with a fake
+app (a launcher that only writes a marker file) and puts a fake `ss` first on PATH. No test
+launches a real IDE, reads the fleet config, or calls a port. The tests of the files that start
+writes use `prepare`, which does each step of start before the launch.
 """
 import json
 import os
@@ -66,13 +66,15 @@ class BenchIdeTestCase(unittest.TestCase):
         write(os.path.join(self.fake_bin, "systemd-run"), "#!/bin/sh\nexit 1\n", 0o755)
         self.project = os.path.join(self.root, "trees", "p")
         os.makedirs(self.project)
-        os.makedirs(os.path.join(self.root, "ide"))
-        self.ide_dir = os.path.join(self.root, "ide", "goland")
+        # The home of the benchmark IDEs: outside the data root, with no word bench in its path.
+        self.ides = os.path.join(self.tmp, "jb")
+        os.makedirs(self.ides)
+        self.ide_dir = os.path.join(self.ides, "goland")
 
     def run_script(self, *args, script=SCRIPT, **extra_env):
         env = dict(os.environ)
         env.pop("BENCH_IDE_XMX", None)
-        env.update(BENCH_ROOT=self.root, BENCH_APPS=self.apps, HOME=self.home,
+        env.update(BENCH_ROOT=self.root, BENCH_IDES=self.ides, BENCH_APPS=self.apps, HOME=self.home,
                    PATH=self.fake_bin + os.pathsep + env["PATH"],
                    BENCH_PLUGIN_ZIP=os.path.join(self.tmp, "missing.zip"))
         env.update(extra_env)
@@ -94,7 +96,7 @@ class GuardTest(BenchIdeTestCase):
         self.assert_not_launched()
         self.assertFalse(os.path.exists(self.ide_dir))
 
-    def test_start_refuses_path_outside_bench(self):
+    def test_start_refuses_path_outside_the_ide_home(self):
         outside = os.path.join(self.tmp, "outside")
         os.makedirs(outside)
         os.symlink(outside, self.ide_dir)
@@ -102,7 +104,7 @@ class GuardTest(BenchIdeTestCase):
             with self.subTest(command=command):
                 r = self.run_script(command, "goland", self.project)
                 self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
-                self.assertIn("not below " + os.path.join(self.root, "ide") + "/", r.stderr)
+                self.assertIn("not below " + self.ides + "/", r.stderr)
         self.assert_not_launched()
         self.assertEqual(os.listdir(outside), [])
 
@@ -173,6 +175,58 @@ class GuardTest(BenchIdeTestCase):
                 self.assertIn(f"port 1 is not the port of {kind} ({entry['port']}): refused", r.stderr)
 
 
+class IdeHomeTest(BenchIdeTestCase):
+    """BENCH_IDES, the home of the benchmark IDEs. A tool result can hold the path of an IDE folder, so the script
+    refuses a home in the data root or with the word bench in its real path, before any change."""
+
+    COMMANDS = ("start", "prepare", "dry-run", "stop", "status")
+
+    def setUp(self):
+        super().setUp()
+        # A fake curl first on PATH, so that no command reaches a port.
+        write(os.path.join(self.fake_bin, "curl"), "#!/bin/sh\nexit 7\n", 0o755)
+        self.zip_path = os.path.join(self.tmp, "plugin.zip")
+        with zipfile.ZipFile(self.zip_path, "w") as z:
+            z.writestr("idesense/lib/idesense.jar", "")
+
+    def all_paths(self):
+        return sorted(os.path.join(d, n) for d, ds, fs in os.walk(self.tmp) for n in ds + fs)
+
+    def assert_refused(self, home, text, **env):
+        before = self.all_paths()
+        for command in self.COMMANDS:
+            with self.subTest(home=home, command=command):
+                r = self.run_script(command, "goland", self.project, BENCH_IDES=home,
+                                    BENCH_PLUGIN_ZIP=self.zip_path, **env)
+                self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+                self.assertIn(text, r.stderr)
+        self.assert_not_launched()
+        self.assertEqual(self.all_paths(), before, "a refused command made a folder or a file")
+
+    def test_a_home_in_the_data_root_is_refused_before_any_change(self):
+        link = os.path.join(self.tmp, "jb-link")
+        os.symlink(os.path.join(self.root, "ide"), link)
+        root_link = os.path.join(self.tmp, "data")
+        os.symlink(self.root, root_link)
+        text = "is in the data root %s: refused" % self.root
+        self.assert_refused(self.root, text)
+        self.assert_refused(os.path.join(self.root, "ide"), text)
+        self.assert_refused(link, text)
+        self.assert_refused(os.path.join(self.root, "ide"), text, BENCH_ROOT=root_link)
+
+    def test_a_home_with_the_word_bench_is_refused_before_any_change(self):
+        target = os.path.join(self.tmp, "my-Bench")
+        os.makedirs(target)
+        link = os.path.join(self.tmp, "jb2")
+        os.symlink(target, link)
+        for home in (os.path.join(self.tmp, "bench-ides"), os.path.join(self.tmp, "BENCH", "jb"),
+                     os.path.join(self.tmp, "x", "IdeBench"), link):
+            self.assert_refused(home, "holds the word bench: refused")
+
+    def test_a_folder_path_over_60_characters_is_still_refused(self):
+        self.assert_refused(os.path.join(self.tmp, "j" * 40), "characters, more than 60: refused")
+
+
 class DryRunTest(BenchIdeTestCase):
     def test_dry_run_prints_the_four_paths(self):
         syntax = subprocess.run(["bash", "-n", SCRIPT], capture_output=True, text=True)
@@ -211,9 +265,13 @@ class DryRunTest(BenchIdeTestCase):
         apps = os.path.join(self.home, ".local", "share", "JetBrains", "Toolbox", "apps")
         os.makedirs(os.path.dirname(apps), exist_ok=True)
         os.rename(self.apps, apps)
-        r = self.run_script("dry-run", "goland", project, slot, BENCH_ROOT="", BENCH_SLOTS="", BENCH_APPS="")
+        r = self.run_script("dry-run", "goland", project, slot, BENCH_ROOT="", BENCH_IDES="", BENCH_SLOTS="",
+                            BENCH_APPS="")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertIn("-Didea.config.path=%s/ide/goland/config\n" % root, r.stdout)
+        # The default home of the benchmark IDEs is outside the data root.
+        for key in ("config", "system", "plugins", "log"):
+            self.assertIn("-Didea.%s.path=%s/dev/jb/goland/%s\n" % (key, self.home, key), r.stdout)
+        self.assertNotIn(root + "/ide", r.stdout)
         self.assertIn(os.path.join(apps, "goland", "bin", "goland.sh"), r.stdout)
         self.assertIn("  %s\n  %s\n" % (project, slot), r.stdout)
 
