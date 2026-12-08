@@ -31,3 +31,7 @@ class SymbolNotFoundException(message: String) :
 
 class RefactoringConflictException(message: String) :
     McpException(message, JsonRpcErrorCodes.REFACTORING_CONFLICT, "refactoring_conflict")
+
+/** A search that the IDE cancelled before its end; a later page of a cursor gives its text. */
+class SearchCancelledException(message: String) :
+    McpException(message, JsonRpcErrorCodes.INTERNAL_ERROR, "tool_error")

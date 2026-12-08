@@ -7,6 +7,7 @@ import com.intellij.openapi.vfs.VfsUtilCore
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.search.DelegatingGlobalSearchScope
 import com.intellij.psi.search.GlobalSearchScope
+import com.intellij.psi.search.ProjectScope
 
 /**
  * A [GlobalSearchScope] that delegates to [baseScope] but rejects files in excluded
@@ -37,16 +38,17 @@ class ExcludedPathScope(
 }
 
 /**
- * Wraps [GlobalSearchScope.projectScope] or [GlobalSearchScope.allScope] with
- * excluded-path filtering so that venv, node_modules, and worktree files are
- * never processed by IntelliJ's search APIs.
+ * Wraps [ProjectScope.getContentScope] (the scope "In Project" of Find in Files,
+ * `FindInProjectUtil.getScopeFromModel`) or [GlobalSearchScope.allScope] with the excluded-path
+ * filter of [isExcludedPath] (#146). The content scope also has a file of a library root inside
+ * the content, which the project scope leaves out when the file is in no source root.
  */
 fun createFilteredScope(project: Project, includeLibraries: Boolean = false): GlobalSearchScope {
     val baseDir = project.basePath?.let { LocalFileSystem.getInstance().findFileByPath(it) }
     val baseScope = if (includeLibraries) {
         GlobalSearchScope.allScope(project)
     } else {
-        GlobalSearchScope.projectScope(project)
+        ProjectScope.getContentScope(project)
     }
     return ExcludedPathScope(baseScope, baseDir, ProjectFileIndex.getInstance(project))
 }

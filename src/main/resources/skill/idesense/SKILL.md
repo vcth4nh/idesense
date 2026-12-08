@@ -31,7 +31,7 @@ The IdeSense server exposes JetBrains IDE indexing and analysis capabilities (pl
 | Go to a symbol's definition | `ide_find_definition` | Never - grep can't resolve through imports/generics |
 | Find a class by name | `ide_find_class` | Only if IDE unavailable |
 | Find a file by name | `ide_find_file` | `Glob` is fine for simple patterns |
-| Search for a word in code | `ide_search_text` | `Grep` is fine for regex patterns (IDE tool is exact-word only) |
+| Search for a word in code | `ide_search_text` | `Grep` is fine for regex patterns or a part of a word (the IDE tool is Find in Files with "Words" on) |
 | Rename a symbol across project | `ide_refactor_rename` | Never - sed/replace breaks code |
 | Move a file to another directory | `ide_move_file` | Never - mv/git mv bypasses IDE move semantics |
 | Check errors/warnings, build output, or test results | `ide_diagnostics` | Never - no equivalent |
@@ -95,7 +95,7 @@ Omit `paths` to sync the entire project.
 ### "I need to find a class/file/symbol"
 1. `ide_find_class` - classes by name (exact by default; `fuzzySearch: true` for CamelCase: `USvc` finds `UserService`)
 2. `ide_find_file` - files by name
-3. `ide_search_text` - exact word occurrences across project
+3. `ide_search_text` - the lines of Find in Files with "Words" on and the scope "In Project", without folders such as `build/` and `node_modules/`
 4. `ide_find_symbol` - methods, fields, functions, and other symbols by name
 
 ### "I need to refactor"

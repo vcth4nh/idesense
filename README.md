@@ -31,7 +31,7 @@ Advanced tools work across multiple languages based on available plugins:
 - **Find Class** - Fast class/interface search by name (exact by default; opt into camelCase/substring matching with `fuzzySearch`)
 - **Find File** - Fast file search by name using IDE's file index
 - **Symbol Search** - Find code symbols by name with IntelliJ Go to Symbol matching
-- **Search Text** - Text search using IDE's pre-built word index
+- **Search Text** - Text search with the IDE's Find in Files engine, with "Words" on
 - **Read File** - Read file content by path or qualified name, including library sources (disabled by default)
 
 **Extended Tools (Language-Aware)**
@@ -143,7 +143,7 @@ The plugin provides **21 MCP tools** — 16 enabled by default, 5 opt-in (toggle
 > **Notes:**
 > - Refactoring tools (`ide_refactor_rename`, `ide_move_file`) are supported but not yet live-tested here (⚠️).
 > - `ide_data_flow`: Python, JavaScript, TypeScript, Go and Rust have no data-flow analysis in their IDEs (⛔).
-> - `ide_search_text` is backed by the IDE's word index, so language keywords (e.g. Kotlin `fun`) may not be matched even though identifiers and most words are.
+> - `ide_search_text` returns the lines that Find in Files lists with "Words" on and the scope "In Project", also for a language keyword (e.g. Kotlin `fun`), but it leaves out folders such as `build/` and `node_modules/` (the list is in [docs/USAGE.md](docs/USAGE.md#ide_search_text)). With "Words", `name` does not match the `name` of `$name`: search `$name` for it.
 
 ## Requirements
 

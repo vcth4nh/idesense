@@ -38,13 +38,19 @@ pin.
   Files with the filter "In String Literals". One of them is `doc/set-commands.md`, line 67, a
   line in a Markdown code fence. It has the label `STRING_LITERAL`, and the Find tool window
   lists it below "Usage in string constants".
+- **ideavim: `search-text-matchpairs` and `search-text-matchpairs-code` equal Find in Files
+  (#317).** `search-text-matchpairs` gives 17 lines in 11 files. Find in Files with "Match case"
+  and "Words" gives "18 matches in 11 files": line 75 of
+  `vim-engine/src/main/kotlin/com/maddyhome/idea/vim/api/OptionProperties.kt` has two matches,
+  and the tool keeps one match for each line. `search-text-matchpairs-code` gives 9 lines, the 9
+  matches of Find in Files with "Except Comments and String Literals". Both rows have line 28 of
+  `ideavim-common/src/main/resources/dictionaries/ideavim.dic`, a file of the type `Dictionary`,
+  which has no word indexer.
 
 ## Parked rows
 
 | Row | Issue | Defect |
 |---|---|---|
-| `search-text-matchpairs` | #317 | 16 matches and no match in line 28 of `ideavim-common/src/main/resources/dictionaries/ideavim.dic`. Find in Files finds that line: 18 matches, the 16 lines of the tool, the `.dic` line and a second match on one line |
 | `find-file-Range.kt` | #271 | Go to File lists 12 files: the 11 files of the tool and `vim-engine/src/main/kotlin/com/maddyhome/idea/vim/ex/ranges/Address.kt` |
 | `find-file-VimEditor.kt` | #271 | the tool gives 9 files, Go to File at least 20 |
 | `find-file-Command.kt` | #271 | a `shape` row: it pins the count of the tool (`totalCollected` 263, `hasMore: true`). The rows of Go to File for `Command.kt` are not counted. The count changes when #271 is fixed. |
-| `search-text-matchpairs-code` | #317 | 8 matches and no match in `ideavim.dic`, line 28. Find in Files with "Except Comments and String Literals" gives 9: the 8 lines of the tool and the `.dic` line |

@@ -19,6 +19,34 @@ The changelog of the older project, from before the rebrand to IdeSense, is in
   IDEA, PHP in PhpStorm, and SQL. The tool is on by default, and the plugin lists it when a
   language has the analysis in the IDE.
 
+### Fixed
+- The `notes` entry of `ide_find_usages` for a symbol that overrides or implements a base
+  declaration now also says that a usage with `match: BASE` can refer to another declaration that
+  overrides or implements the base declaration. Before, the note gave only the reason "a call
+  through it can run" the symbol, and this reason is false for such a usage (#216).
+- `ide_file_structure` returns at most 1000 nodes. It reads the structure tree level by level,
+  so the upper levels are complete and the limit cuts the deepest levels first. The new field
+  `truncated` is `true` when the limit cut the tree, and each node whose children the limit cut
+  ends its line with `[children cut]`. A JSON file of 293 KB gave 2604 nodes and a response of
+  326 KB. The limit also stops the walk of a tree with no end (#150, #177).
+- `ide_find_implementations` and the `implementations` list of `ide_explain_symbol` keep the
+  rows of the other searchers when one searcher of the implementation search throws an
+  exception, and `warnings` names the searcher and the exception. Before, the IDE logged the
+  exception, and the tool returned a short list with no sign. Not each failure gets an entry (see
+  "Degraded searches" in `docs/USAGE.md`). When a searcher finds the index not ready,
+  `ide_find_implementations` gives the error `index_not_ready` (#387).
+- A platform `IndexNotReadyException` that code of the IDE throws inside a tool call gives the
+  error `index_not_ready` with the wait instruction, and a warning in the log. Before, the call
+  gave `internal_error` and an error record in the log (#399).
+- `ide_search_text` takes its lines from the Find in Files engine of the IDE, with "Words" on and
+  "Match case" set by `caseSensitive`. The word index search before did not find a word directly
+  after an escape such as `\n` in a string (#309), a line in a file whose file type has no word
+  indexer (#317), or a line in a Kotlin file in no source root (#328). It gave no line for a query
+  with `$`, and it took a word directly after `$` as a match (#374). The scope is "In Project",
+  without the folders of the folder name filter. A search that the IDE cancels, or an error inside
+  the search, now fails the call. The first page has a `notes` entry for each file that the search
+  skipped because of its size.
+
 ## [2.2.1] - 2026-12-02
 
 ### Fixed

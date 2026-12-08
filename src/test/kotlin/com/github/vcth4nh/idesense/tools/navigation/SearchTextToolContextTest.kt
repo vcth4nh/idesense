@@ -230,9 +230,8 @@ class SearchTextToolContextTest : BasePlatformTestCase() {
         """.trimIndent()
     )
 
-    // The word index gives each occurrence, also one that overlaps the occurrence before: "0.0"
-    // at three offsets of "0.0.0.0". The run of the IDE goes on at the end of a match, so it
-    // gives the first and the third. "Except Comments and String Literals" also rejects an
+    // "0.0" is at three offsets of "0.0.0.0". The run of the IDE goes on at the end of a match,
+    // so it gives the first and the third. "Except Comments and String Literals" also rejects an
     // occurrence that starts inside a run occurrence or at its end
     // (`FindExceptCommentsOrLiteralsData.test`), so the second one is in the set too.
     fun testAnOccurrenceThatOverlapsAStringOccurrenceIsInTheStringSet() {
@@ -253,7 +252,7 @@ class SearchTextToolContextTest : BasePlatformTestCase() {
         assertEachContextGivesTheLinesOfTheIde(listOf(file), "1.1")
     }
 
-    // A later page comes from extendSearchText when the first collection
+    // A later page comes from the search extender when the first collection
     // (PaginationService.DEFAULT_OVERCOLLECT matches) is used up. Each page holds only matches of
     // the set of the filter.
     fun testALaterPageOfAFilteredSearchHoldsOnlyMatchesOfTheSet() {
@@ -299,8 +298,7 @@ class SearchTextToolContextTest : BasePlatformTestCase() {
         assertEquals(setOf(4), search("code", caseSensitive = false).map { it.line }.toSet())
     }
 
-    // The word index puts plain text under its own occurrence mask, and the label of such a
-    // match is CODE. A search with the index mask of one context lost these matches (#133).
+    // A match in plain text has the label CODE, and it is in the result of "code" (#133).
     fun testEachMatchIsInTheFilteredResultOfItsLabel() {
         myFixture.addFileToProject("notes.txt", "zorbleword in plain text\n")
         myFixture.addFileToProject(

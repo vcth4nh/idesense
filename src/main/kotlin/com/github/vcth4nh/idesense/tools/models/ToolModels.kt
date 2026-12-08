@@ -113,6 +113,7 @@ data class CallElement(
 )
 
 // find_implementations output
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class ImplementationResult(
     val implementations: List<ImplementationLocation>,
@@ -121,7 +122,12 @@ data class ImplementationResult(
     val totalCollected: Int = 0,
     val offset: Int = 0,
     val pageSize: Int = 0,
-    val stale: Boolean = false
+    val stale: Boolean = false,
+    // Names each searcher of the implementation search that threw, so the list can be short (#387).
+    // First page of a fresh search only; not each failure gets an entry (docs/ARCHITECTURE.md).
+    // Omitted from the JSON when null.
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val warnings: List<String>? = null
 )
 
 @Serializable
@@ -174,7 +180,8 @@ data class IntentionInfo(
 
 // ide_explain_symbol output. Facet fields are null when the facet was not applicable,
 // not requested, or degraded (degradations are named in warnings); requested-and-empty
-// facets are empty lists — same null-vs-empty convention as DiagnosticsResult.
+// facets are empty lists — same null-vs-empty convention as DiagnosticsResult. A partial
+// implementations facet can have a warnings entry: a searcher of the implementation search threw.
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class ExplainSymbolResult(
@@ -387,6 +394,7 @@ data class FileMatch(
 )
 
 // ide_search_text output
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class SearchTextResult(
     val matches: List<TextMatch>,
@@ -396,7 +404,10 @@ data class SearchTextResult(
     val totalCollected: Int = 0,
     val offset: Int = 0,
     val pageSize: Int = 0,
-    val stale: Boolean = false
+    val stale: Boolean = false,
+    // The files that the search skipped because of their size (#374). Omitted from the JSON when null.
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val notes: List<String>? = null
 )
 
 @Serializable

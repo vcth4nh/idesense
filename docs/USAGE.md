@@ -17,7 +17,7 @@ These tools work in every supported JetBrains IDE:
 | `ide_find_class` | Search classes/interfaces by name | Enabled |
 | `ide_find_file` | Search files by name | Enabled |
 | `ide_find_symbol` | Search code symbols by name | Enabled |
-| `ide_search_text` | Text search using word index | Enabled |
+| `ide_search_text` | Text search with the Find in Files engine ("Words" on) | Enabled |
 | `ide_diagnostics` | Analyze file problems with fresh IDE diagnostics, plus optional build/test results | Enabled |
 | `ide_explain_symbol` | Fused symbol overview: declaration, signature, docs, supers, implementations, usage summary | Enabled |
 | `ide_index_status` | Check indexing status | Enabled |
@@ -270,7 +270,7 @@ An example for the JavaScript method `area` that overrides `Shape.area`:
 
 ```json
 "notes": [
-  "'area' overrides or implements Shape.area (src/normal.js:16:5). The result also holds the usages of this base declaration, because a call through it can run 'area'. 1 of the 5 usages has match BASE."
+  "'area' overrides or implements Shape.area (src/normal.js:16:5). The result also holds the usages of this base declaration, because a call through it can run 'area'. A usage with match BASE can also refer to another declaration that overrides or implements the base declaration. 1 of the 5 usages has match BASE."
 ]
 ```
 
@@ -465,10 +465,23 @@ complete; it is reported on the first page of a fresh search.
 
 ### ide_search_text
 
-Searches for text using the IDE's pre-built word index. Significantly faster than file scanning.
+Searches for text with the Find in Files engine of the IDE, with "Words" on and "Match case" as
+`caseSensitive`. The scope is "In Project" of Find in Files, but the tool leaves out the folders
+`bin/`, `build/`, `out/`, `.gradle/`, `.env/` and `env/` directly below the project folder, and the
+folders `.venv/`, `venv/`, `node_modules/`, `.worktrees/` and `.claude/worktrees/` at each depth.
+In this scope, the result has the lines that Find in Files lists for the same options.
+
+"Words": a query that starts with a word character (a Java identifier character: a letter, a
+digit, `_`, `$` and a few more) matches only where no word character comes directly before it,
+and a query that ends with one only where none comes directly after it. A word character directly
+after a `\` does not count before the query, for example the `n` of `\n`. When the first character
+of the query is no word character, the character before the match must not be the same character,
+and the same holds for the last character and the character after. So `->user` does not match in
+`-->user`, `foo(` does not match in `foo((`, and `name` does not match the `name` of `$name`:
+search `$name` for it.
 
 **Use when:**
-- Searching for exact word occurrences across the codebase
+- Searching for word occurrences across the codebase, also of a language keyword
 - Finding string literals, comments, or code patterns
 - Filtering searches by context (code only, comments only, strings only)
 
@@ -476,7 +489,7 @@ Searches for text using the IDE's pre-built word index. Significantly faster tha
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `query` | string | Yes* | Exact word to search for (not a pattern/regex). Required for a fresh search; ignored when `cursor` is provided. |
+| `query` | string | Yes* | Text to search for, as Find in Files with "Words" on (not a pattern/regex). It can hold more than one word, for example `$request->user`. Required for a fresh search; ignored when `cursor` is provided. |
 | `context` | string | No | Where to search: `"code"`, `"comments"`, `"strings"`, or `"all"` (default). Each filter keeps the matches of a context filter of Find in Files: `"comments"` is "In Comments", `"strings"` is "In String Literals", and `"code"` is "Except Comments and String Literals", also in a file that is no program source. The IDE takes a token as a string literal also when it highlights the token as a string. So each line of a Markdown code fence is in `"strings"`, with an info string and with none, and a backtick span is in `"code"`. A number literal is in `"code"`. The `contextType` of a match is `COMMENT` when "In Comments" finds it, else `STRING_LITERAL` when "In String Literals" finds it, else `CODE`. A match that overlaps a match of one of these two filters is in the set of that filter, as in "Except Comments and String Literals": each of the three matches of `0.0` in the string `"0.0.0.0"` is in `"strings"`. A match that is in a comment and in a string literal for the IDE, for example in a Python docstring, comes with `"comments"` and with `"strings"`, and its `contextType` is `COMMENT`. A result has one match for each line: a line with the word in two contexts has one match in `"all"` and one match in each of the two filtered results. |
 | `caseSensitive` | boolean | No | Case sensitive search (default: true) |
 | `cursor` | string | No | Pagination cursor from a previous response. When provided, returns the next page; search parameters are ignored. |
@@ -519,6 +532,8 @@ Searches for text using the IDE's pre-built word index. Significantly faster tha
 **Response Notes:**
 - `line` and `column` point at the occurrence itself, also inside a multi-line comment or string.
 - The match's `context` is its source line; a line longer than 200 characters is cut to a window around the match (see [Pagination and Result Size](#pagination-and-result-size)).
+- The search does not read a file that is larger than the file size limit of the IDE, as Find in Files. The first page then has `notes`, with one entry that names each such file. When `hasMore` is `true` on the first page, the entry can lack such a file, because the search stops when it has enough lines. With no such file, the result has no `notes` key.
+- When the IDE cancels the search before its end, the call is an error: the result of a cancelled search is not complete.
 
 ---
 
@@ -668,8 +683,9 @@ ambiguous name returns a `candidates` list instead of guessing.
 
 **Response Notes:**
 - Facets are capped summaries: `implementations` up to 10 (`implementationsTruncated`), `usageCount` counted up to 200 (`usagesTruncated`), `topUsages` up to 5, `documentation` up to 4000 characters (`documentationTruncated`). Page through the dedicated tools for full sets.
-- A `null` facet means not applicable, not requested, or degraded (degradations are named in `warnings`); an empty list means searched-and-empty — the same convention as `ide_diagnostics`.
+- A `null` facet means not applicable, not requested, or failed (a failed facet is named in `warnings`); an empty list means searched-and-empty — the same convention as `ide_diagnostics`. A partial `implementations` facet is not `null` (see below).
 - Usage counting and implementation search run over project files; library usages are not counted.
+- If a searcher of the implementation search throws, `implementations` holds the rows of the other searchers, and `warnings` has the entry that `ide_find_implementations` gives for it, with the same limits (see "Degraded searches" of `ide_find_implementations`). If a searcher finds that the index is not ready, `implementations` is `null`, and `warnings` has `Implementations facet failed: ` with the text of the error `index_not_ready`.
 - `usageCount` and `topUsages` come from the same search as `ide_find_usages`. For a Go, Java, JavaScript, Kotlin, PHP, Python, Rust or TypeScript member with base declarations, `usageCount` counts the same union as `ide_find_usages`. For a PHP method, `usageCount` also counts the usages of the methods that override or implement it. `usageCount` includes the `COMMENT` usages. `topUsages` lists the code usages with no `match` first, then the `BASE` usages, then the `OVERRIDE` usages, then the `DYNAMIC` usages, then the `COMMENT` usages. A `topUsages` row can have `match` (`BASE`, `OVERRIDE` or `DYNAMIC`), as in `ide_find_usages`.
 - `usageCount` and `topUsages` do not hold a usage that `ide_find_usages` leaves out. `notes` (absent when it has no entry) has the same entries as the notes of `ide_find_usages` for the base methods that the search does not search and for each kind of usage that it leaves out.
 - On an ambiguous `symbol`, only `candidates` and `message` are populated — re-call with a qualified name or position from the list.
@@ -1670,6 +1686,18 @@ Finds implementation, inheritor, and override locations for a class/interface/tr
 }
 ```
 
+**Degraded searches:** each language plugin adds its own searchers to the implementation search
+of the IDE. If a searcher throws mid-search, the search of the IDE logs the exception, goes on
+with the other searchers, and ends as a complete search. The tool keeps the rows of the other
+searchers, and `warnings` names the failed searcher and its exception: `Implementation searcher
+<Searcher> threw <Exception>; its remaining results were skipped — implementations may be
+incomplete. Try again later.` Such a failure can end by itself after some minutes. Only the first
+page of a fresh search has `warnings`, and the key is absent when no searcher failed. Not each
+failure gets an entry: a failure in a search that a searcher runs inside itself, in the search for
+lambdas and method references, on a later page that searches again, or a cancellation gives none.
+So an absent `warnings` key does not prove a complete list. If a searcher finds that the index is
+not ready, the call gives the error `index_not_ready`.
+
 ---
 
 ### ide_find_super_methods
@@ -1797,12 +1825,14 @@ Get the hierarchical structure of a source file, similar to the IDE's Structure 
 {
   "file": "src/main/kotlin/com/example/UserService.kt",
   "language": "Kotlin",
-  "structure": "UserService.kt\n\ninterface UserService (line 15)\n  fun findUser(id: String): User (line 16)\n  fun deleteUser(id: String) (line 17)\nclass UserServiceImpl (line 20)\n  val repository: UserRepository (line 21)\n  override fun findUser(id: String): User (line 23)\n  override fun deleteUser(id: String) (line 30)\n  private fun validate(id: String) (line 37)"
+  "structure": "UserService.kt\n\ninterface UserService (line 15)\n  fun findUser(id: String): User (line 16)\n  fun deleteUser(id: String) (line 17)\nclass UserServiceImpl (line 20)\n  val repository: UserRepository (line 21)\n  override fun findUser(id: String): User (line 23)\n  override fun deleteUser(id: String) (line 30)\n  private fun validate(id: String) (line 37)",
+  "truncated": false
 }
 ```
 
 **Response Notes:**
 - `structure` starts with the file name and an empty line. Each node is `<modifiers> <name> [<signature>] (line N)`, indented two spaces for each level.
+- The tree holds at most 1000 nodes. The tool reads the tree level by level: the children of the file, then their children, and so on. So the upper levels are complete, and the limit cuts the deepest levels first. A large file can have an outline of thousands of nodes, and the structure model of the IDE can give a node whose children are a copy of the root tree (#150, #177). When the limit cuts the tree, `truncated` is `true`, and each node whose children the limit cut ends its line with `[children cut]`. Such a node shows its first children in the order of the IDE, or none. The first line, the file name, gets the mark when the limit cuts the top level. To see more, read the file at the line of a marked node, or, for a language that has `show` categories, pass a `show` list with fewer categories.
 - A name is one line: each run of white space becomes one space. A name that had a line break (source text of several lines) and is longer than 80 characters is cut to 80 characters that end with `…`. A name with no line break stays complete, so a long signature stays whole. A JavaScript or TypeScript object literal that the IDE shows with no text, for example an object in an array, has the name `{}`.
 - A signature is also one line: the white space at its two ends goes away, and then the rule of a name applies. A signature that had a line break and is longer than 80 characters is cut to 80 characters that end with `…`. A signature with no line break stays complete.
 - A file with no structure returns plain text that starts with `File is empty or has no parseable structure.`, with no JSON.

@@ -19,7 +19,7 @@ The "verified against" column cites the exact call site so a future reader can r
 | `ide_find_symbol` | headless Go-to-Symbol popup: `PopupFaithfulSymbolSearch` → `GotoSymbolModel2` (Ctrl+Alt+Shift+N) | `FindSymbolTool.kt` / `PopupFaithfulSymbolSearch.kt` |
 | `ide_find_implementations` | EP: `DefinitionsScopedSearch.search()` (Ctrl+Alt+B) | `FindImplementationsTool.kt` |
 | `ide_find_super_methods` | `LanguageServices.findSuperMethods()` — dispatches to `SuperMethodsProvider` EP per language (Ctrl+U) | `FindSuperMethodsTool.kt` / `handlers/LanguageServices.kt` |
-| `ide_search_text` | service: `PsiSearchHelper.getInstance(project).processElementsWithWord` (word index) | `SearchTextTool.kt` |
+| `ide_search_text` | the Find in Files engine: `FindInProjectUtil.findUsages` with a `FindModel`, "Words" on and "Match case" as `caseSensitive` (Ctrl+Shift+F); the scope is the content scope of "In Project" (`ProjectScope.getContentScope`) without the folders of the folder name filter (#146) | `SearchTextTool.kt` / `ExcludedPathScope.kt` (`createFilteredScope`) |
 | `ide_type_hierarchy` | EP: `LanguageTypeHierarchy` via `HierarchyTreeWalker`; Rust fallback: `RustTypeHierarchyFallback` (Strategy II) | `TypeHierarchyTool.kt` / `HierarchyTreeWalker.kt` |
 | `ide_call_hierarchy` | EP: `LanguageCallHierarchy` via `HierarchyTreeWalker` | `CallHierarchyTool.kt` / `HierarchyTreeWalker.kt` |
 | `ide_data_flow` | `SliceLanguageSupportProvider` of EP `com.intellij.lang.sliceProvider` → `SliceRootNode`/`SliceNode` walk (`SliceManager.createToolWindow` equivalence; Analyze Data Flow to Here / from Here) | `DataFlowTool.kt` / `SliceTreeWalker.kt` |
@@ -92,17 +92,60 @@ repository, and an entry here.
   and the tool and the Find tool window give 189: a module has two copies of two test files, so 3
   pairs of object expressions have equal row texts. The join keeps one of two declarations that are
   in different files and drops the other, so the tool does not mirror it (#388).
+- **A `warnings` entry for a searcher that throws** (`ide_find_implementations` and
+  `ide_explain_symbol`). The IDE runs the searchers of the implementation search in
+  `ExecutorsQuery.processResults`. Its exception table for the call of a searcher (offsets 37 to
+  55) passes over the searcher on `IndexNotReadyException` and throws a `ProcessCanceledException`
+  again. It gives each other `Exception` to `LOG.error`, goes on with the next searcher, and after
+  the last searcher returns `true`, as for a complete search (IU-263.7307.200,
+  `lib/intellij.platform.core.jar`, offsets 59 to 95, where a `CancellationException` is thrown
+  again as `CeProcessCanceledException`; IC-251.26927.53 and IU-253.28294.334, `lib/util-8.jar`,
+  offsets 59 to 83, with no handler for `CancellationException`). For `Expression` of
+  JetBrains/Exposed 1.5.0, a searcher of the Kotlin plugin threw for some minutes after the
+  indexing. The popup of Go to Implementation had "55 found", and the Find tool window of the
+  action had 58 results, of 189 outside that state. Whether the IDE showed a notice of an internal
+  error was not observed. The tool returned 58 rows in the minutes after the indexing; the IDE
+  window showed 58 results about 54 minutes later, in a second occurrence of the same exception;
+  nobody compared the two lists (#387). The tool runs the same searchers in the same order,
+  through the same query classes (a `UniqueResultsQuery` of an `ExecutorsQuery`): the searcher
+  that the static initializer of `DefinitionsScopedSearch` registers for the extensions of
+  `com.intellij.definitionsSearch`, then the extensions of `DefinitionsScopedSearch.EP_NAME`
+  (`SmartExtensionPoint.getExtensions`, offsets 98 to 124). Each searcher runs in a `try`. Each
+  `Exception` that is no `IndexNotReadyException` and no `CancellationException`, also a
+  `ControlFlowException`, becomes a `warnings` entry that names the searcher and the exception,
+  and a WARN record (with no throwable for a `ControlFlowException`); the search goes on as in the
+  platform. An `IndexNotReadyException` stops the search, and the call gives the error
+  `index_not_ready`; the implementations facet of `ide_explain_symbol` is then `null`, with a
+  `warnings` entry. A cancellation goes on to `ExecutorsQuery`, and the platform decides. No entry
+  comes for a failure in a search that a searcher runs inside itself (IU-263.7307.200:
+  `ClassImplementationsSearch.processImplementations` calls `ClassInheritorsSearch.search` and
+  `FunctionalExpressionSearch.search`, each an `ExecutorsQuery` of its own,
+  `plugins/java/lib/modules/intellij.java.indexing.impl.jar`, offsets 9 and 38), in the second
+  search of the tool for lambdas and method references (`addFunctionalExpressionImpls`), on a later
+  page whose rows come from a new search because the first collection was full (a page from the
+  cursor has no `warnings` key), or for a cancellation. The rule is "No silent drop" in
+  [PRINCIPLES.md](PRINCIPLES.md) (`ImplementationLocations.searchDefinitions`). A searcher that
+  other code adds with `registerExecutor` on `DefinitionsScopedSearch.INSTANCE` is not in the list
+  of the tool: in the jars of the IDEs of version 2026.3 and of IC-251.26927.53, only the static
+  initializer does that, and a platform test checks the form of the list of the platform.
 - **`ide_find_super_methods` at a method that a Go interface declares.** The tool returns that method
   with an empty hierarchy: a method of an interface has no super method. Go to Super of GoLand works
   on the interface type at this position. The tool gives the type result for a position on the type
   name or on an embedded interface (`GoSuperMethodsProvider.tryInterfaceMethodAnchor`).
 - **The Rust type hierarchy is code of the plugin.** RustRover registers no type hierarchy provider,
   so no IDE view exists to mirror (`RustTypeHierarchyFallback`, `RustTypeHierarchyImpl`; see #185).
-- **`ide_search_text`: one match for each line, and the context filter.** The word index search calls the
-  processor for each PSI ancestor of an occurrence, innermost first; the tool takes only the first
-  call, and it keeps one match for each line. The `context` filter tests the sets of the Find in
-  Files filters (below), and the index search runs with `UsageSearchContext.ANY`: the index puts
-  plain text, HTML text and JSON strings in other contexts, so a context mask loses matches (#133)
+- **`ide_search_text`: one match for each line, and the context filter.** The engine of Find in
+  Files gives each occurrence (#374). The tool keeps one match for each line, at the first
+  occurrence of the line that the `context` filter keeps. The Find tool window also merges the
+  occurrences of a line into one row, by the bytecode of IC-251.26927.53 and IU-263.7307.200:
+  `UsageViewPresentation()` sets `myMergeDupLinesAvailable`,
+  `UsageViewSettings.isFilterDuplicatedLine` is true by default, and `GroupNode.addOrGetUsage`
+  merges a usage into a row with `tryMerge`, which calls `UsageInfo2UsageAdapter.merge` (on 263
+  through `canMerge`: the same file and the same line). The window itself was not observed. The
+  differences: the row of the tool has the column of the first match of the line, and the count
+  of the IDE counts each occurrence, not each line (the Find in Files popup, `FindPopupPanel`,
+  IC-251.26927.53). The engine runs with the search context
+  "anywhere", and the `context` filter tests the sets of the Find in Files filters (below)
   (`SearchTextTool`). The sets come from the per-file matcher of Find in Files,
   `FindManager.findString` with the search contexts `IN_COMMENTS` and `IN_STRING_LITERALS`, one run
   of each for a file, at the first read of its set. An occurrence is in a set when the run
@@ -165,6 +208,28 @@ repository, and an entry here.
   the platform `IndexNotReadyException` in dumb mode (seen in RustRover 2026.2, RR-262.8665.323; the
   trace is in #174). The tool checks for dumb mode as the other tools that need the index (#174)
   (`FileStructureTool.doExecute`).
+- **`ide_file_structure`: at most 1000 nodes, in level order.** The tool reads the structure tree
+  level by level and stops at 1000 nodes, so the upper levels are complete and the deepest levels
+  are cut first. A cut sets `truncated`. Each node whose children the limit cut ends its line
+  with `[children cut]`, and so does the file line when the limit cuts the top level
+  (`FileStructureTool.walk`, `TreeFormatter.CHILDREN_CUT_MARK`). A JSON file of 293 KB gave an
+  outline of 2604 nodes and a response of 326 KB (#150). For other JavaScript files the structure
+  view gave a node whose children are a copy of the root tree. For one JavaScript file the walk
+  with no limit did not return, at a depth of 629 nodes or more, and the File Structure popup
+  showed the outline of that file in less than 10 s (#177). The Structure tool window does not
+  read the whole tree at the start. It puts an `AsyncTreeModel` over a `StructureTreeModel`, and
+  the `AsyncTreeModel` reads the children of a node when the tree asks for them: `getChildCount`
+  and `getChild`, and `isLeaf` for a node with the leaf state `ASYNC`
+  (`lib/intellij.platform.ui.tree.jar`). At the start the window opens the tree to
+  `getMinimumExpandDepth` levels (`TreeUtil.expand`; 2 levels when the model is no
+  `StructureViewModel.ExpandInfoProvider`). Below that, a node opens when a person opens it, or
+  by the auto-expand rules of `StructureViewComponent$MyExpandListener.treeNodesInserted`: the
+  single new child of a node when `ExpandInfoProvider.isSmartExpand` is true, and each new child
+  that `isAutoExpandNode` accepts (`ExpandInfoProvider.isAutoExpand`), above a depth that the
+  registry value `ide.tree.autoExpandMaxDepth` sets (`StructureViewComponent`,
+  `plugins/platform-structureView-plugin/lib/modules/intellij.platform.structureView.jar`,
+  IU-263.7307.200). The tool has no tree that opens nodes on request, so it gives the upper
+  levels first.
 - **`ide_data_flow` limits.** The Dataflow window has no limit: it computes the children of a row
   when its user opens the row. The tool walks the tree breadth first and stops at `maxNodes` rows, at
   `maxDepth` (no default) or at a time limit, because a data-flow tree of a large project can hold
@@ -311,8 +376,10 @@ resolution and `ide_find_super_methods`.
   (prevents `NoClassDefFoundError` in IDEs lacking them). JavaScript and TypeScript register
   only a `SuperMethodsProvider`, so their kind comes from the two fallbacks of `getKind`.
 
-**3. `DefinitionsScopedSearch` EP delegation.** `ide_find_implementations` calls the
-platform's `DefinitionsScopedSearch.search()` directly — the same API behind Ctrl+Alt+B.
+**3. `DefinitionsScopedSearch` EP delegation.** `ide_find_implementations` runs the searchers
+of the platform's `DefinitionsScopedSearch.search()` — the same API behind Ctrl+Alt+B — through
+the same query classes, with one `try` for each searcher (see "A `warnings` entry for a searcher
+that throws" above).
 Works for all languages (each plugin registers its own `QueryExecutor`).
 
 **Registration flow** (`ToolRegistry`, during `McpServerService` init):
@@ -784,7 +851,9 @@ tool/method, disabled tool). `AbstractMcpTool.createErrorResult(message)` wraps 
 `e.errorType`, logged at INFO (client-caused, e.g. dumb mode); `catch (Exception)` →
 `ide_service_timeout` at WARN when `McpErrors.serviceTimeoutIn(e)` finds a
 `TimeoutCancellationException` in an active call (#333), `index_out_of_sync` at WARN when
-`McpErrors.isIndexMismatch(e)`, else `internal_error` at ERROR.
+`McpErrors.isIndexMismatch(e)`, `index_not_ready` at WARN when
+`McpErrors.isPlatformIndexNotReady(e)` finds the `IndexNotReadyException` of the platform (#399), else
+`internal_error` at ERROR.
 A cancellation (a `CancellationException` or a `ControlFlowException`) has two cases in the catch
 blocks of `JsonRpcHandler` (`cancellationInActiveCall`, #127). When the coroutine of the call is
 cancelled, the cancellation leaves the block with no log entry and no answer. Before it leaves,
@@ -810,7 +879,7 @@ the check of `SymbolAnchor.parse` in `ide_find_usages`, `ide_call_hierarchy` and
 `ide_explain_symbol`, with no `violations`) · `tool_error` (generic `createErrorResult`) ·
 `internal_error` (the generic catch of `processToolCall`) · `index_not_ready`
 (`IndexNotReadyException` from `AbstractMcpTool.requireSmartMode`, the only `McpException` that a
-tool throws) · `invalid_scope` (`McpErrors.invalidScope`, an unsupported `scope` value) ·
+tool throws; the generic catch gives the same body for the platform `IndexNotReadyException`, #399) · `invalid_scope` (`McpErrors.invalidScope`, an unsupported `scope` value) ·
 `scope_matches_no_files` (`McpErrors.scopeMatchesNoFiles`, see "Where a tool differs from the IDE
 on purpose") · `index_out_of_sync` (`McpErrors.indexOutOfSync`, for the platform failure "PSI and
 index do not match"; the platform calls `rebuildStub()` on the file before it throws (`FileTrees`,
@@ -843,7 +912,7 @@ Each entry gives the contract, the consequence for the code, and the class that 
   that moment. A search in a later plain read action can run in dumb mode: the platform
   `IndexNotReadyException` then gives an empty result (platform code catches it, for example
   `ExecutorsQuery`, and `HierarchyTreeWalker.walkRecursive` takes an empty child list), a
-  find-usages warning, or `internal_error` (#195, #267). The start of dumb mode is a write action
+  find-usages warning, or `index_not_ready` when it leaves the tool (#195, #267, #399). The start of dumb mode is a write action
   (`DumbServiceImpl.incrementDumbCounter`, `app-client.jar`, ideaIC-2025.1.3). A write action
   cancels a coroutine read action and runs its whole block again
   (`InternalReadAction.tryReadCancellable` turns `ReadAction.CannotReadException` into
@@ -872,6 +941,13 @@ Each entry gives the contract, the consequence for the code, and the class that 
   is `@ApiStatus.Internal` in IU-263.7307.200, and ideaIC-2025.1.3 has no such method. The
   analysis of `ide_diagnostics` does not use `suspendingReadAction` (`DiagnosticsAnalysisService`
   uses `ReadAction.compute`, the daemon and `CodeSmellDetector`), so it does not wait.
+- **The engine of Find in Files logs an exception and returns.** `FindInProjectTask.findUsages`
+  catches an exception that is no cancellation, logs it and returns as if the search was complete
+  (IC-251.26927.53 and IU-263.7307.200), so `SearchTextTool` keeps an exception of its processor and
+  throws it after the run, but for an exception that the engine catches outside the processor (in
+  a searcher, or in the read of a file) the engine gives no public signal. The engine runs in no
+  smart read action, so `SearchTextTool` gives `index_not_ready` when the count of
+  `DumbService.getModificationTracker` changed during the run or the IDE is in dumb mode after it.
 - **A refactoring does nothing in dumb mode.** `BaseRefactoringProcessor.doRun` runs its search in
   `ProgressManager.runProcessWithProgressSynchronously`; the search catches the platform
   `IndexNotReadyException` and only sets a flag. After the search, when the flag is set or the IDE

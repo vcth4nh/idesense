@@ -1,6 +1,7 @@
 package com.github.vcth4nh.idesense.server
 
 import com.github.vcth4nh.idesense.constants.ErrorMessages
+import com.github.vcth4nh.idesense.exceptions.IndexNotReadyException
 import com.github.vcth4nh.idesense.exceptions.McpException
 import com.github.vcth4nh.idesense.tools.schema.Violation
 import kotlinx.coroutines.TimeoutCancellationException
@@ -68,6 +69,18 @@ object McpErrors {
         "The IDE's index does not match the file content. This is temporary: the IDE rebuilds the index of " +
             "that file. Wait a few seconds, check ide_index_status (wait while isDumbMode is true), then retry."
     )
+
+    /**
+     * True when [t] or a cause is the `IndexNotReadyException` of the platform, which code of the
+     * IDE throws when it needs an index during indexing (#399). It is not the exception class of
+     * the plugin of the same name, which is an [McpException].
+     */
+    fun isPlatformIndexNotReady(t: Throwable): Boolean =
+        generateSequence(t) { it.cause }.take(10).any { it is com.intellij.openapi.project.IndexNotReadyException }
+
+    /** Body for [isPlatformIndexNotReady]: the same body as the [IndexNotReadyException] of the plugin. */
+    fun platformIndexNotReady(): JsonObject =
+        fromException(IndexNotReadyException(ErrorMessages.INDEX_NOT_READY))
 
     private const val INDEX_MISMATCH_TEXT = "PSI and index do not match"
 

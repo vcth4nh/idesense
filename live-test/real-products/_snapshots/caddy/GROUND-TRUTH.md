@@ -71,7 +71,7 @@ These results look wrong, but the IDE returns the same. Do not change the probe 
   of the indent as 4 columns (see "Columns" in
   [live-test/README.md](../../../README.md#throwaway-ide-with-a-display)).
 - **`ide_search_text` rows.** The search-text rows pin the approved deviation
-  "`ide_search_text`: one match for each line, and a label filter" (see "Where a tool differs
+  "`ide_search_text`: one match for each line, and the context filter" (see "Where a tool differs
   from the IDE on purpose" in
   [docs/ARCHITECTURE.md](../../../../docs/ARCHITECTURE.md#where-a-tool-differs-from-the-ide-on-purpose)).
   `search-text-tailscale-code` has matches in `go.mod`, `go.sum` and an HTML file. The label

@@ -55,9 +55,10 @@ Other sessions use the same IDEs at the same time.
   shared IDE.
 - A probe that can harm an IDE goes to a throwaway IDE (see "Throwaway IDE" in README.md).
   Prove the target port with one harmless call before the probe.
-- **Hazard on each build:** `ide_file_structure` on a large JavaScript file does not return, and
-  its walk keeps one CPU core busy until the IDE stops (issue #177, seen on a 248 KB file). Make
-  no such call on a shared IDE.
+- **Hazard:** `ide_file_structure` on a large JavaScript file did not return, and its walk kept
+  one CPU core busy until the IDE stopped (issue #177, seen on a 248 KB file). A build with the
+  node limit of #150 stops the walk at the limit, but nobody tried the file of #177 again with
+  it. Make no such call on a shared IDE.
 - **Hazard on an old build:** a plugin build without commit 7963771 (#141, the correction of
   issue #129) can make GoLand rebuild its stub index: `ide_find_implementations` or
   `ide_explain_symbol` on a Go interface method, when one implementer embeds a pointer. Such a
