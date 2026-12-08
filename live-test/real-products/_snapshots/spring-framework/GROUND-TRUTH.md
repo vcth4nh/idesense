@@ -14,9 +14,6 @@ The window observations used IntelliJ IDEA 2026.3 (IU-263.7307.200).
 - **spring-framework: `usage-getBean-kotlin-ext` counts 42 usages, Find Usages shows 39.** The
   tool gives one entry for each usage. The Find Usages view joins the usages of one line into
   one node, and the 42 usages are on 39 lines.
-- **spring-framework: `search-text-AnnotationTransactionAspect` has 19 matches, the source has
-  20 occurrences.** The 20 occurrences are on 19 lines, and the tool keeps one match for each
-  line (see "`ide_search_text`: one match for each line" in `docs/ARCHITECTURE.md`).
 - **spring-framework: `find-symbol-getBean-lang-java` and `find-symbol-getBeansOfType` give no
   override.** Go to Symbol with `getBean` lists the 19 Java methods of the row. The observed
   part of the list (the first 30 items) has no `getBean` of `AbstractBeanFactory`,
@@ -47,25 +44,6 @@ The window observations used IntelliJ IDEA 2026.3 (IU-263.7307.200).
   Usages also shows 4 non-code usages.** Find Usages shows "Usages in Project Files 157
   results" and a separate group "Non-code usages in Project Files 4 results". The tool searches
   no text occurrences (see the passes of `ide_find_usages` in `docs/ARCHITECTURE.md`).
-- **spring-framework: the files below the tracked symbolic link
-  `framework-docs/modules/ROOT/examples/docs-src` count two times in a text search (#328).** The
-  link goes to `framework-docs/src`. Find in Files with `BeanPostProcessor`, "Words" and "Match
-  case" shows 260 results. It lists `MyPostProcessor.java` and `MyPostProcessor.kt` below
-  `framework-docs/src`, and both files again below `docs-src`, with 2 results each. The tracked
-  files have the word on 256 lines. `search-text-BeanPostProcessor-paged` gives `totalCollected`
-  260. Before the tool took its lines from the Find in Files engine (#374), it gave 258: the
-  Kotlin file below `docs-src` was not in the result.
-  - `ide_find_file` gives each file two times, one time below each path. With the scope
-    `project_production_files`, each file name gives only the file below `framework-docs/src`.
-    `MyPostProcessor.kt` with the scope `project_test_files` gives no file. So both files below
-    the link are in the project and in no source root.
-  - `ide_find_definition` on the supertype `BeanPostProcessor` gives "Could not resolve symbol
-    definition" in both files below the link. In both files below `framework-docs/src` it gives
-    `BeanPostProcessor.java`, line 67.
-  - So only the old text search separated the two files below the link. The link was not the
-    condition: in a probe project, the old tool also gave no match in a Kotlin file in no source
-    root that is below no link, and Find in Files found it (the comment of 2026-11-23 on #328).
-  - No other row depends on the link.
 - **spring-framework: `file-structure-AbstractApplicationContext.java` equals the Structure
   window.** The Structure tool window of IntelliJ IDEA 2026.3 in its default state (in the view
   options, only "Fields" and "Non-public" have a check mark) shows the class and 129 members.

@@ -15,10 +15,8 @@ These results look wrong, but the IDE returns the same. Do not change the probe 
   folders hold separate Gradle builds with their own settings files, and IntelliJ does not
   import them as modules. Their files are still project files under the project root. So
   `find-file-EntityClass.kt` gives `BaseEntityClass.kt` of
-  `documentation-website/Writerside/snippets/`, `find-file-CommentRepository.kt` gives a file
-  of `samples/`, and the `OFFSET` search gives
-  `documentation-website/Writerside/topics/Breaking-Changes.md`. Find in Files of IntelliJ IDEA
-  (In Project) also counts that Markdown file in its 13 matches for `OFFSET`.
+  `documentation-website/Writerside/snippets/`, and `find-file-CommentRepository.kt` gives a
+  file of `samples/`.
 - **exposed: `hier-callee-JdbcPreparedStatementImpl.executeMultiple-java` has two callees
   only.** The tool gives `execute()` and `getMoreResults(int)` of `java.sql`. The body of the
   method also reads `statement.resultSet` and `statement.updateCount` (Java getters as Kotlin
@@ -39,12 +37,6 @@ These results look wrong, but the IDE returns the same. Do not change the probe 
   The `qualifiedName` `org.jetbrains.exposed.v1.core.Select` is an approved deviation: the IDE
   gives no qualified name for a Kotlin type alias (see "The qualified name of a Kotlin type
   alias" in `docs/ARCHITECTURE.md`).
-- **exposed: the `OFFSET` rows with a `context`.** Find in Files for `OFFSET` (In Project,
-  Match case, Words) gives 13 matches: 4 with the filter "Except Comments and String Literals",
-  3 with "In Comments" and 6 with "In String Literals". `search-text-OFFSET-code`,
-  `search-text-OFFSET-comments` and `search-text-OFFSET-strings` give the same lines. The 4
-  lines of `search-text-OFFSET-code` are text in two Markdown files and in two HTML pages below
-  `docs/api/`.
 - **exposed: `impls-IColumnType` has an object expression with the name `IdTable.kt`.** The
   tool gives 71 implementations: the 71 entries of Go to Implementation ("Choose
   Implementation of IColumnType (71 found)", IntelliJ IDEA IU-263.7307.200). Each name is equal

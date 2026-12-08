@@ -7,8 +7,7 @@ The observations are from GoLand 2026.3 (263.7307.211) with a window, on a copy 
   class, `find-file-entry.go-vendored` gives no vendored file, and
   `find-file-modules.txt-vendored` gives no file (the only `modules.txt` is
   `vendor/modules.txt`). Go to Class `Entry` and Go to File `entry.go` with the scope "Project
-  Files" show no vendored item either. `search-text-humanlog` gives 14 matches in 6 files and
-  none in `vendor/`: Find in Files "In Project" says "14 matches in 6 files". A definition still
+  Files" show no vendored item either. A definition still
   resolves into `vendor/` (`canary-def-logrus.Entry-into-vendor`), and a usage search on a
   vendored declaration finds the project usages (`usage-logrus.Entry-from-vendor`, 29 usages;
   Find Usages says "Usages in Project Files 29 results").

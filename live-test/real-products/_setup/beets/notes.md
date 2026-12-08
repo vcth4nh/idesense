@@ -98,7 +98,7 @@ had no `.idea` folder, so that PyCharm made the project model by itself:
 - The model of PyCharm has one module with `external.system.id="pyproject.toml"`, the uv SDK
   of `.venv`, `.venv` excluded, and no source root and no test root.
 - 14 tool calls on both projects: 9 give the same result. 3 differ only in the `test.` prefix
-  of the test modules, 1 is a cut page of `ide_search_text`, and the test scope gives
+  of the test modules, 1 is a cut page, and the test scope gives
   `scope_matches_no_files` on the model of PyCharm.
 - Go to Implementation on `BeetsPlugin` shows "Choose Implementation of ... (103 found)". The
   tool gives 103.

@@ -67,7 +67,7 @@ Seen on IntelliJ IDEA 2026.3 (IU-263.7307.200) in `serverMode`, plugin 2.1.1-dev
   55 s, sync until 8 min 23 s). The canary rows cover it: after a switch the gate tries them
   again for the readiness time (900 s).
 - Separate builds. `samples/` and `documentation-website/` are no Gradle modules. Their files
-  are project files under the root, so `ide_find_file` and `ide_search_text` find them.
+  are project files under the root, so `ide_find_file` finds them.
 
 ### Setup step: one graceful restart after the first sync
 
@@ -156,7 +156,7 @@ that had no `gradle.xml`, so that IntelliJ made the project model by itself:
   found)". `ide_type_hierarchy` gives 71 subtypes. `ide_find_implementations` gives 70: it
   leaves out the object expression at `IdTable.kt:163`.
 - Find in Files for `OFFSET` (In Project, Match case, Words) shows 13 matches in 13 files.
-  `ide_search_text` gives the same 13 lines, one in each file.
+  The tool gives the same 13 lines, one in each file.
 - The Callees view of `executeMultiple` (`JdbcPreparedStatementImpl.kt:57`) shows
   `execute()` and `getMoreResults(int)`. The tool gives the same two callees.
 

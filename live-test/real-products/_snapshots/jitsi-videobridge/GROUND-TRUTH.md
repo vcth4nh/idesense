@@ -34,10 +34,6 @@ The window observations used IntelliJ IDEA 2026.3 (IU-263.7307.200).
   `JavaQualifiedNameProvider.getMethodOrFieldQualifiedName` uses the base class type of the
   anonymous class (`plugins/java/lib/modules/intellij.java.impl.jar`, build IU-263.7307.200).
   The name is the name of the library method that the object expression implements.
-- **jitsi-videobridge: `search-text-drain` has 19 matches, Find in Files has 27.** The tool is
-  case-sensitive by default (`caseSensitive: true`). Find in Files with "Words" on and "Match
-  case" off shows 27 matches in 10 files; the 8 more matches are `Drain` and `DRAIN`. The
-  default is an open decision in #219.
 - **jitsi-videobridge: `super-DataChannelPacket.clone-kotlin` has two super methods.** The tool
   gives `Packet.clone` (Kotlin) and `Object.clone`: it gives all levels on purpose. Go to Super
   Method (Ctrl+U) goes to `Packet.clone` only, its direct super method.
