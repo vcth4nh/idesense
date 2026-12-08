@@ -77,6 +77,13 @@ The window checks used WebStorm 2026.3 (WS-263.7307.202) with a window, on a cop
   `GROUND-TRUTH.md` of ripgrep (RustRover) and of mongoose (WebStorm). The cause of the
   difference in backstage is not established. The rows of `UrlReaderPredicateMux` show a class
   with no Markdown usage.
+- **backstage: `usage-InfoCard` gives 99 usages (#307).** They are the 98 results of Find Usages
+  and the JSDoc `{@link InfoCard }` of `BottomLink.tsx:53:37` with `DYNAMIC`, which Find Usages
+  shows with "Show Dynamic Usages" on. The usage of a JSX tag has the column of the tag name,
+  for example `InfoCard.stories.tsx:57:6` (`<InfoCard {...args}>`), and not the column of `<`.
+  The closing tag `</InfoCard>` of an element gives no usage of its own. With the closing tags,
+  the list would have 153 usages, and not the 98 of Find Usages. `usage-InfoCard-page1` and
+  `usage-InfoCard-page2` give the same list in pages of 50: 50 and 49 usages.
 - **backstage: `find-class-Config` has 83 classes.** Go to Class `Config` in the scope Project
   Files gives 257 results. 83 of them declare the exact name `Config` (81 interfaces of
   `config.d.ts` files and 2 type aliases), and they are the 83 of the tool. The tool matches
@@ -126,7 +133,6 @@ Each of these rows shows an open defect (see "Parked rows" in `live-test/CONVENT
 
 | Row | Issue | Defect |
 |---|---|---|
-| `usage-InfoCard`, `usage-InfoCard-page1`, `usage-InfoCard-page2` | #307 | the usage of a JSX tag has the column of `<`, for example `InfoCard.stories.tsx:57:5` (`<InfoCard {...args}>`); the tag name is at column 6. The 99 usages are the 98 of Find Usages and the JSDoc `{@link InfoCard }` of `BottomLink.tsx:53:37` with `DYNAMIC`, which Find Usages shows with "Show Dynamic Usages" on |
 | `def-DateInput-jsx-default-import` | #315 | the tag `<DateInput` of `DateWidget.tsx:29:11` gives the import line `DateWidget.tsx:22:8` (kind `IMPORTED_DEFAULT_BINDING`); Go to Declaration opens `DateInput.tsx` at 56:25, the function of the default export |
 | `find-file-index.ts-paged`, `find-file-package.json-paged`, `find-file-plugin.ts-paged` | #271 | Go to File also lists the files that match through the directory path: `index.ts` 1,255 against 1,259, `package.json` 287 against 325, `plugin.ts` 151 against 4,595; each file of the tool is in the Go to File list. The control `find-file-setupTests.ts-paged` gives the same 130 files as Go to File |
 | `find-file-module.ts.hbs`, `find-file-GithubEventRouter.ts-directory-part`, `find-file-plugin.ts-directory-part` | #271 | `module.ts.hbs`: 7 files, and Go to File lists the same 7 first, then more than 30 templates below `packages/cli-module-new/`. `router/GithubEventRouter.ts`: 0, and Go to File 2 (All Places). `src/plugin.ts`: 0, and Go to File many |

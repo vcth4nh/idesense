@@ -44,10 +44,17 @@ These results look wrong, but the IDE returns the same. Do not change the probe 
   of PhpStorm 2026.3 (tab "Files", scope "Project Files"): 2, 28 and 5 files. The order of the
   files in the window differs, but an `exact` row sorts its lists, so the row does not pin the
   order.
+- **laravel-framework: the position of a usage is the start of the method name (#307).**
+  `usage-Arr.accessible` gives 28 usages, as the Find tool window of PhpStorm shows (group
+  "Method call"). The scope rows give 15 (`project_production_files`) and 13
+  (`project_test_files`). `usage-Cache.remember-method-tag` gives 2. The column of a PHP method
+  call is the start of the method name, where Find Usages goes, and not the start of the
+  receiver. Examples: `static::accessible(...)` of `src/Illuminate/Collections/Arr.php:442` has
+  column 53 (`accessible`), not 45 (`static`). `Cache::remember(...)` of
+  `tests/Integration/Cache/FileCacheLockTest.php:109` has column 25, not 18 (`Cache`).
 - **laravel-framework: parked rows.** Each of these rows shows an open defect (see "Parked
   rows" in `live-test/CONVENTIONS.md`).
 
   | Row | Issue | Defect |
   |---|---|---|
-  | `usage-Arr.accessible`, `usage-Arr.accessible-production-scope`, `usage-Arr.accessible-test-scope`, `usage-Cache.remember-method-tag` | #307 | the column of a PHP method call is the start of the call expression (the receiver), not the method name that Find Usages goes to |
   | `find-file-Carbon.php-libraries-scope` | #271 | the tool gives 21 files; Go to File (scope "Project and Libraries") also gives the files that match through the directory path, for example the locale files below `vendor/nesbot/carbon/src/Carbon/Lang/` |
