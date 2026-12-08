@@ -19,3 +19,11 @@ a probe to "fix" one. The notes that cover more than one language are in
   `method` (`java.lang.Runnable#run`, empty `hierarchy`). Caret is on a lambda's
   `->`; the provider resolves the functional interface's single abstract method
   via `LambdaUtil.getFunctionalInterfaceMethod`, mirroring Ctrl+U.
+- **Java `flow-to-Probe.target-decl`**: `ide_data_flow` with `to_here` on the name of a method
+  (`src/main/java/demo/Probes.java:7:9`, `int target() {`) gives the method row alone, with no
+  children, although the method returns `42`. The Dataflow window of IntelliJ IDEA 2026.3 shows
+  the same row alone after Expand All (observed 2026-12-08, dialog "Analyze Dataflow to method
+  target()", default options). Source: `SliceUtil.processUsagesFlownDownTo` (java-impl,
+  intellij-community c91871ae) has a branch for an expression, a variable, a record component
+  and a call, and none for a `PsiMethod`. For the flow into the return value, use the position
+  of the returned expression.

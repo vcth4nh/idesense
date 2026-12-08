@@ -1,0 +1,5 @@
+{"id":"flow-from-Probe.target-42","tool":"ide_data_flow","params":{"column":25,"direction":"from_here","file":"src/main/kotlin/demo/Probes.kt","line":7}}
+{"id":"flow-from-quirkLambda-x","tool":"ide_data_flow","params":{"column":17,"direction":"from_here","file":"src/main/kotlin/demo/Quirks.kt","line":7}}
+{"id":"flow-from-quirkLet-x","tool":"ide_data_flow","params":{"column":14,"direction":"from_here","file":"src/main/kotlin/demo/Quirks.kt","line":24}}
+{"id":"flow-to-Normal.kt-comment","tool":"ide_data_flow","params":{"column":4,"direction":"to_here","file":"src/main/kotlin/demo/Normal.kt","line":1}}
+{"id":"flow-to-Rectangle.area-width","tool":"ide_data_flow","params":{"column":35,"direction":"to_here","file":"src/main/kotlin/demo/Normal.kt","line":25}}

@@ -67,6 +67,7 @@ fails when this file is stale.
 | line:col | probe id | tool | source |
 |---|---|---|---|
 | — | file-structure-Normal | file_structure | — |
+| 1:4 | flow-to-Normal.kt-comment | data_flow | `// Baseline navigation fixture: the Shape hierarchy (Circle, Rectangle,` |
 | 8:11 | hier-type-Drawable | type_hierarchy | `interface Drawable {` |
 | 8:11 | usage-Drawable-interface | find_usages | `interface Drawable {` |
 | 9:9 | impls-Drawable.draw | find_implementations | `fun draw(): String` |
@@ -90,6 +91,7 @@ fails when this file is stale.
 | 24:12 | usage-Rectangle-class | find_usages | `open class Rectangle(val width: Double, val height: Double) : Shape(), Drawable {` |
 | 25:18 | def-Rectangle.area | find_definition | `override fun area(): Double = width * height` |
 | 25:18 | super-Rectangle.area | find_super_methods | `override fun area(): Double = width * height` |
+| 25:35 | flow-to-Rectangle.area-width | data_flow | `override fun area(): Double = width * height` |
 | 26:18 | super-Rectangle.draw | find_super_methods | `override fun draw(): String = "rect ${width}x$height"` |
 | 31:7 | hier-super-Square | type_hierarchy | `class Square(side: Double) : Rectangle(side, side)` |
 | 31:7 | hier-super-Square-d1 | type_hierarchy | `class Square(side: Double) : Rectangle(side, side)` |
@@ -121,14 +123,17 @@ fails when this file is stale.
 | 7:9 | hier-caller-target-test | call_hierarchy | `fun target(): Int = 42` |
 | 7:9 | hier-caller-target-this-class | call_hierarchy | `fun target(): Int = 42` |
 | 7:9 | hier-caller-target-this-module | call_hierarchy | `fun target(): Int = 42` |
+| 7:25 | flow-from-Probe.target-42 | data_flow | `fun target(): Int = 42` |
 
 ## src/main/kotlin/demo/Quirks.kt
 
 | line:col | probe id | tool | source |
 |---|---|---|---|
 | — | file-structure-Quirks | file_structure | — |
+| 7:17 | flow-from-quirkLambda-x | data_flow | `fun quirkLambda(x: String): Int {` |
 | 19:5 | hier-callee-quirkApply | call_hierarchy | `fun quirkApply(x: String): Int {` |
 | 24:5 | hier-callee-quirkLet | call_hierarchy | `fun quirkLet(x: String?): Int {` |
+| 24:14 | flow-from-quirkLet-x | data_flow | `fun quirkLet(x: String?): Int {` |
 | 29:5 | hier-callee-quirkWith | call_hierarchy | `fun quirkWith(x: String): Int {` |
 | 39:42 | def-extension-coerceTo | find_definition | `fun quirkExtensionFn(x: String): Int = x.coerceTo(0)` |
 | 50:14 | hier-type-Coercion-sealed | type_hierarchy | `sealed class Coercion {` |

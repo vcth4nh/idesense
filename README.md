@@ -121,7 +121,7 @@ The plugin provides **21 MCP tools** — 16 enabled by default, 5 opt-in (toggle
 |------|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|
 | `ide_diagnostics` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `ide_explain_symbol` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `ide_data_flow` | ⚠️ | ⚠️ | ⛔ | ⛔ | ⛔ | ⛔ | ⚠️ | ⛔ |
+| `ide_data_flow` | ✅ | ✅ | ⛔ | ⛔ | ⛔ | ⛔ | ✅ | ⛔ |
 
 **Refactoring**
 
@@ -142,7 +142,7 @@ The plugin provides **21 MCP tools** — 16 enabled by default, 5 opt-in (toggle
 
 > **Notes:**
 > - Refactoring tools (`ide_refactor_rename`, `ide_move_file`) are supported but not yet live-tested here (⚠️).
-> - `ide_data_flow` is not yet live-tested here (⚠️). Python, JavaScript, TypeScript, Go and Rust have no data-flow analysis in their IDEs (⛔).
+> - `ide_data_flow`: Python, JavaScript, TypeScript, Go and Rust have no data-flow analysis in their IDEs (⛔).
 > - `ide_search_text` is backed by the IDE's word index, so language keywords (e.g. Kotlin `fun`) may not be matched even though identifiers and most words are.
 
 ## Requirements

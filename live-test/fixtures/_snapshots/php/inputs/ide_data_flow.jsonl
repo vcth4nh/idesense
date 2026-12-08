@@ -1,0 +1,5 @@
+{"id":"flow-from-Probe.target-42","tool":"ide_data_flow","params":{"column":16,"direction":"from_here","file":"src/Probes.php","line":11}}
+{"id":"flow-from-Square.__construct-side","tool":"ide_data_flow","params":{"column":39,"direction":"from_here","file":"src/Normal.php","line":45}}
+{"id":"flow-to-Normal.php-comment","tool":"ide_data_flow","params":{"column":4,"direction":"to_here","file":"src/Normal.php","line":2}}
+{"id":"flow-to-Quirks.qPromotedRead-radius","tool":"ide_data_flow","params":{"column":20,"direction":"to_here","file":"src/Quirks.php","line":98}}
+{"id":"flow-to-freeProdCaller-target","tool":"ide_data_flow","params":{"column":27,"direction":"to_here","file":"src/Probes.php","line":24}}

@@ -34,3 +34,17 @@ a probe to "fix" one. The notes that cover more than one language are in
     `usage-Status-enum`: 4 and 1. `ide_explain_symbol` has the same count and the same entry
     (`explain-Circle-pos`: `usageCount` 2, 3 left out; `explain-Shape-name`: 5 and 2). A usage
     of a method or of a field keeps its `$this` rows (15:51 above is `$this->area()`).
+- **PHP `ide_data_flow`: a forward leaf row has no mark.** Rows `flow-from-Square.__construct-side`
+  (the three rows `src/Normal.php:35:16`, `return $this->width * $this->height;`, one at depth 1
+  and two at depth 3) and `flow-from-Probe.target-42` (the row `src/Probes.php:17:16`,
+  `return $this->target() + 1;`). PhpStorm draws each of these rows in one color: the line
+  number and the code have no syntax colors, and the bold part stays bold (observed in the
+  Dataflow window of PhpStorm 2026.3, 2026-12-08). The row of the result has the same fields as
+  a normal row with no children, and no `remark`. The cause is in the bytecode of PhpStorm
+  263.7307.215 (`intellij.php.backend.jar`): `PhpSliceForwardUtil.processAssignmentTarget` makes
+  a `PhpSliceLeafUsage`, whose `processChildren` gives no children; `PhpSliceUsage.computeText`
+  gives each text chunk of such a usage the color `JBColor.DARK_GRAY`; and the class has no
+  tooltip, so the tool has no `remark` for it. A dereference row of PHP is a subclass
+  (`PhpSliceDereferenceUsage`) with the tooltip "Variable dereferenced". The result has no field
+  for a color, as for the gray suffixes and for the bold label "(Tracking lambda parameter)" of
+  Kotlin.

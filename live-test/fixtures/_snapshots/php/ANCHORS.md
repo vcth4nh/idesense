@@ -64,6 +64,7 @@ fails when this file is stale.
 | line:col | probe id | tool | source |
 |---|---|---|---|
 | — | file-structure-Normal | file_structure | — |
+| 2:4 | flow-to-Normal.php-comment | data_flow | `// Primary navigation fixture: the Drawable/Shape/Circle/Rectangle/Square` |
 | 7:11 | hier-type-Drawable | type_hierarchy | `interface Drawable {` |
 | 7:11 | usage-Drawable-interface | find_usages | `interface Drawable {` |
 | 8:21 | hier-caller-draw | call_hierarchy | `public function draw(): string;` |
@@ -93,6 +94,7 @@ fails when this file is stale.
 | 44:7 | hier-super-Square | type_hierarchy | `class Square extends Rectangle {` |
 | 44:7 | hier-type-Square | type_hierarchy | `class Square extends Rectangle {` |
 | 45:21 | super-Square.__construct | find_super_methods | `public function __construct(float $side) {` |
+| 45:39 | flow-from-Square.__construct-side | data_flow | `public function __construct(float $side) {` |
 | 52:7 | hier-type-ShapeCollection | type_hierarchy | `class ShapeCollection {` |
 | 54:18 | usage-shapes-field | find_usages | `public array $shapes = [];` |
 | 60:21 | hier-callee-totalArea | call_hierarchy | `public function totalArea(): float {` |
@@ -123,6 +125,8 @@ fails when this file is stale.
 | 9:21 | hier-caller-target-this-class | call_hierarchy | `public function target(): int` |
 | 9:21 | hier-caller-target-this-module | call_hierarchy | `public function target(): int` |
 | 9:21 | usage-Probe.target-production-scope | find_usages | `public function target(): int` |
+| 11:16 | flow-from-Probe.target-42 | data_flow | `return 42;` |
+| 24:27 | flow-to-freeProdCaller-target | data_flow | `return (new Probe())->target();` |
 
 ## src/Quirks.php
 
@@ -137,6 +141,7 @@ fails when this file is stale.
 | 83:32 | def-match-coerce | find_definition | `'int' => fn($s) => intval($s),` |
 | 92:20 | impls-coerce-at-usage | find_implementations | `return $c->coerce($x);` |
 | 98:20 | def-promoted-property | find_definition | `return $c->radius;` |
+| 98:20 | flow-to-Quirks.qPromotedRead-radius | data_flow | `return $c->radius;` |
 | 104:11 | hier-type-Coercer | type_hierarchy | `interface Coercer {` |
 | 104:11 | impls-Coercer | find_implementations | `interface Coercer {` |
 | 109:21 | super-IntCoercer.coerce | find_super_methods | `public function coerce(string $x): int { return intval($x); }` |
