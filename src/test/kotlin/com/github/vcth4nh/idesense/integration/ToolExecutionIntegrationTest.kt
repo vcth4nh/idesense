@@ -43,6 +43,9 @@ import com.intellij.psi.PsiMethod
 import com.intellij.psi.PsiReference
 import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.psi.search.SearchScope
+import com.intellij.psi.util.PsiTreeUtil
+import com.intellij.psi.xml.XmlElementDecl
+import com.intellij.psi.xml.XmlFile
 import com.intellij.testFramework.IndexingTestUtil
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import com.intellij.util.Processor
@@ -417,6 +420,40 @@ class ToolExecutionIntegrationTest : BasePlatformTestCase() {
             listOf(baseCall to null, derivedCall to UsageMatch.BASE),
             hits.map { it.offset to it.match }
         )
+    }
+
+    fun testOneElementWithTwoReferencesToTheTargetGivesOneHitAtTheLowerReference() {
+        // #307: an XML tag holds a reference at the open tag name and one at the close tag name,
+        // as a JSX element does. Find Usages shows the element one time. The hit is at the open
+        // tag name whatever reference the search gives first.
+        val file = myFixture.addFileToProject("tags.xml", """
+            <?xml version="1.0"?>
+            <!DOCTYPE root [
+              <!ELEMENT root (item)>
+              <!ELEMENT item (#PCDATA)>
+            ]>
+            <root><item>text</item></root>
+        """.trimIndent()) as XmlFile
+        val (declaration, references) = ReadAction.compute<Pair<XmlElementDecl, List<PsiReference>>, Throwable> {
+            val declaration = PsiTreeUtil.findChildrenOfType(file, XmlElementDecl::class.java).single { it.name == "item" }
+            val tag = file.rootTag!!.findFirstSubTag("item")!!
+            declaration to tag.references.filter { it.isReferenceTo(declaration) }.sortedBy { it.rangeInElement.startOffset }
+        }
+        assertEquals("The tag should refer to the declaration at the open and at the close tag name", 2, references.size)
+        val openTagName = ReadAction.compute<Int, Throwable> { file.text.indexOf("<item>") + 1 }
+
+        val provider = FakeBaseProvider { emptyList() }
+        SuperMethodsProvider.EP.addExplicitExtension(declaration.language, provider, testRootDisposable)
+        for (order in listOf(references, references.reversed())) {
+            provider.directReferencesOf = { if (it == declaration) order else null }
+            val hits = mutableListOf<UsageHit>()
+            ReadAction.run<Throwable> {
+                FindUsagesHandlerSearch.processReferences(
+                    project, declaration, GlobalSearchScope.projectScope(project), Processor<UsageHit> { hits.add(it) }
+                )
+            }
+            assertEquals("One hit at the open tag name", listOf(openTagName), hits.map { it.offset })
+        }
     }
 
     /** The first page of ide_find_usages for the name anchor [symbol]. */
