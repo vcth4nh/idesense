@@ -6,6 +6,7 @@ import com.github.vcth4nh.idesense.server.models.ToolDefinition
 import com.github.vcth4nh.idesense.settings.McpSettings
 import com.github.vcth4nh.idesense.tools.intelligence.ExplainSymbolTool
 import com.github.vcth4nh.idesense.tools.intelligence.GetDiagnosticsTool
+import com.github.vcth4nh.idesense.tools.navigation.DataFlowTool
 import com.github.vcth4nh.idesense.tools.navigation.FileStructureTool
 import com.github.vcth4nh.idesense.tools.navigation.FindClassTool
 import com.github.vcth4nh.idesense.tools.navigation.FindDefinitionTool
@@ -46,6 +47,7 @@ import java.util.concurrent.ConcurrentHashMap
  * - `ide_search_text` - Text search using word index
  * - `ide_diagnostics` - Analyze code for problems and available intentions
  * - `ide_explain_symbol` - Fused declaration/doc/supers/implementations/usages overview
+ * - `ide_data_flow` - The data flow to or from a value (Analyze Data Flow to Here / from Here)
  * - `ide_install_plugin` - Install a locally built plugin .zip into this IDE (disabled by default)
  * - `ide_restart` - Restart this IDE to load a freshly installed plugin (disabled by default)
  * - `ide_index_status` - Check indexing status
@@ -214,6 +216,7 @@ class ToolRegistry {
 
         // Navigation tools (EP-delegated, universal)
         register(FindImplementationsTool())
+        register(DataFlowTool())
 
         LOG.info("Registered universal tools (available in all JetBrains IDEs)")
     }

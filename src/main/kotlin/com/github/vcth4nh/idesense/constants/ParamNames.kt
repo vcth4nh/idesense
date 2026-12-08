@@ -66,4 +66,11 @@ object ParamNames {
     const val TEST_RESULT_FILTER = "testResultFilter"
     const val MAX_BUILD_ERRORS = "maxBuildErrors"
     const val MAX_TEST_RESULTS = "maxTestResults"
+
+    // Data flow parameters
+    const val INCLUDE_TESTS = "includeTests"
+    const val SHOW_DEREFERENCES = "showDereferences"
+    const val FILTER = "filter"
+    const val MAX_DEPTH = "maxDepth"
+    const val MAX_NODES = "maxNodes"
 }

@@ -1045,6 +1045,7 @@ class ToolExecutionIntegrationTest : BasePlatformTestCase() {
             ToolNames.FIND_DEFINITION,
             ToolNames.TYPE_HIERARCHY,
             ToolNames.CALL_HIERARCHY,
+            ToolNames.DATA_FLOW,
             ToolNames.FIND_IMPLEMENTATIONS,
             ToolNames.FIND_SYMBOL,
             ToolNames.FIND_SUPER_METHODS,
