@@ -42,6 +42,17 @@ The changelog of the older project, from before the rebrand to IdeSense, is in
 - A platform `IndexNotReadyException` that code of the IDE throws inside a tool call gives the
   error `index_not_ready` with the wait instruction, and a warning in the log. Before, the call
   gave `internal_error` and an error record in the log (#399).
+- A class with no qualified name of its own, for example an anonymous class, a Kotlin object
+  expression or a class in a function, has `qualifiedName` `null`. Before, its `qualifiedName` was
+  the name of a parent element: the variable that holds the instance, the method that holds the
+  class, or a method of another class that a call around the class refers to. Each tool that gives
+  a `qualifiedName` for a class changes: `ide_type_hierarchy`, `ide_call_hierarchy`,
+  `ide_find_definition`, `ide_explain_symbol`, `ide_find_class`, `ide_find_symbol`,
+  `ide_find_implementations` and `ide_find_super_methods`. `ide_type_hierarchy`,
+  `ide_call_hierarchy`, `ide_find_definition` and the `symbol` of `ide_explain_symbol` give an
+  `enclosingScope` for such a class. The body of a Java enum constant is such a class too, so the
+  name of the constant moves to `enclosingScope`. Copy Reference of the IDE also gives no qualified
+  name for such a class (#304, #176).
 - `ide_type_hierarchy` gives the `name` `anonymous` to a class that has no name and no text in
   the type hierarchy of the IDE, for example a TypeScript class expression. Go to Implementation
   shows such a class as `anonymous`. Before, the `name` was the first 60 characters of the source

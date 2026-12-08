@@ -1,5 +1,6 @@
 package com.github.vcth4nh.idesense.util
 
+import com.github.vcth4nh.idesense.tools.navigation.hierarchy.ClassLikePsi
 import com.intellij.ide.actions.QualifiedNameProvider
 import com.intellij.openapi.diagnostic.logger
 import com.intellij.psi.PsiElement
@@ -65,8 +66,12 @@ object QualifiedNameUtil {
         // A file element goes to the providers too, but not its directory (#187).
         // A Kotlin type alias gets no name from the providers. The walk over the parents would give
         // the name of its class when the alias is nested (#278), so the walk does not run for it.
+        // A class goes to the providers alone, as in Copy Reference
+        // (QualifiedNameProviderUtil.getQualifiedName). For a class with no name of its own (an
+        // anonymous or a local class), the walk gave the name of a parent: the method that holds the
+        // class, or a method that a reference above it resolves to (#304, #176).
         val isTypeAlias = ktTypeAliasClass?.isInstance(element) == true
-        val candidates = if (element is PsiFile || isTypeAlias) sequenceOf(element)
+        val candidates = if (element is PsiFile || isTypeAlias || ClassLikePsi.isClassLike(element)) sequenceOf(element)
             else generateSequence(element) { it.parent }.takeWhile { it !is PsiFile }
         for (candidate in candidates) {
             for (provider in QualifiedNameProvider.EP_NAME.extensionList) {
