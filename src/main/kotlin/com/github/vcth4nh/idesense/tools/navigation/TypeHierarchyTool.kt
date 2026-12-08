@@ -219,7 +219,7 @@ class TypeHierarchyTool : AbstractMcpTool() {
         val (line, column) = computeLineColumn(psi)
 
         return TypeElement(
-            name = ClassLikePsi.descriptorDisplayName(descriptor, psi),
+            name = ClassLikePsi.descriptorDisplayName(descriptor, psi, ClassLikePsi.NO_NAME),
             qualifiedName = qualifiedName,
             enclosingScope = if (qualifiedName == null) PsiUtils.getEnclosingScope(psi) else null,
             kind = ClassLikePsi.describeKind(psi),
@@ -242,7 +242,7 @@ class TypeHierarchyTool : AbstractMcpTool() {
 
 
     private fun buildRootTypeElement(descriptor: HierarchyNodeDescriptor, psi: PsiElement): TypeElement? {
-        val name = ClassLikePsi.descriptorDisplayName(descriptor, psi)
+        val name = ClassLikePsi.descriptorDisplayName(descriptor, psi, ClassLikePsi.NO_NAME)
         if (name.isBlank()) return null
         val virtualFile = psi.containingFile?.virtualFile
         val qualifiedName = ClassLikePsi.describeQualifiedName(psi)

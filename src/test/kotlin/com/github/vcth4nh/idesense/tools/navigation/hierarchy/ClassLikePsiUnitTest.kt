@@ -10,7 +10,7 @@ import junit.framework.TestCase
 /**
  * [ClassLikePsi.descriptorDisplayName] gives the `name` of a node of ide_type_hierarchy and of
  * ide_call_hierarchy: the text of the node of the IDE hierarchy, else the name of the element, else
- * the text `anonymous`.
+ * the text `anonymous` for ide_type_hierarchy and the text of the element for ide_call_hierarchy.
  */
 class ClassLikePsiUnitTest : TestCase() {
 
@@ -29,7 +29,7 @@ class ClassLikePsiUnitTest : TestCase() {
     fun testAClassWithNoNameAndNoNodeTextGetsTheNameAnonymous() {
         val psi = element(null, "class extends Server {\n      listen = vi.fn();\n      close = vi.fn();\n    }")
 
-        assertEquals("anonymous", ClassLikePsi.descriptorDisplayName(descriptor(""), psi))
+        assertEquals("anonymous", ClassLikePsi.descriptorDisplayName(descriptor(""), psi, ClassLikePsi.NO_NAME))
     }
 
     // A Java anonymous class: the hierarchy node of the IDE has the text "Anonymous class".
@@ -44,5 +44,13 @@ class ClassLikePsiUnitTest : TestCase() {
         val psi = element("", "class extends Base {}")
 
         assertEquals("", ClassLikePsi.descriptorDisplayName(descriptor(""), psi))
+    }
+
+    // ide_call_hierarchy: the callee node for the Go struct field `New func() Module` of caddy has no
+    // node text and no name. The name stays the first 60 characters of the text of the element.
+    fun testACallHierarchyNodeWithNoNameKeepsTheTextOfTheElement() {
+        val psi = element(null, "func() Module")
+
+        assertEquals("func() Module", ClassLikePsi.descriptorDisplayName(descriptor(""), psi))
     }
 }

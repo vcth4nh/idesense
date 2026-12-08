@@ -38,7 +38,7 @@ internal object ClassLikePsi {
     /**
      * The name of a hierarchy node whose element has no name and no text in the IDE hierarchy, for
      * example a TypeScript class expression. Go to Implementation lists such a class as `anonymous`
-     * (#304).
+     * (#304). Only `ide_type_hierarchy` uses it; `ide_call_hierarchy` keeps the element text.
      */
     const val NO_NAME = "anonymous"
 
@@ -79,12 +79,13 @@ internal object ClassLikePsi {
      *
      * Falls back to `PsiNamedElement.name` when the descriptor has no
      * highlighted text (e.g. synthetic descriptors from the Rust fallback),
-     * and to [NO_NAME] when the element has no name either.
+     * and then to [noName] when the caller gives it, else to the first 60 characters of the
+     * element text. `ide_type_hierarchy` passes [NO_NAME]; `ide_call_hierarchy` passes nothing.
      */
-    fun descriptorDisplayName(descriptor: HierarchyNodeDescriptor, psi: PsiElement): String {
+    fun descriptorDisplayName(descriptor: HierarchyNodeDescriptor, psi: PsiElement, noName: String? = null): String {
         val name = runCatching { extractPrimaryText(descriptor) }.getOrNull()
         if (!name.isNullOrBlank()) return name.trim()
-        return (psi as? PsiNamedElement)?.name ?: NO_NAME
+        return (psi as? PsiNamedElement)?.name ?: noName ?: psi.text.take(60)
     }
 
     private fun extractPrimaryText(descriptor: HierarchyNodeDescriptor): String? {
