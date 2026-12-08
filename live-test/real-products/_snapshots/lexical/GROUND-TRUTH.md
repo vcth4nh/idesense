@@ -57,15 +57,17 @@ The window checks used WebStorm 2026.3 (WS-263.7307.202) with a window, on a cop
 - **lexical: instruction files in the checkout.** The checkout has its own instruction files
   for agents, `AGENTS.md`, `CLAUDE.md` and `.claude/settings.json` (see "Product checkouts" in
   [AGENTS.md](../../../AGENTS.md)).
+- **lexical: the position of a usage is the start of the name (#307).**
+  `usage-ImageNode.setShowCaption-receiver-call` gives 2 usages, and Find Usages lists the same
+  2. The usage `node.setShowCaption(show)` of `ImageComponent.tsx:427` has column 14, the method
+  name, and not 9, the receiver `node`. The jump of Find Usages puts the caret at 427:14.
+  `usage-ImageResizer-jsx` and `usage-KatexRenderer-jsx` give 4 usages each, and Find Usages
+  lists the same 4 usages of `ImageResizer`. The usage of a JSX tag has the column of the tag
+  name, `ImageComponent.tsx:507:12`, and not 507:11, the `<`. The jump of Find Usages to line
+  507 puts the caret at 507:12.
 
 ## Parked rows
 
-- `usage-ImageNode.setShowCaption-receiver-call` (#307): the usage
-  `node.setShowCaption(show)` of `ImageComponent.tsx:427` has column 9, the receiver `node`.
-  Find Usages lists the same 2 usages, and its jump puts the caret at 427:14, the method name.
-- `usage-ImageResizer-jsx` and `usage-KatexRenderer-jsx` (#307): the usage of a JSX tag has the
-  column of `<` (`ImageComponent.tsx:507:11`). Find Usages lists the same 4 usages of
-  `ImageResizer`, and its jump to line 507 puts the caret at 507:12, the tag name.
 - `hier-caller-$isCaptionEditorEmpty-d2` (#186): one child is a FILE node of a fragment in
   `packages/lexical-website/docs/serialization/serialization.md`. The tool gives the path
   `/serialization.md`, and the harness keeps the name only. The Call Hierarchy window shows the
