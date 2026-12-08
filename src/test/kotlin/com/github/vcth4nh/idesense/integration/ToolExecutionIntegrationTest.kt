@@ -8,6 +8,7 @@ import com.github.vcth4nh.idesense.handlers.SuperMethodsProvider
 import com.github.vcth4nh.idesense.handlers.UsageHit
 import com.github.vcth4nh.idesense.server.models.ContentBlock
 import com.github.vcth4nh.idesense.tools.ToolRegistry
+import com.github.vcth4nh.idesense.tools.intelligence.ExplainSymbolTool
 import com.github.vcth4nh.idesense.tools.intelligence.GetDiagnosticsTool
 import com.github.vcth4nh.idesense.tools.navigation.CallHierarchyTool
 import com.github.vcth4nh.idesense.tools.navigation.FindImplementationsTool
@@ -18,6 +19,7 @@ import com.github.vcth4nh.idesense.tools.navigation.FindSymbolTool
 import com.github.vcth4nh.idesense.tools.navigation.TypeHierarchyTool
 import com.github.vcth4nh.idesense.tools.navigation.ReadFileTool
 import com.github.vcth4nh.idesense.tools.models.DefinitionResult
+import com.github.vcth4nh.idesense.tools.models.ExplainSymbolResult
 import com.github.vcth4nh.idesense.tools.models.FindFileResult
 import com.github.vcth4nh.idesense.tools.models.FindSymbolResult
 import com.github.vcth4nh.idesense.tools.models.FindUsagesResult
@@ -486,6 +488,35 @@ class ToolExecutionIntegrationTest : BasePlatformTestCase() {
             listOf(lineOf(file, "new Counter().next()") to null),
             result.usages.map { it.line to it.match }
         )
+    }
+
+    fun testTheColumnOfAUsageIsTheNameInAJavaMethodReference() {
+        // #307: the element of the reference `Counter::next` is the whole method reference, and its
+        // textOffset is the start of `Counter`. Find Usages goes to the start of the range of the
+        // reference in its element (UsageInfo.getNavigationOffset): the name `next`.
+        val file = myFixture.addFileToProject("javamethodref/Counter.java", """
+            package javamethodref;
+            interface IntSource { int get(Counter counter); }
+            class Counter {
+                int next() { return 1; }
+            }
+            class CounterUser {
+                IntSource source() { return Counter::next; }
+            }
+        """.trimIndent()) as PsiJavaFile
+        IndexingTestUtil.waitUntilIndexesAreReady(project)
+        val text = ReadAction.compute<String, Throwable> { file.text }
+        val (line, referenceColumn) = findPosition(text, "Counter::next")
+        val expected = listOf(line to referenceColumn + "Counter::".length)
+
+        val usages = findUsagesOf("javamethodref.Counter#next").usages
+        assertEquals("ide_find_usages", expected, usages.map { it.line to it.column })
+
+        val explained = runBlocking { ExplainSymbolTool().execute(project, buildJsonObject { put("symbol", "javamethodref.Counter#next") }) }
+        val explainedText = (explained.content.first() as ContentBlock.Text).text
+        assertFalse("The call must succeed: $explainedText", explained.isError)
+        val topUsages = json.decodeFromString<ExplainSymbolResult>(explainedText).topUsages.orEmpty()
+        assertEquals("ide_explain_symbol", expected, topUsages.map { it.line to it.column })
     }
 
     fun testClassifyUsageMarksCommentReferences() {

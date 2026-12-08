@@ -186,7 +186,9 @@ internal object FindUsagesHandlerSearch {
      *   set to [ReferencesSearch] with language-appropriate `createSearchParameters`.
      *   `processElementUsages` runs additional machinery (text occurrences, progress UI,
      *   language-specific helpers) that asserts EDT inside `JavaFindUsagesHelper` on IntelliJ
-     *   2025.1. The offset of a hit is the `textOffset` of the reference element.
+     *   2025.1. The offset of a hit is the start of the range of the reference in its element
+     *   ([usageOffset]), as `UsageInfo.navigationOffset` gives it, so a method call points at the
+     *   method name and not at the receiver (#307).
      *
      * When no factory claims a target, or when no mode gives a handler, the search of that
      * target is a plain [ReferencesSearch].
@@ -495,10 +497,26 @@ internal object FindUsagesHandlerSearch {
     ): Boolean {
         val refElement = ref.element
         if (!refElement.isValid) return true
-        val offset = refElement.textOffset
+        val offset = usageOffset(ref)
         if (rules.drops(refElement, offset)) return true
         val match = if (isDynamicReference(ref, targets)) UsageMatch.DYNAMIC else rules.mark(ref, passMark)
         return processor.process(UsageHit(refElement, offset, match))
+    }
+
+    /**
+     * The file offset of the usage of [reference]: the start of its range in its element, the offset
+     * that Find Usages goes to. `UsageInfo(PsiReference)` stores `getRangeInElement()`, and
+     * `UsageInfo.getNavigationOffset()` gives the start of that range in the file
+     * (`com.intellij.usageView.UsageInfo`, `lib/util-8.jar`, build IC-251.26927.53). The element
+     * can be more than the name: for a PHP method call it is the whole call with its receiver, for
+     * a Java method reference `Counter::next` it starts at `Counter` (#307). This function makes no
+     * `UsageInfo`, which would resolve the reference again and make smart pointers. An element with
+     * no text range (`LightElement.getTextRange` gives null) gives its `textOffset`.
+     */
+    internal fun usageOffset(reference: PsiReference): Int {
+        val element = reference.element
+        val range = element.textRange ?: return element.textOffset
+        return range.startOffset + reference.rangeInElement.startOffset
     }
 
     /**

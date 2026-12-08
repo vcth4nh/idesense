@@ -60,6 +60,13 @@ The changelog of the older project, from before the rebrand to IdeSense, is in
 - On a later page of a tool with a cursor, a failure of the search that was not a lost target gave
   "Search context invalidated due to file changes". Now the text names the failure, and the log
   gets a warning with the stack trace. The old text stays for a lost target (#417).
+- The `line` and `column` of a usage of `ide_find_usages` and of the `topUsages` of
+  `ide_explain_symbol` are now the start of the name, where Find Usages of the IDE goes. Before,
+  they were the start of the reference element: the receiver of a PHP, Python, TypeScript or
+  JavaScript method call (`$s` in `$s->area()`), or the `<` of a JSX tag. Other usages with a
+  qualifier change in the same way, for example `Channel.ALPHA` in Python, `CoerceMode::Int` in
+  Rust, the Java method reference `Counter::next` and a qualified link in a Kotlin KDoc
+  comment (#307).
 
 ## [2.2.1] - 2026-12-02
 
