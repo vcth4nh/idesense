@@ -2,6 +2,8 @@ package com.github.vcth4nh.idesense.tools.navigation.dataflow
 
 import com.github.vcth4nh.idesense.tools.models.DataFlowNode
 import com.intellij.openapi.application.ReadAction
+import com.intellij.openapi.diagnostic.ControlFlowException
+import com.intellij.openapi.diagnostic.logger
 import com.intellij.openapi.progress.ProcessCanceledException
 import com.intellij.openapi.progress.ProgressIndicator
 import com.intellij.openapi.progress.ProgressManager
@@ -15,6 +17,7 @@ import com.intellij.slicer.SliceNode
 import com.intellij.slicer.SliceRootNode
 import com.intellij.slicer.SliceTreeBuilder
 import com.intellij.slicer.SliceUsage
+import java.util.concurrent.CancellationException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineStart
@@ -27,8 +30,8 @@ import kotlinx.coroutines.withContext
 /** The limits of a walk. A null [maxDepth] is no depth limit; the top row has depth 0. */
 internal data class SliceWalkLimits(val maxNodes: Int, val maxDepth: Int?, val timeBudgetMs: Long)
 
-/** Why a row has `truncated = true`. */
-internal enum class SliceTruncation { NODE_BUDGET, DEPTH, TIME }
+/** Why a row has `truncated = true`. [FAILED]: the analysis of the row threw an exception. */
+internal enum class SliceTruncation { NODE_BUDGET, DEPTH, TIME, FAILED }
 
 /** The tree, the count of its rows, and the counts of the rows with each mark. */
 internal data class SliceWalkResult(
@@ -49,16 +52,23 @@ internal data class SliceWalkResult(
  * and the time budget allow it; else it gets `truncated = true`. The children come from
  * `SliceNode.getChildren()` with no outer read action: its own read actions yield to a write
  * action. They are sorted as in the window (`SliceTreeBuilder.SLICE_NODE_COMPARATOR`).
+ *
+ * An exception of the analysis of one row (not a cancel) does not end the walk: the row keeps the
+ * data that it has, or else its position, and gets `truncated = true` ([SliceTruncation.FAILED]).
  */
 internal object SliceTreeWalker {
+
+    private val LOG = logger<SliceTreeWalker>()
 
     private const val DUMB_MODE_POLL_MS = 50L
 
     /**
-     * The walk runs on a background thread under an own progress indicator:
-     * `SliceUsage.processChildren` reads the indicator of the thread. The indicator is cancelled
-     * at the end of the time budget, and when the coroutine is cancelled. At the end of the time
-     * budget the walk gives the rows that it has; a cancel of the coroutine gives no result.
+     * The walk runs on a background thread under an own progress indicator. Without it, the time
+     * budget and the cancel of the call cannot stop a search: `SliceNode.getChildren` makes its own
+     * indicator when the thread has none, and the search checks only the indicator of the thread.
+     * The indicator is cancelled at the end of the time budget, and when the coroutine is
+     * cancelled. At the end of the time budget the walk gives the rows that it has; a cancel of the
+     * coroutine gives no result.
      */
     suspend fun walk(project: Project, rootUsage: SliceUsage, limits: SliceWalkLimits): SliceWalkResult = coroutineScope {
         val indicator = ProgressIndicatorBase()
@@ -128,6 +138,8 @@ internal object SliceTreeWalker {
                     // left get their mark in finish(); a cancel of the coroutine goes on.
                     if (!timeUp.get()) throw e
                     return
+                } catch (e: Exception) {
+                    fail(row, e)
                 }
                 queue.removeFirst()
                 if (row.truncation == SliceTruncation.TIME) return
@@ -140,10 +152,26 @@ internal object SliceTreeWalker {
          */
         fun finish() {
             for (row in queue) {
-                if (row.data == null) describe(row)
-                if (!row.duplicate) row.truncation = limitOf(row)
+                try {
+                    if (row.data == null) describe(row)
+                    if (!row.duplicate) row.truncation = limitOf(row)
+                } catch (e: Exception) {
+                    fail(row, e)
+                }
             }
             queue.clear()
+        }
+
+        /**
+         * The row whose analysis threw [e] keeps the data that it has, or else its position, and
+         * gets the mark [SliceTruncation.FAILED]. A cancel goes on to the caller.
+         */
+        private fun fail(row: Row, e: Exception) {
+            if (e is CancellationException || e is ControlFlowException) throw e
+            val data = row.data ?: ReadAction.compute<DataFlowNode, Throwable> { SliceRows.position(project, row.node) }
+            row.data = data
+            row.truncation = SliceTruncation.FAILED
+            LOG.warn("The data-flow analysis failed at ${data.file}:${data.line}:${data.column}", e)
         }
 
         fun result(): SliceWalkResult {
@@ -218,6 +246,10 @@ internal object SliceTreeWalker {
          * `SliceUsage.processChildren` runs the search again. An [IndexNotReadyException] of a
          * query executor does not come here either: `ExecutorsQuery.processResults` skips that
          * executor, and the children are incomplete with no signal.
+         *
+         * The [IndexNotReadyException] branch has no test: a search in dumb mode does not throw it
+         * (see the index note of `DataFlowTool.doExecute`), and no other step of a row is known
+         * to throw it.
          */
         private fun <T> retrying(action: () -> T): T {
             while (true) {

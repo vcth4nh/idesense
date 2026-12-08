@@ -1,13 +1,22 @@
 package com.github.vcth4nh.idesense.tools.navigation
 
+import com.github.vcth4nh.idesense.constants.ToolNames
 import com.github.vcth4nh.idesense.server.models.ContentBlock
 import com.github.vcth4nh.idesense.server.models.ToolCallResult
 import com.github.vcth4nh.idesense.testutil.DiskSourceRoots
 import com.github.vcth4nh.idesense.testutil.JAVA_PROJECT_DESCRIPTOR
 import com.github.vcth4nh.idesense.tools.models.DataFlowNode
+import com.github.vcth4nh.idesense.tools.ToolRegistry
 import com.github.vcth4nh.idesense.tools.models.DataFlowResult
+import com.intellij.lang.LanguageExtensionPoint
+import com.intellij.openapi.extensions.ExtensionPointName
+import com.intellij.openapi.vfs.LocalFileSystem
+import com.intellij.slicer.SliceLanguageSupportProvider
+import com.intellij.testFramework.ExtensionTestUtil
 import com.intellij.testFramework.LightProjectDescriptor
+import com.intellij.testFramework.VfsTestUtil
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
+import java.nio.file.Path
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -64,7 +73,10 @@ class DataFlowToolTest : BasePlatformTestCase() {
         assertFalse(result.truncated)
         assertEquals(1, rows(result.root).count { it.duplicate })
         assertEquals(
-            listOf("1 rows have duplicate=true: the same expression at the same position is an earlier row of the tree, which holds its children."),
+            listOf(
+                "1 row has duplicate=true: another row with the same file, line and column holds the children " +
+                    "(the first such row in breadth-first order, which can come later in the result)."
+            ),
             result.notes
         )
     }
@@ -216,18 +228,76 @@ class DataFlowToolTest : BasePlatformTestCase() {
         val depth = dataFlow(args(addFileWithCaret("$SRC/WW.java", INTER_METHOD), "to_here") { put("maxDepth", 2) })
         assertTrue(depth.truncated)
         assertEquals(
-            "2 rows have truncated=true: their children are not computed, or only some of them are in the result " +
-                "(2 at maxDepth=2). Call the tool again on such a row, or raise maxNodes (at most ${DataFlowTool.MAX_NODES_LIMIT}).",
+            "2 rows have truncated=true: the children are not computed, or only some of them are in the result " +
+                "(2 at maxDepth=2). For a row at maxDepth, raise maxDepth or omit it.",
             depth.notes?.single()
         )
 
         val budget = dataFlow(args(addFileWithCaret("$SRC/Calls.java", FIVE_CALLS), "to_here") { put("maxNodes", 3) })
         assertEquals(3, budget.nodeCount)
         assertEquals(
-            "3 rows have truncated=true: their children are not computed, or only some of them are in the result " +
-                "(3 after the limit maxNodes=3). Call the tool again on such a row, or raise maxNodes (at most ${DataFlowTool.MAX_NODES_LIMIT}).",
+            "3 rows have truncated=true: the children are not computed, or only some of them are in the result " +
+                "(3 after the limit maxNodes=3). For a row after the limit maxNodes, raise maxNodes " +
+                "(at most ${DataFlowTool.MAX_NODES_LIMIT}) or call the tool at the file, line and column of the row.",
             budget.notes?.single()
         )
+    }
+
+    // The IDE hides both actions when no language has a provider (SliceBackwardAction and
+    // SliceForwardAction: LanguageSlicing.hasAnyProviders(), platform/lang-impl/src/com/intellij/slicer/
+    // at idea/263.7307.200). The plugin then does not list the tool.
+    fun testToolIsListedOnlyWhenALanguageHasTheAnalysis() {
+        assertNotNull(ToolRegistry().also { it.registerBuiltInTools() }.getTool(ToolNames.DATA_FLOW))
+
+        ExtensionTestUtil.maskExtensions(
+            ExtensionPointName<LanguageExtensionPoint<SliceLanguageSupportProvider>>("com.intellij.lang.sliceProvider"),
+            emptyList(),
+            testRootDisposable
+        )
+
+        assertNull(ToolRegistry().also { it.registerBuiltInTools() }.getTool(ToolNames.DATA_FLOW))
+    }
+
+    // A file below the project base path but in no content root has no module.
+    fun testScopeModuleOfAnElementWithNoModule() {
+        val folder = Path.of(project.basePath!!, NO_MODULE)
+        try {
+            roots.write("$NO_MODULE/WW.java", INTER_METHOD.replace(CARET, ""))
+            val anchor = position("$NO_MODULE/WW.java", 17, 16)
+
+            val message = errorMessage(args(anchor, "to_here") { put("scope", "module") }, "tool_error")
+
+            assertEquals("The element has no module; use scope 'project' or 'file'.", message)
+        } finally {
+            LocalFileSystem.getInstance().refreshAndFindFileByNioFile(folder)?.let { VfsTestUtil.deleteFile(it) }
+        }
+    }
+
+    // A position on whitespace in a method body: TargetElementUtilBase.adjustOffset keeps the offset
+    // (no identifier before it), and JavaSliceProvider.getExpressionAtCaret takes the nearest
+    // PsiExpression, PsiVariable or PsiMethod above the leaf: here the enclosing method
+    // (platform/analysis-impl/src/com/intellij/codeInsight/TargetElementUtilBase.java and
+    // java/java-impl/src/com/intellij/slicer/JavaSliceProvider.java at idea/263.7307.200).
+    fun testJavaWhitespacePositionInAMethodBodySelectsTheEnclosingMethod() {
+        roots.write("$SRC/demo/Named.java", NAMED)
+
+        // Line 7 is `        return n;`: column 1 is the indent before `return`.
+        val result = dataFlow(args(position("$SRC/demo/Named.java", 7, 1), "to_here"))
+
+        assertEquals(6, result.root.line)
+        assertTrue(result.root.text, result.root.text.startsWith("String name() {"))
+    }
+
+    // A position on a comment in a method body: the leaf is the PsiComment, and the same rule of
+    // JavaSliceProvider.getExpressionAtCaret takes the enclosing method.
+    fun testJavaCommentPositionInAMethodBodySelectsTheEnclosingMethod() {
+        roots.write("$SRC/demo/Commented.java", COMMENTED)
+
+        // Line 5 is `        // the length of s`: column 12 is the `t` of `the`.
+        val result = dataFlow(args(position("$SRC/demo/Commented.java", 5, 12), "to_here"))
+
+        assertEquals(4, result.root.line)
+        assertTrue(result.root.text, result.root.text.startsWith("int size(String s) {"))
     }
 
     fun testArgumentErrors() {
@@ -294,6 +364,7 @@ class DataFlowToolTest : BasePlatformTestCase() {
         const val CARET = "<caret>"
         const val SRC = "dataflow-src"
         const val TEST_SRC = "dataflow-test"
+        const val NO_MODULE = "dataflow-no-module"
 
         val INTER_METHOD = """
             class WW {
@@ -364,6 +435,17 @@ class DataFlowToolTest : BasePlatformTestCase() {
                 String greet() {
                     String g = name();
                     return g;
+                }
+            }
+        """.trimIndent()
+
+        val COMMENTED = """
+            package demo;
+
+            public class Commented {
+                int size(String s) {
+                    // the length of s
+                    return s.length();
                 }
             }
         """.trimIndent()

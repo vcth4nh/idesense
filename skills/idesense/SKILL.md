@@ -140,7 +140,7 @@ Omit `paths` to sync the entire project.
 
 ## Tool Availability
 
-`tools/list` is authoritative for what's callable in this session — any tool can be enabled or disabled in Settings → Tools → IdeSense. If a capability you need is documented (here or in [references/tools-reference.md](references/tools-reference.md)) but missing from `tools/list`, it is disabled in this config, or this IDE has no language plugin for it (`ide_find_super_methods` is listed only when the IDE has a plugin for one of its languages). Tell the user which tool you need instead of falling back to a worse approach.
+`tools/list` is authoritative for what's callable in this session — any tool can be enabled or disabled in Settings → Tools → IdeSense. If a capability you need is documented (here or in [references/tools-reference.md](references/tools-reference.md)) but missing from `tools/list`, it is disabled in this config, or this IDE has no language plugin for it (`ide_find_super_methods` is listed only when the IDE has a plugin for one of its languages, and `ide_data_flow` only when a language has the data-flow analysis in the IDE). Tell the user which tool you need instead of falling back to a worse approach.
 
 ## Return Shapes and Tool Selection
 

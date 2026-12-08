@@ -6,7 +6,6 @@ import com.github.vcth4nh.idesense.server.models.ToolDefinition
 import com.github.vcth4nh.idesense.settings.McpSettings
 import com.github.vcth4nh.idesense.tools.intelligence.ExplainSymbolTool
 import com.github.vcth4nh.idesense.tools.intelligence.GetDiagnosticsTool
-import com.github.vcth4nh.idesense.tools.navigation.DataFlowTool
 import com.github.vcth4nh.idesense.tools.navigation.FileStructureTool
 import com.github.vcth4nh.idesense.tools.navigation.FindClassTool
 import com.github.vcth4nh.idesense.tools.navigation.FindDefinitionTool
@@ -16,6 +15,7 @@ import com.github.vcth4nh.idesense.tools.navigation.FindSymbolTool
 import com.github.vcth4nh.idesense.tools.navigation.FindUsagesTool
 import com.github.vcth4nh.idesense.tools.navigation.ReadFileTool
 import com.github.vcth4nh.idesense.tools.navigation.SearchTextTool
+import com.github.vcth4nh.idesense.tools.navigation.dataflow.SliceProviders
 import com.github.vcth4nh.idesense.tools.project.GetIndexStatusTool
 import com.github.vcth4nh.idesense.tools.project.InstallPluginTool
 import com.github.vcth4nh.idesense.tools.project.RestartIdeTool
@@ -47,7 +47,6 @@ import java.util.concurrent.ConcurrentHashMap
  * - `ide_search_text` - Text search using word index
  * - `ide_diagnostics` - Analyze code for problems and available intentions
  * - `ide_explain_symbol` - Fused declaration/doc/supers/implementations/usages overview
- * - `ide_data_flow` - The data flow to or from a value (Analyze Data Flow to Here / from Here)
  * - `ide_install_plugin` - Install a locally built plugin .zip into this IDE (disabled by default)
  * - `ide_restart` - Restart this IDE to load a freshly installed plugin (disabled by default)
  * - `ide_index_status` - Check indexing status
@@ -61,6 +60,8 @@ import java.util.concurrent.ConcurrentHashMap
  * - `ide_call_hierarchy` - Analyze method call relationships
  * - `ide_find_implementations` - Find interface/method implementations
  * - `ide_find_super_methods` - Find methods that a method overrides
+ * - `ide_data_flow` - The data flow to or from a value (Analyze Data Flow to Here / from Here),
+ *   registered when a language has a slice provider
  *
  * ### Universal Refactoring Tools
  *
@@ -216,7 +217,6 @@ class ToolRegistry {
 
         // Navigation tools (EP-delegated, universal)
         register(FindImplementationsTool())
-        register(DataFlowTool())
 
         LOG.info("Registered universal tools (available in all JetBrains IDEs)")
     }
@@ -230,6 +230,8 @@ class ToolRegistry {
         ConditionalTool("com.github.vcth4nh.idesense.tools.navigation.TypeHierarchyTool") { true },
         ConditionalTool("com.github.vcth4nh.idesense.tools.navigation.CallHierarchyTool") { true },
         ConditionalTool("com.github.vcth4nh.idesense.tools.navigation.FindSuperMethodsTool") { LanguageServices.hasAnySuperMethodsProvider() },
+        // The IDE hides Analyze Data Flow to Here / from Here when no language has a slice provider.
+        ConditionalTool("com.github.vcth4nh.idesense.tools.navigation.DataFlowTool") { SliceProviders.languageNames().isNotEmpty() },
     )
 
     /**

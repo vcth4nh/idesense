@@ -67,7 +67,8 @@ class DataFlowTool : AbstractMcpTool() {
             text (the source line and its location, e.g. "l = d; in X.set(String)"), expression
             (the part of the line that holds the value), remark (a short explanation of the row
             from the IDE, e.g. "Variable dereferenced") and children. Two marks: duplicate=true
-            means that the same expression is an earlier row, which holds its children;
+            means that another row with the same file, line and column holds the children of the
+            row (the first such row in breadth-first order, which can come later in the result);
             truncated=true means that the children of the row are not computed, or only some of
             them are in the result.
             notes give the counts of the marked rows.
@@ -137,24 +138,38 @@ class DataFlowTool : AbstractMcpTool() {
             val notes = mutableListOf<String>()
             val truncated = truncatedRows.values.sum()
             if (truncated > 0) {
-                val parts = listOfNotNull(
-                    truncatedRows[SliceTruncation.NODE_BUDGET]?.let { "$it after the limit ${ParamNames.MAX_NODES}=$maxNodes" },
-                    truncatedRows[SliceTruncation.DEPTH]?.let { "$it at ${ParamNames.MAX_DEPTH}=$maxDepth" },
-                    truncatedRows[SliceTruncation.TIME]?.let { "$it after the time limit of ${WALK_TIME_BUDGET_MS / 1000} seconds" },
+                val atRow = "call the tool at the file, line and column of the row"
+                val raiseNodes = if (maxNodes < MAX_NODES_LIMIT) "raise ${ParamNames.MAX_NODES} (at most $MAX_NODES_LIMIT) or " else ""
+                // The count of each reason, and the advice for it (none for a failed analysis).
+                val reasons = listOfNotNull(
+                    truncatedRows[SliceTruncation.NODE_BUDGET]?.let {
+                        "$it after the limit ${ParamNames.MAX_NODES}=$maxNodes" to
+                            "For a row after the limit ${ParamNames.MAX_NODES}, $raiseNodes$atRow."
+                    },
+                    truncatedRows[SliceTruncation.DEPTH]?.let {
+                        "$it at ${ParamNames.MAX_DEPTH}=$maxDepth" to
+                            "For a row at ${ParamNames.MAX_DEPTH}, raise ${ParamNames.MAX_DEPTH} or omit it."
+                    },
+                    truncatedRows[SliceTruncation.TIME]?.let {
+                        "$it after the time limit of ${WALK_TIME_BUDGET_MS / 1000} seconds" to "For a row after the time limit, $atRow."
+                    },
+                    truncatedRows[SliceTruncation.FAILED]?.let { "$it where the analysis failed" to null },
                 )
-                notes += "$truncated rows have truncated=true: their children are not computed, or only some of them are in the " +
-                    "result (${parts.joinToString(", ")}). Call the tool again on such a row, or raise ${ParamNames.MAX_NODES} " +
-                    "(at most $MAX_NODES_LIMIT)."
+                val counts = "${rowsHave(truncated)} truncated=true: the children are not computed, or only some of them are in " +
+                    "the result (${reasons.joinToString(", ") { it.first }})."
+                notes += (listOf(counts) + reasons.mapNotNull { it.second }).joinToString(" ")
             }
             if (duplicateRows > 0) {
-                notes += "$duplicateRows rows have duplicate=true: the same expression at the same position is an earlier row " +
-                    "of the tree, which holds its children."
+                notes += "${rowsHave(duplicateRows)} duplicate=true: another row with the same file, line and column holds the " +
+                    "children (the first such row in breadth-first order, which can come later in the result)."
             }
             if (indexChanged) {
                 notes += "The IDE updated its index during the analysis, so rows can be missing. Call the tool again."
             }
             return notes.ifEmpty { null }
         }
+
+        private fun rowsHave(count: Int): String = if (count == 1) "$count row has" else "$count rows have"
     }
 
     /** The display names of the languages that have the data-flow analysis in this IDE, sorted. */

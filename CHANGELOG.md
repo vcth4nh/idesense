@@ -13,10 +13,11 @@ The changelog of the older project, from before the rebrand to IdeSense, is in
   from, and `direction: "from_here"` gives where it goes. The anchor is a `symbol` or a
   `file`/`line`/`column` position. The options of the IDE dialog are parameters: `scope`,
   `includeTests`, `showDereferences` and `filter`. The result is the tree of the IDE with all rows
-  open. `maxNodes`, `maxDepth` and a time limit stop a large tree; a stopped row has
-  `truncated: true`, and a repeated row has `duplicate: true`. The tool gives results in the
-  languages that have the analysis in the IDE: Java, Kotlin and Groovy in IntelliJ IDEA, PHP in
-  PhpStorm, and SQL. The tool is on by default.
+  open. `maxNodes`, `maxDepth` and a time limit stop a large tree; a stopped row, and a row whose
+  analysis fails, has `truncated: true`, and a repeated row has `duplicate: true`. The tool gives
+  results in the languages that have the analysis in the IDE: Java, Kotlin and Groovy in IntelliJ
+  IDEA, PHP in PhpStorm, and SQL. The tool is on by default, and the plugin lists it when a
+  language has the analysis in the IDE.
 
 ## [2.2.1] - 2026-12-02
 

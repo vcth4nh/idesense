@@ -37,10 +37,12 @@ data class DataFlowNode(
     // The hover text of the row, when it has one.
     @EncodeDefault(EncodeDefault.Mode.NEVER)
     val remark: String? = null,
-    // The same usage is an earlier row, which holds the children.
+    // Another row with the same file, line and column holds the children: the first such row in
+    // breadth-first order, which can come later in the result.
     @EncodeDefault(EncodeDefault.Mode.NEVER)
     val duplicate: Boolean = false,
-    // The children of the row are not computed, or only some of them are in the result.
+    // The children of the row are not computed, or only some of them are in the result (a limit,
+    // or an exception of the analysis of the row).
     @EncodeDefault(EncodeDefault.Mode.NEVER)
     val truncated: Boolean = false,
     @EncodeDefault(EncodeDefault.Mode.NEVER)

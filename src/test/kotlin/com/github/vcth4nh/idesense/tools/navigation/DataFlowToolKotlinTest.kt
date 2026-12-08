@@ -117,7 +117,10 @@ class DataFlowToolKotlinTest : BasePlatformTestCase() {
             render(result.root)
         )
         assertEquals(
-            listOf("2 rows have duplicate=true: the same expression at the same position is an earlier row of the tree, which holds its children."),
+            listOf(
+                "2 rows have duplicate=true: another row with the same file, line and column holds the children " +
+                    "(the first such row in breadth-first order, which can come later in the result)."
+            ),
             result.notes
         )
     }

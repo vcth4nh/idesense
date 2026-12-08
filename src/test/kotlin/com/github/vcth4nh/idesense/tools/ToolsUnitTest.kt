@@ -273,15 +273,6 @@ class ToolsUnitTest : TestCase() {
         // DataFlowToolTest.testDescriptionNamesTheLanguagesOfThisIde checks the languages.
     }
 
-    fun testDataFlowToolIsRegistered() {
-        val registry = ToolRegistry()
-        registry.registerBuiltInTools()
-
-        val tool = registry.getTool(ToolNames.DATA_FLOW)
-        assertNotNull("ide_data_flow should be registered", tool)
-        assertEquals(ToolNames.DATA_FLOW, tool?.name)
-    }
-
     fun testFindImplementationsToolSchema() {
         val tool = FindImplementationsTool()
 

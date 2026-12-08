@@ -35,7 +35,7 @@ Advanced tools work across multiple languages based on available plugins:
 - **Read File** - Read file content by path or qualified name, including library sources (disabled by default)
 
 **Extended Tools (Language-Aware)**
-These tools give results for each language whose plugin is installed. Find Super Methods is listed only when the IDE has a plugin for one of its languages.
+These tools give results for each language whose plugin is installed. Find Super Methods is listed only when the IDE has a plugin for one of its languages, and Data Flow only when a language has the data-flow analysis in the IDE.
 - **Type Hierarchy** - Explore class inheritance chains
 - **Call Hierarchy** - Trace method/function call relationships
 - **Data Flow** - Trace where a value can come from and where it goes, as the IDE's Analyze Data Flow actions do (Java, Kotlin, Groovy, PHP, SQL)

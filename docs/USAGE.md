@@ -30,7 +30,7 @@ These tools work in every supported JetBrains IDE:
 
 ### Extended Tools (Language-Aware)
 
-These tools give results for the languages in the table. The plugin always lists them, except `ide_find_super_methods`, which is listed only when the IDE has a plugin for one of its languages.
+These tools give results for the languages in the table. The plugin always lists them, except two: `ide_find_super_methods` is listed only when the IDE has a plugin for one of its languages, and `ide_data_flow` only when a language has the data-flow analysis in the IDE.
 
 | Tool | Description | Languages |
 |------|-------------|-----------|
@@ -1225,7 +1225,7 @@ These tools give results for a language when the IDE has its plugin:
 
 `ide_data_flow` gives results only for the languages that have the data-flow analysis of the IDE (see [ide_data_flow](#ide_data_flow)).
 
-The plugin always lists these tools, except `ide_find_super_methods`, which is listed only when the IDE has a plugin for one of its languages. Markdown file structure can appear even in IDEs without a code-language handler when the bundled Markdown plugin is enabled.
+The plugin always lists these tools, except two: `ide_find_super_methods` is listed only when the IDE has a plugin for one of its languages, and `ide_data_flow` only when a language has the data-flow analysis in the IDE, as the IDE shows its Analyze Data Flow actions only then. Markdown file structure can appear even in IDEs without a code-language handler when the bundled Markdown plugin is enabled.
 
 ### ide_type_hierarchy
 
@@ -1449,7 +1449,7 @@ Traces the data flow of a value, as the IDE actions "Analyze Data Flow to Here" 
 | PhpStorm | PHP, SQL |
 | PyCharm, WebStorm, GoLand, RustRover | SQL |
 
-The tool description names the languages of the running IDE. Python, JavaScript, TypeScript, Go and Rust have no data-flow analysis in their IDEs. A file of a language with no analysis gives `tool_error`: `No data-flow analysis for <Language> in this IDE. The IDE has it for: <languages>.`
+The tool description names the languages of the running IDE. Groovy and SQL have no test and no check against the IDE window in this plugin. Python, JavaScript, TypeScript, Go and Rust have no data-flow analysis in their IDEs. A file of a language with no analysis gives `tool_error`: `No data-flow analysis for <Language> in this IDE. The IDE has it for: <languages>.`
 
 **Parameters:**
 
@@ -1574,7 +1574,7 @@ class WW {
   "nodeCount": 8,
   "truncated": false,
   "notes": [
-    "1 rows have duplicate=true: the same expression at the same position is an earlier row of the tree, which holds its children."
+    "1 row has duplicate=true: another row with the same file, line and column holds the children (the first such row in breadth-first order, which can come later in the result)."
   ]
 }
 ```
@@ -1584,11 +1584,12 @@ class WW {
 - `text` is the row text of the IDE without the line number: the source line, then the location of the row (`in WW.x(String)`). A Java row can also end with ` (filter: …)`, a text of the IDE's own value tracking, also when the call has no `filter`. A Kotlin row can hold a text such as `(Tracking lambda parameter)`.
 - `expression` is the part of the line that holds the value (the bold part of the row in the IDE), up to the end of its first line.
 - `remark` is a short explanation of the row from the IDE. A method call or a field access on the value (`showDereferences`) has the remark `Variable dereferenced`.
-- `line` and `column` are the position of the row element in the host file (also for injected code). They are `0` for a row with no place in a text document, for example a compiled class with no source. A row can be in a library file, when the flow goes through a call into the library.
-- The children of a row have the order of the IDE window: the rows of one file by position, the rows of different files by file name (case-sensitive: `ProbeTest.kt` comes before `Probes.kt`), and a row with no file last.
-- When the same usage is in the tree more than once, the first row in breadth-first order holds the children. Each other row has `duplicate: true` and no children. The IDE window shows such a row with no children and no mark. For the example above, the window gave the children to the same row in each order in which its rows were opened (IntelliJ IDEA 2026.3).
-- The tool fills the rows breadth first: each level before the next level. The IDE has no limit. The tool stops at `maxNodes` rows, at `maxDepth`, or after 60 seconds, and returns the rows that it has. A row that a limit stops has `truncated: true`: its children are not computed, or only some of them are in the result. The top-level `truncated` is `true` when a row has the mark. `nodeCount` is the number of rows in the result.
-- `notes` (absent when it has no entry) give the number of rows with `truncated: true` and the limit of each, and the number of rows with `duplicate: true`. A note also says when the IDE updated its index during the analysis: then rows can be missing, and a new call can give more rows.
+- `line` and `column` are the position of the row element in the host file (also for injected code). They are `0` for a row with no position in a text document. A row can be in a library file, when the flow goes through a call into the library.
+- The children of a row have the order of the IDE window: the rows of one file by position, the rows of different files by file name (case-sensitive), and a row with no file last.
+- When the same usage is in the tree more than once, the first row in breadth-first order holds the children. Each other row has `duplicate: true` and no children. The row that holds the children has the same `file`, `line` and `column`, and it can come later in the result than the duplicate row, because the JSON nests the rows depth first. The IDE window shows such a row with no children and no mark.
+- The tool fills the rows breadth first: each level before the next level. The IDE has no limit. The tool stops at `maxNodes` rows, at `maxDepth`, or after 60 seconds, and returns the rows that it has. A row that a limit stops has `truncated: true`: its children are not computed, or only some of them are in the result. A row whose analysis fails with an error of the IDE also has `truncated: true`, and the other rows stay in the result; when the row text failed, `text` is empty. The top-level `truncated` is `true` when a row has the mark. `nodeCount` is the number of rows in the result.
+- `notes` (absent when it has no entry) give the number of rows with `truncated: true` for each reason (`maxNodes`, `maxDepth`, the time limit, a failed analysis) and the advice for each limit: raise `maxNodes` while it is below the maximum, raise or omit `maxDepth`, or call the tool at the `file`, `line` and `column` of the row. They also give the number of rows with `duplicate: true`. A note also says when the IDE updated its index during the analysis: then rows can be missing, and a new call can give more rows.
+- A call at the position of a row starts a new analysis there. So its tree can differ from the children of that row: the context of the path above the row (for example the tracking of container contents or of a lambda parameter) is not part of the new call.
 - `filter` with `"from_here"`, `showDereferences` with `"to_here"`, a `maxDepth` below 1 and a `maxNodes` outside 1 to 1000 give `invalid_arguments`. A filter for a language that takes no filter, and a filter that does not parse, give `tool_error` with the reason. The IDE dialog drops a filter that does not parse.
 
 **Not covered:**

@@ -458,8 +458,10 @@ citations below are of intellij-community at the tag `idea/263.7307.200`
   IntelliJ IDEA 2026.3 (IU-263.7307.200), and `ProbeTest.php` before `Probes.php` in PhpStorm
   2026.3 (PS-263.7307.215).
 - **Threads.** The walk runs on `Dispatchers.Default` under `ProgressManager.runProcess` with its
-  own `ProgressIndicatorBase`: `SliceUsage.processChildren` calls `checkCanceled` on the indicator
-  of the thread, and it fails when the thread has none (`SliceUsage.java:65-66`). A watcher
+  own `ProgressIndicatorBase`. Without that indicator, the time limit and the cancel of the call
+  cannot stop a search: `SliceNode.getChildren` makes its own `ProgressIndicatorBase` when the
+  thread has none (`SliceNode.java:56-62`), and `SliceUsage.processChildren` checks only the
+  indicator of the thread (`SliceUsage.java:65-66`). A watcher
   coroutine cancels the indicator at the end of the time limit and when the call is cancelled. A
   `ProcessCanceledException` that is not of the walk (a write action, or a read of the impatient
   reader: `SliceNode.doGetChildren` runs in `executeByImpatientReader`, `SliceNode.java:103`) runs
@@ -476,7 +478,16 @@ citations below are of intellij-community at the tag `idea/263.7307.200`
   `WALK_TIME_BUDGET_MS` (60 s); `maxDepth` has no default. The IDE has no limit: no class of the
   slicer has a depth limit or a node limit, and the window computes the children of a row on
   demand. A row that a limit stops gets `truncated` (`SliceTruncation`: `NODE_BUDGET`, `DEPTH`,
-  `TIME`), and the note gives the count for each limit (`DataFlowTool.notes`).
+  `TIME`), and the note gives the count and the advice for each limit (`DataFlowTool.notes`).
+- **A failing row.** An exception of the analysis of one row that is not a cancel (for example
+  of a language plugin in `node.update()` or in the search for the children) does not end the
+  call. The row keeps its data, or else its position and expression with an empty `text`
+  (`SliceRows.position`), and gets `truncated` with `SliceTruncation.FAILED`. The walk logs the
+  exception at WARN with the position of the row, and the note counts the row. A cancel
+  (`CancellationException`, `ControlFlowException`) still ends the step or the call, and an
+  `IndexNotReadyException` in the walk still waits for smart mode. After the time limit, the rows
+  that are left get their data with no retry, so an `IndexNotReadyException` there marks the row
+  `FAILED`.
 - **Which copy holds the children.** `calculateDupNode` puts the usage of a node into the
   `DuplicateMap` of the tree (`DuplicateMap.putNodeCheckDupe`, a `putIfAbsent`). When a node
   computes its children and an earlier node has the same usage, it gives no children ("don't open
@@ -499,8 +510,12 @@ citations below are of intellij-community at the tag `idea/263.7307.200`
 
 `SliceRows.describe` runs after `node.update()`. `text` joins the cached chunks of the usage
 (`usage.getPresentation().getText()`: `UsageInfo2UsageAdapter.computeText` and the overrides of the
-languages, for example `JavaSliceUsage.computeText` and `KotlinSliceUsage.computeText`). It drops
-chunk 0 (the line number) and the thin space (U+2009) that Java and Kotlin put after it. So `text`
+languages, for example `JavaSliceUsage.computeText` and `KotlinSliceUsage.computeText`). Chunk 0
+is the line number only when `UsageInfo2UsageAdapter.computeText` takes the chunks of
+`ChunkExtractor`: a text file with a document, and a usage with a navigation offset. Then the tool
+drops chunk 0. Else chunk 0 is the element text (no document) or the kind and the name of the
+element (a binary file), and it stays. The tool also drops the chunk that Java and Kotlin put
+after chunk 0 (`FontUtil.spaceAndThinSpace()`, a space and a thin space). So `text`
 keeps the additions of the language plugin: the location (`in X.set(String)`), the Java
 ` (filter: …)` text, and the Kotlin `(Tracking lambda parameter)` text. `expression` is the text of
 the usage range (`UsageInfo.getRangeInElement`) to the end of its first line: `ChunkExtractor`
@@ -540,6 +555,9 @@ plugin XML of the jar):
 | IntelliJ IDEA, PhpStorm, PyCharm, WebStorm, GoLand, RustRover | SQL | `com.intellij.sql.slicer.SqlSliceProvider` (`plugins/DatabaseTools/lib/modules/intellij.database.sql.impl.jar`) | no | no |
 
 "Dereferences" tells whether the provider reads `SliceAnalysisParams.showInstanceDereferences`.
+The IDE hides both actions when no language has a provider (`SliceBackwardAction.java:22`,
+`SliceForwardAction.java:23`: `LanguageSlicing.hasAnyProviders()`). So `ToolRegistry` lists
+`ide_data_flow` only when `SliceProviders.languageNames()` is not empty.
 PyCharm, WebStorm, GoLand and RustRover have no provider for Python, JavaScript, TypeScript, Go or
 Rust, and no other data-flow action. The test IDE (IC 2025.1.3) runs the K2 provider
 (`DataFlowToolKotlinTest.testTheTestIdeRunsTheK2Provider`).

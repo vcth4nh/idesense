@@ -3,13 +3,18 @@ package com.github.vcth4nh.idesense.tools.navigation.dataflow
 import com.github.vcth4nh.idesense.testutil.JAVA_PROJECT_DESCRIPTOR
 import com.github.vcth4nh.idesense.tools.models.DataFlowNode
 import com.intellij.analysis.AnalysisScope
+import com.intellij.ide.highlighter.JavaFileType
 import com.intellij.lang.LanguageExtension
 import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.extensions.LoadingOrder
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.progress.ProcessCanceledException
 import com.intellij.openapi.progress.ProgressManager
+import com.intellij.psi.PsiElement
+import com.intellij.psi.PsiFileFactory
+import com.intellij.psi.PsiJavaFile
 import com.intellij.psi.search.searches.MethodReferencesSearch
 import com.intellij.psi.search.searches.ReferencesSearch
 import com.intellij.slicer.SliceAnalysisParams
@@ -18,12 +23,13 @@ import com.intellij.slicer.SliceUsage
 import com.intellij.testFramework.LightProjectDescriptor
 import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
+import com.intellij.usages.TextChunk
+import com.intellij.util.Processor
 import com.intellij.util.QueryExecutor
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
@@ -194,12 +200,10 @@ class SliceTreeWalkerTest : BasePlatformTestCase() {
         val usage = rootUsage("InterMethod.java", BACKWARD_INTER_METHOD, dataFlowToThis = true)
         val hold = holdReferenceSearches()
 
-        val start = System.nanoTime()
         val result = walk(usage, UNLIMITED.copy(timeBudgetMs = 2_000))
-        val elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start)
 
+        // Only the cancel of the time budget ends the hold before HOLD_LIMIT_MS.
         assertTrue("The time budget did not stop the held search", hold.interrupted)
-        assertTrue("The walk took $elapsedMs ms", elapsedMs < HOLD_LIMIT_MS)
         assertEquals(setOf(SliceTruncation.TIME), result.truncatedRows.keys)
         assertTrue(render(result.root), result.truncatedRows.getValue(SliceTruncation.TIME) >= 1)
         assertTrue(render(result.root), rows(result.root).filter { it.truncated }.all { it.children == null })
@@ -242,14 +246,75 @@ class SliceTreeWalkerTest : BasePlatformTestCase() {
         val usage = rootUsage("InterMethod.java", BACKWARD_INTER_METHOD, dataFlowToThis = true)
         val hold = holdReferenceSearches()
 
-        val walk = CoroutineScope(Dispatchers.Default).async { SliceTreeWalker.walk(project, usage, UNLIMITED) }
-        PlatformTestUtil.waitWithEventsDispatching("The walk did not reach a reference search", { hold.reached.count == 0L }, 30)
-        walk.cancel()
-        PlatformTestUtil.waitWithEventsDispatching("The walk did not stop after the cancel", { walk.isCompleted }, 20)
+        // runBlocking owns the walk: when an assertion fails, it cancels the walk and waits for its end,
+        // so the walk cannot run on into the next test.
+        runBlocking {
+            val walk = async(Dispatchers.Default) { SliceTreeWalker.walk(project, usage, UNLIMITED) }
+            PlatformTestUtil.waitWithEventsDispatching("The walk did not reach a reference search", { hold.reached.count == 0L }, 30)
+            walk.cancel()
+            PlatformTestUtil.waitWithEventsDispatching("The walk did not stop after the cancel", { walk.isCompleted }, 20)
 
-        val error = runCatching { runBlocking { walk.await() } }.exceptionOrNull()
-        assertTrue("Expected a CancellationException, got $error", error is CancellationException)
+            val error = runCatching { walk.await() }.exceptionOrNull()
+            assertTrue("Expected a CancellationException, got $error", error is CancellationException)
+        }
         assertTrue("The cancel did not reach the held search", hold.interrupted)
+    }
+
+    // The search for the children of one row throws: that row gets truncated=true, and the walk
+    // gives the other rows and their children.
+    fun testARowWhoseChildrenFailKeepsTheOtherRows() {
+        val result = walk(scriptedTree(failure = Failure(row = "b", step = Step.CHILDREN)))
+
+        assertEquals(
+            """
+            2:13
+              3:13
+                6:13
+              4:13 truncated
+              5:13
+                7:13
+            """.trimIndent(),
+            render(result.root)
+        )
+        assertEquals(6, result.nodeCount)
+        assertEquals(mapOf("FAILED" to 1), result.truncatedRows.mapKeys { it.key.name })
+    }
+
+    // The row text of one row throws: that row keeps its position and expression, with no text,
+    // and gets truncated=true; the walk gives the other rows.
+    fun testARowWhoseTextFailsKeepsItsPositionAndTheOtherRows() {
+        val result = walk(scriptedTree(failure = Failure(row = "c", step = Step.TEXT)))
+
+        assertEquals(
+            """
+            2:13
+              3:13
+                6:13
+              4:13
+              5:13 truncated
+            """.trimIndent(),
+            render(result.root)
+        )
+        val failed = result.root.children!![2]
+        assertEquals(listOf("", "3"), listOf(failed.text, failed.expression))
+        assertEquals(mapOf("FAILED" to 1), result.truncatedRows.mapKeys { it.key.name })
+    }
+
+    // A usage in a file with no document (a file of PsiFileFactory): UsageInfo2UsageAdapter.computeText
+    // gives the element text as chunk 0 (no line number), and JavaSliceUsage.computeText adds
+    // FontUtil.spaceAndThinSpace and the location after it. The row text keeps the element text.
+    fun testRowTextOfAUsageWithNoDocumentKeepsTheElementText() {
+        val file = PsiFileFactory.getInstance(project).createFileFromText(
+            "NoDocument.java", JavaFileType.INSTANCE, BACKWARD_INTER_METHOD.replace("<caret>", "")
+        )
+        val atCaret = file.findElementAt(BACKWARD_INTER_METHOD.indexOf("<caret>"))!!
+        val usage = rootUsageOf(atCaret, dataFlowToThis = true)
+
+        val result = walk(usage, UNLIMITED.copy(maxDepth = 0))
+
+        assertEquals(listOf(0, 0), listOf(result.root.line, result.root.column))
+        assertEquals("d in WW.x(String)", result.root.text)
+        assertEquals("d", result.root.expression)
     }
 
     private fun rootUsage(
@@ -259,7 +324,10 @@ class SliceTreeWalkerTest : BasePlatformTestCase() {
         showInstanceDereferences: Boolean = true,
     ): SliceUsage {
         myFixture.configureByText(fileName, text)
-        val atCaret = myFixture.file.findElementAt(myFixture.caretOffset)!!
+        return rootUsageOf(myFixture.file.findElementAt(myFixture.caretOffset)!!, dataFlowToThis, showInstanceDereferences)
+    }
+
+    private fun rootUsageOf(atCaret: PsiElement, dataFlowToThis: Boolean, showInstanceDereferences: Boolean = true): SliceUsage {
         val provider = SLICE_PROVIDERS.forLanguage(atCaret.language)!!
         val element = provider.getExpressionAtCaret(atCaret, dataFlowToThis)!!
         val params = SliceAnalysisParams().apply {
@@ -289,6 +357,66 @@ class SliceTreeWalkerTest : BasePlatformTestCase() {
     }
 
     private fun rows(node: DataFlowNode): List<DataFlowNode> = listOf(node) + node.children.orEmpty().flatMap(::rows)
+
+    private enum class Step { TEXT, CHILDREN }
+
+    /** The step of the row with the name [row] that throws. */
+    private class Failure(val row: String, val step: Step)
+
+    /**
+     * The tree of the fields of [SCRIPTED] with no provider search: `r` has the children `a`, `b`
+     * and `c`, `a` has `d`, `c` has `e`. Each row is the literal of its field, at column 13.
+     */
+    private fun scriptedTree(failure: Failure): SliceUsage {
+        val file = myFixture.configureByText("Scripted.java", SCRIPTED) as PsiJavaFile
+        val literals: Map<String, PsiElement> = file.classes.single().fields.associate { it.name to it.initializer!! }
+        val children = mapOf("r" to listOf("a", "b", "c"), "a" to listOf("d"), "c" to listOf("e"))
+            .map { (parent, names) -> literals.getValue(parent) to names.map { literals.getValue(it) } }
+            .toMap()
+        val params = SliceAnalysisParams().apply { scope = AnalysisScope(project) }
+        val failing = literals.getValue(failure.row)
+        return ScriptedUsage(literals.getValue("r"), params, ScriptedUsage.Script(children, failing, failure.step))
+    }
+
+    /**
+     * A usage whose children come from a script, not from a search of a provider. The step
+     * [Script.step] of the element [Script.failing] throws an [IllegalStateException].
+     */
+    private class ScriptedUsage : SliceUsage {
+        class Script(val children: Map<PsiElement, List<PsiElement>>, val failing: PsiElement, val step: Step)
+
+        private val target: PsiElement
+        private val script: Script
+
+        constructor(element: PsiElement, params: SliceAnalysisParams, script: Script) : super(element, params) {
+            target = element
+            this.script = script
+        }
+
+        constructor(element: PsiElement, parent: ScriptedUsage) : super(element, parent) {
+            target = element
+            script = parent.script
+        }
+
+        override fun computeText(): Array<TextChunk> {
+            if (target === script.failing && script.step == Step.TEXT) throw IllegalStateException("The test row text fails")
+            return super.computeText()
+        }
+
+        override fun processChildren(processor: Processor<in SliceUsage>) {
+            if (target === script.failing && script.step == Step.CHILDREN) throw IllegalStateException("The test search fails")
+            val children = ReadAction.compute<List<SliceUsage>, Throwable> {
+                script.children[target].orEmpty().map { ScriptedUsage(it, this) }
+            }
+            children.forEach { processor.process(it) }
+        }
+
+        override fun processUsagesFlownFromThe(element: PsiElement, uniqueProcessor: Processor<in SliceUsage>) = Unit
+
+        override fun processUsagesFlownDownTo(element: PsiElement, uniqueProcessor: Processor<in SliceUsage>) = Unit
+
+        override fun copy(): SliceUsage = this
+    }
 
     /**
      * Holds the first reference search of the walk inside its read action until a cancel reaches
@@ -453,6 +581,17 @@ class SliceTreeWalkerTest : BasePlatformTestCase() {
                 int f(String <caret>s) {
                     return s.length();
                 }
+            }
+        """.trimIndent()
+
+        val SCRIPTED = """
+            class Scripted {
+                int r = 0;
+                int a = 1;
+                int b = 2;
+                int c = 3;
+                int d = 4;
+                int e = 5;
             }
         """.trimIndent()
 
