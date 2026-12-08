@@ -249,9 +249,9 @@ class IdeResultsTest(unittest.TestCase):
 
     def test_tool_use_with_no_result(self):
         lines = [use("u1", "Bash", {"command": "ls"}), result("u1", "a.go"),
-                 use("u2", ide("ide_search_text"), {"query": "Widget"})]
+                 use("u2", ide("ide_find_file"), {"query": "widget.go"})]
         got, = triage.ide_results(lines)
-        self.assertEqual(("ide_search_text", 1, None, set(), False, None),
+        self.assertEqual(("ide_find_file", 1, None, set(), False, None),
                          (got["tool"], got["index"], got["is_error"], got["sites"], got["has_more"], got["text"]))
 
 

@@ -58,9 +58,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from common import mcp
 
 PERMITTED_TOOLS = (
-    "ide_call_hierarchy", "ide_diagnostics", "ide_explain_symbol", "ide_file_structure", "ide_find_class",
-    "ide_find_definition", "ide_find_file", "ide_find_implementations", "ide_find_super_methods",
-    "ide_find_symbol", "ide_find_usages", "ide_index_status", "ide_search_text", "ide_sync_files",
+    "ide_call_hierarchy", "ide_data_flow", "ide_diagnostics", "ide_explain_symbol", "ide_file_structure",
+    "ide_find_class", "ide_find_definition", "ide_find_file", "ide_find_implementations",
+    "ide_find_super_methods", "ide_find_symbol", "ide_find_usages", "ide_index_status", "ide_sync_files",
     "ide_type_hierarchy",
 )
 DEFAULT_LISTEN = "172.17.0.1:29380"

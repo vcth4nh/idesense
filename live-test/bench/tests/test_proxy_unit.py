@@ -153,6 +153,10 @@ class ProxyTestCase(unittest.TestCase):
         self.assertEqual(len(proxy.PERMITTED_TOOLS), 15)
         self.assertEqual(len(self.fake.requests), 1)
 
+    def test_permitted_list_has_the_default_tools_of_the_plugin(self):
+        self.assertIn("ide_data_flow", proxy.PERMITTED_TOOLS)
+        self.assertNotIn("ide_search_text", proxy.PERMITTED_TOOLS)
+
     def test_refused_tool_makes_no_upstream_call(self):
         for name in WRITERS:
             status, _, envelope = self.rpc("tools/call", {"name": name, "arguments": {"project_path": "/x"}})

@@ -458,8 +458,9 @@ Apart from the content of its arm (section 5.2), the agent gets only the task an
   search tools. No arm takes a tool away. Only the memory probe (section 5.6) runs with no tools.
 - **Tree.** The tree is at a neutral path, the slot path. The path has no word that tells the
   agent of a benchmark. The benchmark IDE has the same tree open at the same path.
-- **Proxy.** The container reaches the IDE only through a filter proxy. The proxy passes a fixed
-  list of tools: no rename, no file move, no plugin install, no restart.
+- **Proxy.** The container reaches the IDE only through a filter proxy. The proxy passes the
+  tools that the plugin enables by default. So the plugin arm has no rename, no file move, no
+  plugin install, no restart and no file read through the IDE.
 - **Limits.** A wall-clock limit of 30 minutes (`WALL_LIMIT` in `bench/runner.py`) for each run.
   The runner applies it from outside the container, and no text tells the agent of it. The
   container has 6 GB of memory, 4 CPUs and 1,024 processes (`CONTAINER_FLAGS` in
