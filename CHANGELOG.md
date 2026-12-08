@@ -46,6 +46,9 @@ The changelog of the older project, from before the rebrand to IdeSense, is in
   the type hierarchy of the IDE, for example a TypeScript class expression. Go to Implementation
   shows such a class as `anonymous`. Before, the `name` was the first 60 characters of the source
   text of the class, with its line breaks (#304).
+- On a later page of a tool with a cursor, a failure of the search that was not a lost target gave
+  "Search context invalidated due to file changes". Now the text names the failure, and the log
+  gets a warning with the stack trace. The old text stays for a lost target (#417).
 
 ## [2.2.1] - 2026-12-02
 

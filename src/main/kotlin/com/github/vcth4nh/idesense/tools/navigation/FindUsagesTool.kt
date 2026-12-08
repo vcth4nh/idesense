@@ -5,6 +5,7 @@ import com.github.vcth4nh.idesense.constants.ParamNames
 import com.github.vcth4nh.idesense.constants.ToolNames
 import com.github.vcth4nh.idesense.constants.UsageMatch
 import com.github.vcth4nh.idesense.constants.UsageTypes
+import com.github.vcth4nh.idesense.exceptions.SearchTargetInvalidatedException
 import com.github.vcth4nh.idesense.handlers.BuiltInSearchScope
 import com.github.vcth4nh.idesense.handlers.BuiltInSearchScopeResolver
 import com.github.vcth4nh.idesense.handlers.FindUsagesHandlerSearch
@@ -290,7 +291,7 @@ class FindUsagesTool : AbstractMcpTool() {
             val searchExtender: suspend (Set<String>, Int) -> List<PaginationService.SerializedResult> = { seenKeys, limit ->
                 suspendingReadAction {
                     val el = smartPointer.element
-                        ?: throw IllegalStateException("Target element no longer valid")
+                        ?: throw SearchTargetInvalidatedException()
                     extendFindUsages(project, el, seenKeys, limit, scope)
                 }
             }
