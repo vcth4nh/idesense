@@ -50,7 +50,6 @@
       "plugins/mcp-actions-backend/src/services/McpService.ts:390",
       "plugins/mcp-actions-backend/src/services/handleErrors.ts:40",
       "plugins/mcp-actions-backend/src/services/handleErrors.ts:56",
-      "plugins/mcp-actions-backend/src/services/handleErrors.ts:78",
       "plugins/notifications-backend/src/actions/createGetNotificationsAction.ts:21",
       "plugins/notifications-backend/src/actions/createGetNotificationsAction.ts:166",
       "plugins/scaffolder-backend/src/actions/createDryRunTemplateAction.ts:23",
@@ -67,7 +66,8 @@
     "not_counted": [
       "plugins/mcp-actions-backend/src/services/McpService.ts:241",
       "plugins/mcp-actions-backend/src/services/McpService.ts:269",
-      "plugins/mcp-actions-backend/src/services/McpService.ts:270"
+      "plugins/mcp-actions-backend/src/services/McpService.ts:270",
+      "plugins/mcp-actions-backend/src/services/handleErrors.ts:78"
     ]
   },
   "pick": {
@@ -103,17 +103,17 @@
     "plugins/catalog-backend/src/actions/createValidateEntityAction.ts:20": "The function `createValidateEntityAction` registers the action `validate-entity` (the tool `catalog.validate-entity`) with its name, description, schema and function. The plugin `catalog` calls it one time at its start. A call of the tool never runs it, so it does not run as the tool.",
     "plugins/catalog-backend/src/actions/createValidateEntityAction.ts:58": "The plugin `catalog` registers the action `validate-entity` with this function in its actions registry. app-config.yaml lists `catalog` in `backend.actions.pluginSources`, so the actions service lists the action. The config has no key `mcpActions.servers`, so the MCP server has one default server without include or exclude rules, and it offers the tool `catalog.validate-entity`. A call of the tool invokes this function through the invoke route of the actions registry, so this function runs as the tool.",
     "plugins/mcp-actions-backend/dev/index.ts:70": "The development backend of the MCP plugin registers the action `make-greeting` with this function. The task names the program `example-backend` (packages/backend), and that program never loads this file, so its MCP server never offers the tool. The real behaviour of the named program decides this line, not the word \"example code\".",
-    "plugins/mcp-actions-backend/src/services/McpService.ts:45": "`safeStringify` changes the output of each action to text for the answer of the server. It is a helper of the server, the same for each tool, not the function of a tool.",
+    "plugins/mcp-actions-backend/src/services/McpService.ts:45": "`safeStringify` changes a value to text: the handler at line 241 calls it on the output that the action returned (line 311). It is a helper that does not run the action.",
     "plugins/mcp-actions-backend/src/services/McpService.ts:148": "`getServer` makes a new MCP server object for each request. It is code of the server, the same for each tool, and it runs before the server knows the call.",
     "plugins/mcp-actions-backend/src/services/McpService.ts:173": "The handler of tools/list answers the list request. A call of a tool does not run it.",
     "plugins/mcp-actions-backend/src/services/McpService.ts:241": "The MCP server runs this request handler for each call of a tool: it finds the action of the tool and invokes it through the actions service. A reader can read \"run as that tool\" as the code of the server that answers the call of the tool, or as the function of the tool only.",
     "plugins/mcp-actions-backend/src/services/McpService.ts:269": "This callback is written inside the handler at line 241 and runs for each call of a tool around the code that finds and invokes the action. It has the same two readings as line 241.",
     "plugins/mcp-actions-backend/src/services/McpService.ts:270": "This callback is written inside the handler at line 241. It finds the action of the tool and invokes it, for each call of a tool. It has the same two readings as line 241.",
-    "plugins/mcp-actions-backend/src/services/McpService.ts:368": "`filterActions` applies the include and exclude rules of a server to the action list. It is a helper of the server, the same for each tool.",
-    "plugins/mcp-actions-backend/src/services/McpService.ts:390": "`getToolName` makes the tool name of an action. It is a helper of the server, the same for each tool.",
+    "plugins/mcp-actions-backend/src/services/McpService.ts:368": "`filterActions` applies the include and exclude rules of a server to the action list (lines 187 and 275). It is a helper that selects actions and does not run an action.",
+    "plugins/mcp-actions-backend/src/services/McpService.ts:390": "`getToolName` makes the tool name of an action, and the handler at line 241 compares it with the name in the call (line 279). It is a helper that does not run the action.",
     "plugins/mcp-actions-backend/src/services/handleErrors.ts:40": "`extractCause` is a helper of the error conversion of the server. It runs only on an error and is the same for each tool.",
     "plugins/mcp-actions-backend/src/services/handleErrors.ts:56": "`describeError` is a helper of the error conversion of the server. It runs only on an error and is the same for each tool.",
-    "plugins/mcp-actions-backend/src/services/handleErrors.ts:78": "`handleErrors` changes an error of a call into a tool result. It is a helper of the server, the same for each tool, and it only calls the callback that it gets.",
+    "plugins/mcp-actions-backend/src/services/handleErrors.ts:78": "`handleErrors` calls the callback that it gets and changes a known error of the callback into a tool result. The call at `McpService.ts:270` gives it the callback that finds and invokes the action of the tool, so it runs for each call of a tool. It has the same two readings as `McpService.ts:241`.",
     "plugins/notifications-backend/src/actions/createGetNotificationsAction.ts:21": "The function `createGetNotificationsAction` registers the action `get-notifications` one time at the start of the plugin `notifications`. The MCP server offers no tool for this action (`backend.actions.pluginSources` does not list `notifications`), and a factory never runs as a tool.",
     "plugins/notifications-backend/src/actions/createGetNotificationsAction.ts:166": "The plugin `notifications` registers the action `get-notifications`, but `backend.actions.pluginSources` in app-config.yaml does not list `notifications`. The actions service does not list it, so the MCP server does not offer a tool for it.",
     "plugins/scaffolder-backend/src/actions/createDryRunTemplateAction.ts:23": "The function of a tool calls `base64EncodeContent`, so it runs under the tool and does a part of its work, but it does not run as the tool. If each function that a tool calls counted, the code of the catalog, the task broker and the search engine would count too, and the set would have no limit.",
