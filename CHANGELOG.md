@@ -26,6 +26,14 @@ The changelog of the older project, from before the rebrand to IdeSense, is in
 - A platform `IndexNotReadyException` that code of the IDE throws inside a tool call gives the
   error `index_not_ready` with the wait instruction, and a warning in the log. Before, the call
   gave `internal_error` and an error record in the log (#399).
+- `ide_search_text` takes its lines from the Find in Files engine of the IDE, with "Words" on and
+  "Match case" set by `caseSensitive`. The word index search before did not find a word directly
+  after an escape such as `\n` in a string (#309), a line in a file whose file type has no word
+  indexer (#317), or a line in a Kotlin file in no source root (#328). It gave no line for a query
+  with `$`, and it took a word directly after `$` as a match (#374). The scope is "In Project",
+  without the folders of the folder name filter. A search that the IDE cancels, or an error inside
+  the search, now fails the call. The first page has a `notes` entry for each file that the search
+  skipped because of its size.
 
 ## [2.2.1] - 2026-12-02
 

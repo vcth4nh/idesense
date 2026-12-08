@@ -19,7 +19,7 @@ The "verified against" column cites the exact call site so a future reader can r
 | `ide_find_symbol` | headless Go-to-Symbol popup: `PopupFaithfulSymbolSearch` → `GotoSymbolModel2` (Ctrl+Alt+Shift+N) | `FindSymbolTool.kt` / `PopupFaithfulSymbolSearch.kt` |
 | `ide_find_implementations` | EP: `DefinitionsScopedSearch.search()` (Ctrl+Alt+B) | `FindImplementationsTool.kt` |
 | `ide_find_super_methods` | `LanguageServices.findSuperMethods()` — dispatches to `SuperMethodsProvider` EP per language (Ctrl+U) | `FindSuperMethodsTool.kt` / `handlers/LanguageServices.kt` |
-| `ide_search_text` | service: `PsiSearchHelper.getInstance(project).processElementsWithWord` (word index) | `SearchTextTool.kt` |
+| `ide_search_text` | the Find in Files engine: `FindInProjectUtil.findUsages` with a `FindModel`, "Words" on and "Match case" as `caseSensitive` (Ctrl+Shift+F); the scope is the content scope of "In Project" (`ProjectScope.getContentScope`) without the folders of the folder name filter (#146) | `SearchTextTool.kt` / `ExcludedPathScope.kt` (`createFilteredScope`) |
 | `ide_type_hierarchy` | EP: `LanguageTypeHierarchy` via `HierarchyTreeWalker`; Rust fallback: `RustTypeHierarchyFallback` (Strategy II) | `TypeHierarchyTool.kt` / `HierarchyTreeWalker.kt` |
 | `ide_call_hierarchy` | EP: `LanguageCallHierarchy` via `HierarchyTreeWalker` | `CallHierarchyTool.kt` / `HierarchyTreeWalker.kt` |
 | `ide_file_structure` | EP: `LanguageStructureViewBuilder` → `TreeModelWrapper` + `SmartTreeStructure` (Structure view) | `FileStructureTool.kt` |
@@ -133,11 +133,18 @@ repository, and an entry here.
   name or on an embedded interface (`GoSuperMethodsProvider.tryInterfaceMethodAnchor`).
 - **The Rust type hierarchy is code of the plugin.** RustRover registers no type hierarchy provider,
   so no IDE view exists to mirror (`RustTypeHierarchyFallback`, `RustTypeHierarchyImpl`; see #185).
-- **`ide_search_text`: one match for each line, and the context filter.** The word index search calls the
-  processor for each PSI ancestor of an occurrence, innermost first; the tool takes only the first
-  call, and it keeps one match for each line. The `context` filter tests the sets of the Find in
-  Files filters (below), and the index search runs with `UsageSearchContext.ANY`: the index puts
-  plain text, HTML text and JSON strings in other contexts, so a context mask loses matches (#133)
+- **`ide_search_text`: one match for each line, and the context filter.** The engine of Find in
+  Files gives each occurrence (#374). The tool keeps one match for each line, at the first
+  occurrence of the line that the `context` filter keeps. The Find tool window also merges the
+  occurrences of a line into one row, by the bytecode of IC-251.26927.53 and IU-263.7307.200:
+  `UsageViewPresentation()` sets `myMergeDupLinesAvailable`,
+  `UsageViewSettings.isFilterDuplicatedLine` is true by default, and `GroupNode.addOrGetUsage`
+  merges a usage into a row with `tryMerge`, which calls `UsageInfo2UsageAdapter.merge` (on 263
+  through `canMerge`: the same file and the same line). The window itself was not observed. The
+  differences: the row of the tool has the column of the first match of the line, and the count
+  of the IDE counts each occurrence, not each line (the Find in Files popup, `FindPopupPanel`,
+  IC-251.26927.53). The engine runs with the search context
+  "anywhere", and the `context` filter tests the sets of the Find in Files filters (below)
   (`SearchTextTool`). The sets come from the per-file matcher of Find in Files,
   `FindManager.findString` with the search contexts `IN_COMMENTS` and `IN_STRING_LITERALS`, one run
   of each for a file, at the first read of its set. An occurrence is in a set when the run
@@ -747,6 +754,13 @@ Each entry gives the contract, the consequence for the code, and the class that 
   is `@ApiStatus.Internal` in IU-263.7307.200, and ideaIC-2025.1.3 has no such method. The
   analysis of `ide_diagnostics` does not use `suspendingReadAction` (`DiagnosticsAnalysisService`
   uses `ReadAction.compute`, the daemon and `CodeSmellDetector`), so it does not wait.
+- **The engine of Find in Files logs an exception and returns.** `FindInProjectTask.findUsages`
+  catches an exception that is no cancellation, logs it and returns as if the search was complete
+  (IC-251.26927.53 and IU-263.7307.200), so `SearchTextTool` keeps an exception of its processor and
+  throws it after the run, but for an exception that the engine catches outside the processor (in
+  a searcher, or in the read of a file) the engine gives no public signal. The engine runs in no
+  smart read action, so `SearchTextTool` gives `index_not_ready` when the count of
+  `DumbService.getModificationTracker` changed during the run or the IDE is in dumb mode after it.
 - **A refactoring does nothing in dumb mode.** `BaseRefactoringProcessor.doRun` runs its search in
   `ProgressManager.runProcessWithProgressSynchronously`; the search catches the platform
   `IndexNotReadyException` and only sets a flag. After the search, when the flag is set or the IDE

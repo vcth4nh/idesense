@@ -43,7 +43,7 @@ import java.util.concurrent.ConcurrentHashMap
  * - `ide_find_class` - Class search using CLASS_EP_NAME index
  * - `ide_find_file` - File search using FILE_EP_NAME index
  * - `ide_find_symbol` - Search for symbols by name (universal, popup-backed)
- * - `ide_search_text` - Text search using word index
+ * - `ide_search_text` - Text search with the Find in Files engine ("Words" on)
  * - `ide_diagnostics` - Analyze code for problems and available intentions
  * - `ide_explain_symbol` - Fused declaration/doc/supers/implementations/usages overview
  * - `ide_install_plugin` - Install a locally built plugin .zip into this IDE (disabled by default)
