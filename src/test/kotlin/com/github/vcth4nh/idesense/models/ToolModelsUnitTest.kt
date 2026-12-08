@@ -1142,4 +1142,24 @@ class ToolModelsUnitTest : TestCase() {
             assertTrue("$tool must keep hasMore for pagination", obj["hasMore"]!!.jsonPrimitive.content.toBoolean())
         }
     }
+
+    // data_flow: a row has no remark, duplicate, truncated or children key when it has the default.
+
+    fun testDataFlowNodeOmitsDefaultMarks() {
+        val node = DataFlowNode(file = "a/B.java", line = 3, column = 5, text = "x = y;", expression = "y")
+        assertEquals(
+            """{"file":"a/B.java","line":3,"column":5,"text":"x = y;","expression":"y"}""",
+            json.encodeToString(node)
+        )
+
+        val duplicate = json.encodeToString(node.copy(duplicate = true))
+        assertTrue(duplicate, duplicate.contains("\"duplicate\":true"))
+        assertFalse(duplicate, duplicate.contains("\"truncated\""))
+    }
+
+    fun testDataFlowResultOmitsNullNotes() {
+        val root = DataFlowNode(file = "a/B.java", line = 3, column = 5, text = "x = y;", expression = "y")
+        val encoded = json.encodeToString(DataFlowResult(direction = "to_here", root = root, nodeCount = 1, truncated = false))
+        assertFalse(encoded, encoded.contains("\"notes\""))
+    }
 }
