@@ -269,9 +269,8 @@ class ToolsUnitTest : TestCase() {
         assertTrue(description, description.contains("${DataFlowTool.DEFAULT_MAX_NODES}"))
         assertTrue(description, description.contains("${DataFlowTool.MAX_NODES_LIMIT}"))
         assertTrue(description, description.contains("smart mode"))
-        for (language in tool.sliceLanguages()) {
-            assertTrue("The description names $language: $description", description.contains(language))
-        }
+        // This test has no application, so no language list: the platform test
+        // DataFlowToolTest.testDescriptionNamesTheLanguagesOfThisIde checks the languages.
     }
 
     fun testDataFlowToolIsRegistered() {

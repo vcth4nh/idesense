@@ -10,7 +10,7 @@ import com.intellij.slicer.SliceLanguageSupportProvider
 /**
  * The providers of the IDE's data-flow analysis (the slicer), one for each language, from the
  * extension point `com.intellij.lang.sliceProvider`. The platform lookup `LanguageSlicing` reads
- * the same extension point; it is internal API since 2026.3.
+ * the same extension point; it is internal API in 2026.3 (not in 2025.1).
  */
 internal object SliceProviders {
 

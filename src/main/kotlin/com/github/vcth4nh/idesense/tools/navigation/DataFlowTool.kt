@@ -57,16 +57,19 @@ class DataFlowTool : AbstractMcpTool() {
             on it (showDereferences). Use over chains of ide_find_usages calls to follow a value
             through assignments and calls.
 
-            Anchor on a field, a variable or a method by name (symbol; a method means its return
-            value), or on the position (file + line + column) of an expression, a variable, a
-            method parameter or a method.
+            Anchor on a field, a variable or a method by name (symbol), or on the position (file +
+            line + column) of an expression, a variable, a method parameter or a method. A method
+            stands for its return value: from_here gives where that value goes. With to_here, a
+            Kotlin function gives the values that it returns, but a Java method gives the method
+            row alone; for Java, anchor on the returned expression instead.
 
             Returns: a tree of rows; root is the analysed element. Each row has file, line, column,
             text (the source line and its location, e.g. "l = d; in X.set(String)"), expression
-            (the part of the line that holds the value), remark (the IDE's hover text of the row,
-            e.g. "Variable dereferenced") and children. Two marks: duplicate=true means that the
-            same expression is an earlier row, which holds its children; truncated=true means that
-            the children of the row are not computed, or only some of them are in the result.
+            (the part of the line that holds the value), remark (a short explanation of the row
+            from the IDE, e.g. "Variable dereferenced") and children. Two marks: duplicate=true
+            means that the same expression is an earlier row, which holds its children;
+            truncated=true means that the children of the row are not computed, or only some of
+            them are in the result.
             notes give the counts of the marked rows.
 
             Limits: at most maxNodes rows (default $DEFAULT_MAX_NODES, at most $MAX_NODES_LIMIT),
@@ -81,7 +84,7 @@ class DataFlowTool : AbstractMcpTool() {
         .projectPath()
         .stringProperty(
             ParamNames.SYMBOL,
-            "Name or qualified name of a field, a variable or a method (e.g. \"demo.Holder#value\"); a method means its return value. An overloaded method needs its parameter list to select one overload (e.g. \"demo.Quirks#parse(java.lang.String)\"), otherwise the overloads come back as candidates. A local variable or a method parameter needs file/line/column. Mutually exclusive with file/line/column."
+            "Name or qualified name of a field, a variable or a method (e.g. \"demo.Holder#value\"). A method stands for its return value: from_here gives where that value goes; with to_here, a Kotlin function gives the values that it returns, but a Java method gives the method row alone, so for Java anchor on the returned expression instead. An overloaded method needs its parameter list to select one overload (e.g. \"demo.Quirks#parse(java.lang.String)\"), otherwise the overloads come back as candidates. A local variable or a method parameter needs file/line/column. Mutually exclusive with file/line/column."
         )
         .file(required = false, description = "Project-relative file path, or a dependency/library absolute path or jar:// URL previously returned by the plugin. Use with line and column on an expression, a variable, a method parameter or a method; mutually exclusive with symbol.")
         .lineAndColumn(required = false)
@@ -159,6 +162,9 @@ class DataFlowTool : AbstractMcpTool() {
 
     private fun languageList(): String = sliceLanguages().joinToString(", ").ifEmpty { "none" }
 
+    /** The root usage, and the count of the index state when the target step ended in smart mode. */
+    private class Analysis(val rootUsage: SliceUsage, val indexStamp: Long)
+
     /** The value of a step, or the result of the call when the step ends the call. */
     private sealed interface Outcome<out T> {
         class Done<T>(val value: T) : Outcome<T>
@@ -197,7 +203,7 @@ class DataFlowTool : AbstractMcpTool() {
 
         requireSmartMode(project)
 
-        val target: Outcome<SliceUsage> = suspendingReadAction {
+        val target: Outcome<Analysis> = suspendingReadAction {
             ProgressManager.checkCanceled()
             val found = when (anchor) {
                 is SymbolAnchor.BySymbol -> elementForSymbol(project, anchor.symbol, dataFlowToThis)
@@ -238,19 +244,21 @@ class DataFlowTool : AbstractMcpTool() {
                     return@suspendingReadAction Outcome.Failed(createErrorResult("Invalid filter '$filter': ${e.message}"))
                 }
             }
-            Outcome.Done(provider.createRootUsage(element, params))
+            val rootUsage = provider.createRootUsage(element, params)
+            // The last step of the smart read action: here the IDE is in smart mode.
+            Outcome.Done(Analysis(rootUsage, DumbService.getInstance(project).modificationTracker.modificationCount))
         }
-        val rootUsage = when (target) {
+        val analysis = when (target) {
             is Outcome.Failed -> return target.result
             is Outcome.Done -> target.value
         }
 
         // A search in dumb mode drops results with no signal (the platform query skips the
-        // searcher), so a change of the index state during the walk gets a note.
-        val indexState = DumbService.getInstance(project).modificationTracker
-        val indexStamp = indexState.modificationCount
-        val walk = SliceTreeWalker.walk(project, rootUsage, SliceWalkLimits(maxNodes, maxDepth, WALK_TIME_BUDGET_MS))
-        val indexChanged = indexState.modificationCount != indexStamp
+        // searcher), so a change of the index state since the target step, or dumb mode at the
+        // end of the walk, gets a note.
+        val walk = SliceTreeWalker.walk(project, analysis.rootUsage, SliceWalkLimits(maxNodes, maxDepth, WALK_TIME_BUDGET_MS))
+        val indexChanged = DumbService.getInstance(project).modificationTracker.modificationCount != analysis.indexStamp ||
+            DumbService.isDumb(project)
 
         return createJsonResult(
             DataFlowResult(

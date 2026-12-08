@@ -73,6 +73,23 @@ class DataFlowToolKotlinTest : BasePlatformTestCase() {
         )
     }
 
+    // inflow/funWithReturnExpressions.kt with inflow/funWithReturnExpressions.results.txt (no
+    // .k2.results.txt): with to_here, a function gives the values that it returns. The tool
+    // description says so; a Java method gives the method row alone (DataFlowToolTest).
+    fun testInflowFunctionGivesItsReturnedValues() {
+        val result = dataFlow(args(addFileWithCaret("$SRC/funWithReturnExpressions.kt", FUN_WITH_RETURN_EXPRESSIONS), "to_here"))
+
+        assertEquals(
+            """
+            3 fun foo(n: Int): Int
+            4 ${"\t"}n
+            3 ${"\t\t"}n: Int
+            5 ${"\t"}-n
+            """.trimIndent(),
+            render(result.root)
+        )
+    }
+
     // outflow/simpleCallDereferences.kt (// WITH_DEREFERENCES) with the rows of
     // outflow/simpleCallDereferences.k2.results.txt; the line numbers and the bold parts of the
     // .results.txt file are the same.
@@ -182,6 +199,15 @@ class DataFlowToolKotlinTest : BasePlatformTestCase() {
 
             fun f(i: I) {
                 i.foo(2)
+            }
+        """.trimIndent()
+
+        val FUN_WITH_RETURN_EXPRESSIONS = """
+            // FLOW: IN
+
+            fun <caret>foo(n: Int): Int {
+                if (n > 0) return n
+                return -n
             }
         """.trimIndent()
 
