@@ -7,11 +7,13 @@ import com.github.vcth4nh.idesense.server.models.ContentBlock
 import com.github.vcth4nh.idesense.server.models.ToolCallResult
 import com.github.vcth4nh.idesense.tools.models.CallElement
 import com.github.vcth4nh.idesense.tools.models.CallHierarchyResult
+import com.github.vcth4nh.idesense.tools.models.DataFlowResult
 import com.github.vcth4nh.idesense.tools.models.FileStructureResult
 import com.github.vcth4nh.idesense.tools.models.FindUsagesResult
 import com.github.vcth4nh.idesense.tools.models.ImplementationResult
 import com.github.vcth4nh.idesense.tools.models.ReadFileResult
 import com.github.vcth4nh.idesense.tools.navigation.CallHierarchyTool
+import com.github.vcth4nh.idesense.tools.navigation.DataFlowTool
 import com.github.vcth4nh.idesense.tools.navigation.FileStructureTool
 import com.github.vcth4nh.idesense.tools.navigation.FindImplementationsTool
 import com.github.vcth4nh.idesense.tools.navigation.FindUsagesTool
@@ -177,6 +179,28 @@ class SmartReadActionTest : BasePlatformTestCase() {
             (raceFirst.keys() + next.keys()).sorted()
         )
         assertEquals("Errors logged during the call", emptyList<String>(), race.errors)
+    }
+
+    // The searches of the data-flow walk run in read actions that do not wait for smart mode, and
+    // the platform query skips a searcher that meets dumb mode with no signal: a row can lose
+    // children. The tool cannot see such a drop, so it says that the index changed during the walk.
+    fun testDataFlowSaysRowsCanBeMissingWhenDumbModeStartsDuringTheWalk() {
+        val args = buildJsonObject {
+            positionOf(FLOW_FILE, "a; }").forEach { (key, value) -> put(key, value) }
+            put("direction", "to_here")
+        }
+        val baseline = dataFlow(runTool(DataFlowTool(), args))
+        assertNull("A walk with no index change has no note: ${baseline.notes}", baseline.notes)
+
+        val trigger = DumbModeTrigger("race.Flow#take")
+        holdReferenceSearches(trigger)
+
+        val race = callAcrossDumbModeStart(trigger) { DataFlowTool().execute(project, args) }
+
+        assertEquals(
+            listOf("The IDE updated its index during the analysis, so rows can be missing. Call the tool again."),
+            dataFlow(race.result).notes
+        )
     }
 
     // The wait for the index has a limit. After it, the call gives index_not_ready.
@@ -644,6 +668,8 @@ class SmartReadActionTest : BasePlatformTestCase() {
 
     private fun usages(result: ToolCallResult): FindUsagesResult = json.decodeFromString<FindUsagesResult>(text(result))
 
+    private fun dataFlow(result: ToolCallResult): DataFlowResult = json.decodeFromString<DataFlowResult>(text(result))
+
     private fun FindUsagesResult.keys(): List<String> = usages.map { "${it.file}:${it.line}:${it.column}" }
 
     private fun implementations(result: ToolCallResult): List<String> =
@@ -673,6 +699,7 @@ class SmartReadActionTest : BasePlatformTestCase() {
         const val SHAPE_FILE = "$ROOT/race/Shape.java"
         const val COUNTER_FILE = "$ROOT/race/Counter.java"
         const val FN_FILE = "$ROOT/race/Fn.java"
+        const val FLOW_FILE = "$ROOT/race/Flow.java"
         const val TICKS = 520
         const val FIRST_PAGE = 100
         const val DUMB_WINDOW_MS = 1500L
@@ -742,6 +769,14 @@ class SmartReadActionTest : BasePlatformTestCase() {
 
                 public class Counter {
                     public void tick() { }
+                }
+            """.trimIndent(),
+            "Flow.java" to """
+                package race;
+
+                public class Flow {
+                    static int take(int a) { return a; }
+                    static int one() { return take(1); }
                 }
             """.trimIndent(),
             // More usages of Counter#tick than the collection limit of the first call (500).

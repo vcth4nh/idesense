@@ -7,6 +7,7 @@ import com.github.vcth4nh.idesense.handlers.BuiltInSearchScope
 import com.github.vcth4nh.idesense.tools.intelligence.ExplainSymbolTool
 import com.github.vcth4nh.idesense.tools.intelligence.GetDiagnosticsTool
 import com.github.vcth4nh.idesense.tools.navigation.CallHierarchyTool
+import com.github.vcth4nh.idesense.tools.navigation.DataFlowTool
 import com.github.vcth4nh.idesense.tools.navigation.FileStructureTool
 import com.github.vcth4nh.idesense.tools.navigation.FindClassTool
 import com.github.vcth4nh.idesense.tools.navigation.FindDefinitionTool
@@ -233,6 +234,43 @@ class ToolsUnitTest : TestCase() {
             properties,
             listOf("all", "production", "test", "this_class", "this_module")
         )
+    }
+
+    fun testDataFlowToolSchema() {
+        val tool = DataFlowTool()
+
+        assertEquals(ToolNames.DATA_FLOW, tool.name)
+
+        val schema = tool.inputSchema
+        assertEquals(SchemaConstants.TYPE_OBJECT, schema[SchemaConstants.TYPE]?.jsonPrimitive?.content)
+        val properties = schema[SchemaConstants.PROPERTIES]?.jsonObject
+        assertEquals(
+            listOf(
+                ParamNames.PROJECT_PATH, ParamNames.SYMBOL, ParamNames.FILE, ParamNames.LINE, ParamNames.COLUMN,
+                ParamNames.DIRECTION, ParamNames.SCOPE, ParamNames.INCLUDE_TESTS, ParamNames.SHOW_DEREFERENCES,
+                ParamNames.FILTER, ParamNames.MAX_DEPTH, ParamNames.MAX_NODES,
+            ),
+            properties?.keys?.toList()
+        )
+        assertEquals(
+            listOf(ParamNames.DIRECTION),
+            schema[SchemaConstants.REQUIRED]?.jsonArray?.map { it.jsonPrimitive.content }
+        )
+        assertEquals(
+            listOf("to_here", "from_here"),
+            properties?.get(ParamNames.DIRECTION)?.jsonObject?.get("enum")?.jsonArray?.map { it.jsonPrimitive.content }
+        )
+        assertEquals(
+            listOf("project", "module", "file"),
+            properties?.get(ParamNames.SCOPE)?.jsonObject?.get("enum")?.jsonArray?.map { it.jsonPrimitive.content }
+        )
+
+        val description = tool.description
+        assertTrue(description, description.contains("${DataFlowTool.DEFAULT_MAX_NODES}"))
+        assertTrue(description, description.contains("${DataFlowTool.MAX_NODES_LIMIT}"))
+        assertTrue(description, description.contains("smart mode"))
+        // This test has no application, so no language list: the platform test
+        // DataFlowToolTest.testDescriptionNamesTheLanguagesOfThisIde checks the languages.
     }
 
     fun testFindImplementationsToolSchema() {

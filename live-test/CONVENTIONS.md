@@ -71,6 +71,7 @@ classes, camelCase methods, snake_case Python identifiers, UPPER enum constants)
 | `diagnostics-` | `ide_diagnostics` | |
 | `status-` | `ide_index_status` | |
 | `explain-` | `ide_explain_symbol` | |
+| `flow-` | `ide_data_flow` | the direction follows the prefix: `flow-to-` (`to_here`), `flow-from-` (`from_here`); the last part names the anchor (`flow-to-Quirks.parse-s`) |
 | `canary-` | any tool, real products only | project-model row, see "Real products" |
 | `search-text-` | `ide_search_text` | entity = the query word; `-comments`/`-strings`/`-code` = the `context` param |
 

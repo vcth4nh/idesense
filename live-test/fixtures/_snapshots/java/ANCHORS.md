@@ -71,6 +71,7 @@ fails when this file is stale.
 |---|---|---|---|
 | — | diagnostics-warnings | diagnostics | — |
 | — | file-structure-Normal | file_structure | — |
+| 1:4 | flow-to-Normal.java-comment | data_flow | `// Core fixture: a small shape hierarchy anchoring most definition, usage, and` |
 | 11:11 | hier-type-Drawable | type_hierarchy | `interface Drawable {` |
 | 11:11 | usage-Drawable-interface | find_usages | `interface Drawable {` |
 | 12:12 | impls-Drawable.draw | find_implementations | `String draw();` |
@@ -99,6 +100,7 @@ fails when this file is stale.
 | 65:7 | hier-super-Square | type_hierarchy | `class Square extends Rectangle {` |
 | 65:7 | hier-super-Square-d1 | type_hierarchy | `class Square extends Rectangle {` |
 | 65:7 | hier-type-Square | type_hierarchy | `class Square extends Rectangle {` |
+| 66:19 | flow-from-Square.Square-side | data_flow | `Square(double side) {` |
 | 74:33 | usage-shapes-field | find_usages | `private final List<Shape> shapes = new ArrayList<>();` |
 | 80:12 | hier-callee-totalArea | call_hierarchy | `double totalArea() {` |
 | 80:12 | hier-callee-totalArea-d1 | call_hierarchy | `double totalArea() {` |
@@ -113,6 +115,7 @@ fails when this file is stale.
 | 103:24 | def-Rectangle-via-new-call | find_definition | `shapes.add(new Rectangle(2.0, 3.0));` |
 | 110:13 | def-classifyShape-kind-decl | find_definition | `int kind;` |
 | 110:13 | usage-classifyShape-kind | find_usages | `int kind;` |
+| 118:16 | flow-to-Normal.classifyShape-kind | data_flow | `return kind;` |
 
 ## src/main/java/demo/Probes.java
 
@@ -121,12 +124,14 @@ fails when this file is stale.
 | 6:7 | hier-sub-Probe-all | type_hierarchy | `class Probe {` |
 | 6:7 | hier-sub-Probe-production | type_hierarchy | `class Probe {` |
 | 6:7 | hier-sub-Probe-test | type_hierarchy | `class Probe {` |
+| 7:9 | flow-to-Probe.target-decl | data_flow | `int target() {` |
 | 7:9 | hier-caller-target-all | call_hierarchy | `int target() {` |
 | 7:9 | hier-caller-target-production | call_hierarchy | `int target() {` |
 | 7:9 | hier-caller-target-test | call_hierarchy | `int target() {` |
 | 7:9 | hier-caller-target-this-class | call_hierarchy | `int target() {` |
 | 7:9 | hier-caller-target-this-module | call_hierarchy | `int target() {` |
 | 7:9 | usage-Probe.target-files-scope | find_usages | `int target() {` |
+| 8:16 | flow-from-Probe.target-42 | data_flow | `return 42;` |
 
 ## src/main/java/demo/Quirks.java
 
@@ -140,6 +145,8 @@ fails when this file is stale.
 | 22:59 | def-Integer.parseInt-methodref | find_definition | `var coerce = (Function<String, Integer>) Integer::parseInt;` |
 | 23:16 | def-quirkVar-coerce | find_definition | `return coerce.apply(x);` |
 | 31:28 | super-anon-apply | find_super_methods | `public Integer apply(String s) {` |
+| 73:27 | flow-from-Coercer.coerce-x | data_flow | `int coerce(String x) { return Integer.parseInt(x.replace(prefix, "")); }` |
+| 73:27 | flow-from-Coercer.coerce-x-no-dereferences | data_flow | `int coerce(String x) { return Integer.parseInt(x.replace(prefix, "")); }` |
 | 79:15 | impls-functional-Coerce | find_implementations | `interface Coerce { int run(String s); }` |
 | 79:28 | impls-coerce-run | find_implementations | `interface Coerce { int run(String s); }` |
 | 83:18 | impls-Coerce-via-lambda | find_implementations | `return c.run(x);` |
@@ -148,6 +155,7 @@ fails when this file is stale.
 | 97:31 | def-CoerceMode.INT.apply | find_definition | `return CoerceMode.INT.apply(x);` |
 | 108:23 | hier-caller-parse-string | call_hierarchy | `public static int parse(String s) {` |
 | 108:23 | usage-Quirks.parse-string-overload | find_usages | `public static int parse(String s) {` |
+| 109:33 | flow-to-Quirks.parse-s | data_flow | `return Integer.parseInt(s);` |
 | 112:23 | usage-Quirks.parse-string-int-overload | find_usages | `public static int parse(String s, int radix) {` |
 | 117:16 | def-parse-string-overload | find_definition | `return parse("42") + parse("ff", 16);` |
 | 117:30 | def-parse-stringint-overload | find_definition | `return parse("42") + parse("ff", 16);` |
@@ -196,6 +204,7 @@ fails when this file is stale.
 | find-symbol-parse | find_symbol | `{"query":"parse"}` |
 | find-symbol-quirkLambda | find_symbol | `{"query":"quirkLambda"}` |
 | find-symbol-totalArea | find_symbol | `{"query":"totalArea"}` |
+| flow-from-Circle.radius-bysymbol | data_flow | `{"direction":"from_here","symbol":"demo.Circle#radius"}` |
 | hier-caller-Quirks.parse-bysymbol | call_hierarchy | `{"direction":"callers","symbol":"Quirks.parse"}` |
 | hier-caller-Quirks.parse-bysymbol-exact | call_hierarchy | `{"direction":"callers","symbol":"demo.Quirks#parse(java.lang.String, int)"}` |
 | hier-caller-Quirks.parse-bysymbol-qualified | call_hierarchy | `{"direction":"callers","symbol":"demo.Quirks#parse"}` |

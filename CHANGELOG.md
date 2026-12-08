@@ -7,6 +7,18 @@ The changelog of the older project, from before the rebrand to IdeSense, is in
 
 ## [Unreleased]
 
+### Added
+- `ide_data_flow`: the data flow of a value, as the IDE actions "Analyze Data Flow to Here" and
+  "Analyze Data Flow from Here" show it. `direction: "to_here"` gives where the value can come
+  from, and `direction: "from_here"` gives where it goes. The anchor is a `symbol` or a
+  `file`/`line`/`column` position. The options of the IDE dialog are parameters: `scope`,
+  `includeTests`, `showDereferences` and `filter`. The result is the tree of the IDE with all rows
+  open. `maxNodes`, `maxDepth` and a time limit stop a large tree; a stopped row, and a row whose
+  analysis fails, has `truncated: true`, and a repeated row has `duplicate: true`. The tool gives
+  results in the languages that have the analysis in the IDE: Java, Kotlin and Groovy in IntelliJ
+  IDEA, PHP in PhpStorm, and SQL. The tool is on by default, and the plugin lists it when a
+  language has the analysis in the IDE.
+
 ### Fixed
 - The `notes` entry of `ide_find_usages` for a symbol that overrides or implements a base
   declaration now also says that a usage with `match: BASE` can refer to another declaration that

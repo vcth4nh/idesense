@@ -8,6 +8,7 @@ import com.github.vcth4nh.idesense.tools.McpTool
 import com.github.vcth4nh.idesense.tools.intelligence.ExplainSymbolTool
 import com.github.vcth4nh.idesense.tools.intelligence.GetDiagnosticsTool
 import com.github.vcth4nh.idesense.tools.navigation.CallHierarchyTool
+import com.github.vcth4nh.idesense.tools.navigation.DataFlowTool
 import com.github.vcth4nh.idesense.tools.navigation.FileStructureTool
 import com.github.vcth4nh.idesense.tools.navigation.FindClassTool
 import com.github.vcth4nh.idesense.tools.navigation.FindDefinitionTool
@@ -72,7 +73,7 @@ class DocsDriftUnitTest : TestCase() {
         FindImplementationsTool(), FindSymbolTool(), FindSuperMethodsTool(), FileStructureTool(),
         FindClassTool(), FindFileTool(), SearchTextTool(), ReadFileTool(), GetDiagnosticsTool(),
         ExplainSymbolTool(), GetIndexStatusTool(), SyncFilesTool(), InstallPluginTool(),
-        RestartIdeTool(), RenameSymbolTool(), MoveFileTool()
+        RestartIdeTool(), RenameSymbolTool(), MoveFileTool(), DataFlowTool()
     )
 
     private fun schemaProps(tool: McpTool): Set<String> =
@@ -87,7 +88,7 @@ class DocsDriftUnitTest : TestCase() {
     private fun tableToolSet(md: String) = tableCol1Tool.findAll(md).map { it.groupValues[1] }.toSet()
 
     fun testCanonicalCounts() {
-        assertEquals("Expected 20 tools in ToolNames.ALL", 20, allTools.size)
+        assertEquals("Expected 21 tools in ToolNames.ALL", 21, allTools.size)
         assertEquals(
             "Default-disabled set must be exactly the mutating tools plus ide_read_file (analysis-only default, #72)",
             setOf(

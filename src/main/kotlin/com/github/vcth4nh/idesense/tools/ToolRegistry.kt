@@ -15,6 +15,7 @@ import com.github.vcth4nh.idesense.tools.navigation.FindSymbolTool
 import com.github.vcth4nh.idesense.tools.navigation.FindUsagesTool
 import com.github.vcth4nh.idesense.tools.navigation.ReadFileTool
 import com.github.vcth4nh.idesense.tools.navigation.SearchTextTool
+import com.github.vcth4nh.idesense.tools.navigation.dataflow.SliceProviders
 import com.github.vcth4nh.idesense.tools.project.GetIndexStatusTool
 import com.github.vcth4nh.idesense.tools.project.InstallPluginTool
 import com.github.vcth4nh.idesense.tools.project.RestartIdeTool
@@ -59,6 +60,8 @@ import java.util.concurrent.ConcurrentHashMap
  * - `ide_call_hierarchy` - Analyze method call relationships
  * - `ide_find_implementations` - Find interface/method implementations
  * - `ide_find_super_methods` - Find methods that a method overrides
+ * - `ide_data_flow` - The data flow to or from a value (Analyze Data Flow to Here / from Here),
+ *   registered when a language has a slice provider
  *
  * ### Universal Refactoring Tools
  *
@@ -227,6 +230,8 @@ class ToolRegistry {
         ConditionalTool("com.github.vcth4nh.idesense.tools.navigation.TypeHierarchyTool") { true },
         ConditionalTool("com.github.vcth4nh.idesense.tools.navigation.CallHierarchyTool") { true },
         ConditionalTool("com.github.vcth4nh.idesense.tools.navigation.FindSuperMethodsTool") { LanguageServices.hasAnySuperMethodsProvider() },
+        // The IDE hides Analyze Data Flow to Here / from Here when no language has a slice provider.
+        ConditionalTool("com.github.vcth4nh.idesense.tools.navigation.DataFlowTool") { SliceProviders.languageNames().isNotEmpty() },
     )
 
     /**
@@ -236,7 +241,8 @@ class ToolRegistry {
      * (Java, Kotlin, Python, JavaScript/TypeScript, PHP, Rust).
      *
      * Tools are registered when at least one language handler is available
-     * for the tool's functionality.
+     * for the tool's functionality. `ide_data_flow` needs a slice provider, and not each of
+     * these languages has one.
      */
     private fun registerLanguageNavigationTools() {
         for (tool in languageNavigationTools) {

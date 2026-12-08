@@ -6,6 +6,7 @@ object ToolNames {
     const val FIND_DEFINITION = "ide_find_definition"
     const val TYPE_HIERARCHY = "ide_type_hierarchy"
     const val CALL_HIERARCHY = "ide_call_hierarchy"
+    const val DATA_FLOW = "ide_data_flow"
     const val FIND_IMPLEMENTATIONS = "ide_find_implementations"
     const val FIND_SYMBOL = "ide_find_symbol"
     const val FIND_SUPER_METHODS = "ide_find_super_methods"
@@ -35,6 +36,7 @@ object ToolNames {
      */
     val ALL: List<String> = listOf(
         CALL_HIERARCHY,
+        DATA_FLOW,
         DIAGNOSTICS,
         EXPLAIN_SYMBOL,
         FILE_STRUCTURE,

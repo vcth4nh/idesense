@@ -30,12 +30,13 @@ These tools work in every supported JetBrains IDE:
 
 ### Extended Tools (Language-Aware)
 
-These tools give results for the languages in the table. The plugin always lists them, except `ide_find_super_methods`, which is listed only when the IDE has a plugin for one of its languages.
+These tools give results for the languages in the table. The plugin always lists them, except two: `ide_find_super_methods` is listed only when the IDE has a plugin for one of its languages, and `ide_data_flow` only when a language has the data-flow analysis in the IDE.
 
 | Tool | Description | Languages |
 |------|-------------|-----------|
 | `ide_type_hierarchy` | Get type inheritance hierarchy | Java, Kotlin, Python, JS/TS, Go, PHP, Rust |
 | `ide_call_hierarchy` | Analyze method call relationships | Java, Kotlin, Python, JS/TS, Go, PHP, Rust |
+| `ide_data_flow` | Trace where a value can come from or where it goes | IntelliJ IDEA: Java, Kotlin, Groovy, SQL; PhpStorm: PHP, SQL; PyCharm, WebStorm, GoLand, RustRover: SQL |
 | `ide_find_implementations` | Find interface implementations | Java, Kotlin, Python, JS/TS, Go, PHP, Rust |
 | `ide_find_super_methods` | Find overridden methods | Java, Kotlin, Python, JS/TS, PHP, Go, Rust |
 | `ide_file_structure` | Hierarchical file structure | Java, Kotlin, Python, JS/TS, Go, PHP, Rust, Markdown |
@@ -68,6 +69,7 @@ These tools give results for the languages in the table. The plugin always lists
 - [Extended Tools (Language-Aware)](#extended-tools-language-aware)
   - [ide_type_hierarchy](#ide_type_hierarchy)
   - [ide_call_hierarchy](#ide_call_hierarchy)
+  - [ide_data_flow](#ide_data_flow)
   - [ide_find_implementations](#ide_find_implementations)
   - [ide_find_super_methods](#ide_find_super_methods)
   - [ide_file_structure](#ide_file_structure)
@@ -89,15 +91,15 @@ Most tools operate on a specific location in code and require these parameters:
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `file` | string | For project files, path relative to project root (e.g., `src/main/java/MyClass.java`). `ide_read_file`, `ide_find_definition`, `ide_find_usages`, `ide_find_implementations`, `ide_find_super_methods`, `ide_call_hierarchy` and `ide_explain_symbol` also accept dependency/library paths returned by the plugin as absolute paths or `jar://` URLs. |
+| `file` | string | For project files, path relative to project root (e.g., `src/main/java/MyClass.java`). `ide_read_file`, `ide_find_definition`, `ide_find_usages`, `ide_find_implementations`, `ide_find_super_methods`, `ide_call_hierarchy`, `ide_data_flow` and `ide_explain_symbol` also accept dependency/library paths returned by the plugin as absolute paths or `jar://` URLs. |
 | `line` | integer | 1-based line number |
 | `column` | integer | 1-based column number. For dotted expressions like `json.dumps()` or `os.path.join()`, point to the member token (`dumps`, `join`) when targeting the member definition. |
 
-When `ide_find_usages`, `ide_call_hierarchy` or `ide_find_implementations` finds no symbol at `line`/`column`, the error message names up to 3 named elements of that line with their columns (or says that the line is blank). Retry with one of these columns.
+When `ide_find_usages`, `ide_call_hierarchy`, `ide_find_implementations` or `ide_data_flow` finds no symbol at `line`/`column`, the error message names up to 3 named elements of that line with their columns (or says that the line is blank). Retry with one of these columns.
 
 ### Name Anchors
 
-`ide_find_usages`, `ide_call_hierarchy` and `ide_explain_symbol` (`symbol`) and `ide_type_hierarchy` (`className`) accept a name instead of a position:
+`ide_find_usages`, `ide_call_hierarchy`, `ide_data_flow` and `ide_explain_symbol` (`symbol`) and `ide_type_hierarchy` (`className`) accept a name instead of a position:
 
 - A declaration with the case of the name wins: `Handler` does not match a field `handler`. When no declaration has that case, the name is compared without case.
 - When more than one declaration has the name, the tool returns a `candidates` list instead of a result. The list holds at most 10 declarations. The `message` gives the number of the matches, for example `103 matches, the first 10 are listed`. The search stops at 200 matches, and the message then gives a minimum: `200 or more matches`.
@@ -1237,7 +1239,9 @@ These tools give results for a language when the IDE has its plugin:
 - **Rust** - RustRover, IntelliJ Ultimate with Rust plugin, CLion
 - **Markdown** - heading outlines in file structure for IDEs with the bundled Markdown plugin
 
-The plugin always lists these tools, except `ide_find_super_methods`, which is listed only when the IDE has a plugin for one of its languages. Markdown file structure can appear even in IDEs without a code-language handler when the bundled Markdown plugin is enabled.
+`ide_data_flow` gives results only for the languages that have the data-flow analysis of the IDE (see [ide_data_flow](#ide_data_flow)).
+
+The plugin always lists these tools, except two: `ide_find_super_methods` is listed only when the IDE has a plugin for one of its languages, and `ide_data_flow` only when a language has the data-flow analysis in the IDE, as the IDE shows its Analyze Data Flow actions only then. Markdown file structure can appear even in IDEs without a code-language handler when the bundled Markdown plugin is enabled.
 
 ### ide_type_hierarchy
 
@@ -1441,6 +1445,173 @@ Analyzes method call relationships to find callers or callees.
 **Response Notes:**
 - Each entry of `calls` holds the next level of the tree in `children` (its callers, or its callees). `children` is `null` when the entry has no next level.
 - The tree holds at most 200 nodes, filled depth-first. When the walk reaches this limit, `truncated` is `true`, and the nodes after that point show no children, even if they have some. Then lower `maxDepth`, start from one caller, or use `ide_find_usages` (paginated) for the full flat list of direct callers.
+
+---
+
+### ide_data_flow
+
+Traces the data flow of a value, as the IDE actions "Analyze Data Flow to Here" and "Analyze Data Flow from Here" do. `direction: "to_here"` gives where the value at the anchor can come from: the assignments, call arguments and return values that flow into it, and their sources in turn. `direction: "from_here"` gives where the value goes: the variables, parameters and return values that receive it, and the method calls and field accesses on it. The result is the tree of the IDE's Dataflow window, with all rows open.
+
+**Use when:**
+- Finding where a value can come from, for example the sources of a parameter or a field
+- Finding where a value goes, for example the fields and calls that receive a parameter
+- Following a value through assignments and calls, instead of a chain of `ide_find_usages` calls
+
+**Languages:** the languages that have the data-flow analysis of the IDE. In the 2026.3 IDEs:
+
+| IDE | Languages |
+|-----|-----------|
+| IntelliJ IDEA | Java, Kotlin, Groovy, SQL |
+| PhpStorm | PHP, SQL |
+| PyCharm, WebStorm, GoLand, RustRover | SQL |
+
+The tool description names the languages of the running IDE. Groovy and SQL have no test and no check against the IDE window in this plugin. Python, JavaScript, TypeScript, Go and Rust have no data-flow analysis in their IDEs. A file of a language with no analysis gives `tool_error`: `No data-flow analysis for <Language> in this IDE. The IDE has it for: <languages>.`
+
+**Parameters:**
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `symbol` | string | No* | Name or qualified name of a field, a variable or a method (e.g. `demo.Holder#value`). A method stands for its return value (see "The anchor" below). An overloaded method needs its parameter list (`demo.Quirks#parse(java.lang.String)`); else the overloads come back as `candidates`. A local variable or a method parameter needs `file`/`line`/`column`. |
+| `file` | string | No* | Project-relative file path, or a dependency/library absolute path or `jar://` URL previously returned by the plugin. |
+| `line` | integer | No* | 1-based line number. |
+| `column` | integer | No* | 1-based column number. The position of an expression, a variable, a method parameter or a method. |
+| `direction` | string | Yes | `"to_here"`: where the value can come from. `"from_here"`: where the value goes. |
+| `scope` | string | No | Where to look for the flow: `project` (default, the whole project), `module` (the module of the element) or `file` (the file of the element). |
+| `includeTests` | boolean | No | Also look in test sources. Default: `true`. It has an effect only when the project has test source roots. |
+| `showDereferences` | boolean | No | Only with `"from_here"`: also list the method calls and field accesses on the value. Default: `true`. |
+| `filter` | string | No | Only with `"to_here"`: keep only the flows of values that match the filter: `null`, `!null`, a comparison such as `>=0` (for an integer type), an enum constant, or a constant expression of the type. Only Java takes a filter. |
+| `maxDepth` | integer | No | The number of levels of rows below the root. Default: no limit. Minimum: 1. |
+| `maxNodes` | integer | No | The most rows in the result. Default: 200, maximum: 1000. |
+
+*Either `symbol` OR `file`/`line`/`column` must be provided.
+
+The defaults are the options of the IDE dialog in a new IDE: the whole project, test sources included, the method calls and field accesses shown, no filter. The IDE dialog keeps the options of its last use. The tool uses only its parameters.
+
+**The anchor:**
+- A position takes the element that the IDE action takes at the caret: an expression, a variable, a method parameter or a method. A Java position on a statement keyword takes the enclosing method, as the IDE does. A position on the first character of a file and `to_here` on a Java literal give an error, because the IDE action has no element there.
+- A `symbol` resolves as the other name anchors (see [Name Anchors](#name-anchors)). The tool then takes the element at the name of the declaration.
+- A method stands for its return value. `from_here` gives where that value goes. With `to_here`, a Kotlin function gives the values that it returns, but a Java method gives the method row alone, as the IDE does. For Java, anchor on the returned expression.
+
+**Example Request:** the source is `src/main/java/demo/InterMethod.java` (a copy of a test file of the IDE):
+
+```java
+package demo;
+class WW {
+    void f(String ddd) {
+        if (hashCode() == 0)
+            ddd = "dd";
+        foo(ddd);
+    }
+
+    {
+        f("xxx");
+    }
+
+    {
+        x("zzz");
+    }
+
+    String x(String g) {
+        String d = foo(g);
+        return d;
+    }
+
+    private String foo(String i) {
+        return i;
+    }
+}
+```
+
+```json
+{
+  "method": "tools/call",
+  "params": {
+    "name": "ide_data_flow",
+    "arguments": {
+      "file": "src/main/java/demo/InterMethod.java",
+      "line": 19,
+      "column": 16,
+      "direction": "to_here"
+    }
+  }
+}
+```
+
+**Example Response:**
+
+```json
+{
+  "direction": "to_here",
+  "root": {
+    "file": "src/main/java/demo/InterMethod.java", "line": 19, "column": 16,
+    "text": "return d; in WW.x(String)", "expression": "d",
+    "children": [
+      {
+        "file": "src/main/java/demo/InterMethod.java", "line": 18, "column": 20,
+        "text": "String d = foo(g); in WW.x(String)", "expression": "foo(g)",
+        "children": [
+          {
+            "file": "src/main/java/demo/InterMethod.java", "line": 18, "column": 24,
+            "text": "String d = foo(g); in WW.x(String)", "expression": "g",
+            "children": [
+              {
+                "file": "src/main/java/demo/InterMethod.java", "line": 17, "column": 21,
+                "text": "String x(String g) { in WW.x(String)", "expression": "g",
+                "children": [
+                  {
+                    "file": "src/main/java/demo/InterMethod.java", "line": 14, "column": 11,
+                    "text": "x(\"zzz\"); in WW", "expression": "\"zzz\""
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "file": "src/main/java/demo/InterMethod.java", "line": 23, "column": 16,
+            "text": "return i; in WW.foo(String)", "expression": "i",
+            "children": [
+              {
+                "file": "src/main/java/demo/InterMethod.java", "line": 22, "column": 31,
+                "text": "private String foo(String i) { in WW.foo(String)", "expression": "i",
+                "children": [
+                  {
+                    "file": "src/main/java/demo/InterMethod.java", "line": 18, "column": 24,
+                    "text": "String d = foo(g); in WW.x(String)", "expression": "g",
+                    "duplicate": true
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "nodeCount": 8,
+  "truncated": false,
+  "notes": [
+    "1 row has duplicate=true: another row with the same file, line and column holds the children (the first such row in breadth-first order, which can come later in the result)."
+  ]
+}
+```
+
+**Response Notes:**
+- `root` is the analysed element, the top row of the IDE window. Each row has `file`, `line`, `column`, `text`, `expression`, and the optional `remark`, `duplicate`, `truncated` and `children`. An optional field is absent when it has its default.
+- `text` is the row text of the IDE without the line number: the source line, then the location of the row (`in WW.x(String)`). A Java row can also end with ` (filter: …)`, a text of the IDE's own value tracking, also when the call has no `filter`. A Kotlin row can hold a text such as `(Tracking lambda parameter)`.
+- `expression` is the part of the line that holds the value (the bold part of the row in the IDE), up to the end of its first line.
+- `remark` is a short explanation of the row from the IDE. A method call or a field access on the value (`showDereferences`) has the remark `Variable dereferenced`.
+- `line` and `column` are the position of the row element in the host file (also for injected code). They are `0` for a row with no position in a text document. A row can be in a library file, when the flow goes through a call into the library.
+- The children of a row have the order of the IDE window: the rows of one file by position, the rows of different files by file name (case-sensitive), and a row with no file last.
+- When the same usage is in the tree more than once, the first row in breadth-first order holds the children. Each other row has `duplicate: true` and no children. The row that holds the children has the same `file`, `line` and `column`, and it can come later in the result than the duplicate row, because the JSON nests the rows depth first. The IDE window shows such a row with no children and no mark.
+- The tool fills the rows breadth first: each level before the next level. The IDE has no limit. The tool stops at `maxNodes` rows, at `maxDepth`, or after 60 seconds, and returns the rows that it has. A row that a limit stops has `truncated: true`: its children are not computed, or only some of them are in the result. A row whose analysis fails with an error of the IDE also has `truncated: true`, and the other rows stay in the result; when the row text failed, `text` is empty. The top-level `truncated` is `true` when a row has the mark. `nodeCount` is the number of rows in the result.
+- `notes` (absent when it has no entry) give the number of rows with `truncated: true` for each reason (`maxNodes`, `maxDepth`, the time limit, a failed analysis) and the advice for each limit: raise `maxNodes` while it is below the maximum, raise or omit `maxDepth`, or call the tool at the `file`, `line` and `column` of the row. They also give the number of rows with `duplicate: true`. A note also says when the IDE updated its index during the analysis: then rows can be missing, and a new call can give more rows.
+- A call at the position of a row starts a new analysis there. So its tree can differ from the children of that row: the context of the path above the row (for example the tracking of container contents or of a lambda parameter) is not part of the new call.
+- `filter` with `"from_here"`, `showDereferences` with `"to_here"`, a `maxDepth` below 1 and a `maxNodes` outside 1 to 1000 give `invalid_arguments`. A filter for a language that takes no filter, and a filter that does not parse, give `tool_error` with the reason. The IDE dialog drops a filter that does not parse.
+
+**Not covered:**
+- The IDE views "Group by Leaf Expression" (Java, Kotlin, Groovy, SQL) and "Group by Leaf Expression Nullness" (Java, Kotlin) of a `to_here` tree.
+- The scope of the uncommitted files (VCS) and the named custom scopes of the IDE dialog.
+- Python, JavaScript, TypeScript, Go and Rust: their IDEs have no data-flow analysis.
 
 ---
 
