@@ -82,9 +82,10 @@ internal object SymbolDataConverter {
      * RustRover the navigation element of an item that a macro call makes is the token of its name
      * in the macro call, or the path of the macro when the macro writes the name itself
      * (`RsExpandedElementExtKt.findNavigationTargetIfMacroExpansion`), and neither has a name
-     * (#188). Null when neither has a name.
+     * (#188). Null when neither has a name. The class search and the position tools use the same
+     * rule.
      */
-    private fun named(element: PsiElement, target: PsiElement): Pair<PsiElement, String>? {
+    internal fun named(element: PsiElement, target: PsiElement): Pair<PsiElement, String>? {
         nameOf(target)?.let { return target to it }
         return nameOf(element)?.let { element to it }
     }
