@@ -23,6 +23,9 @@ The changelog of the older project, from before the rebrand to IdeSense, is in
   exception, and the tool returned a short list with no sign. Not each failure gets an entry (see
   "Degraded searches" in `docs/USAGE.md`). When a searcher finds the index not ready,
   `ide_find_implementations` gives the error `index_not_ready` (#387).
+- A platform `IndexNotReadyException` that code of the IDE throws inside a tool call gives the
+  error `index_not_ready` with the wait instruction, and a warning in the log. Before, the call
+  gave `internal_error` and an error record in the log (#399).
 
 ## [2.2.1] - 2026-12-02
 

@@ -249,6 +249,7 @@ class JsonRpcHandler @JvmOverloads constructor(
                 currentCoroutineContext().ensureActive()
             }
             val indexMismatch = McpErrors.isIndexMismatch(e)
+            val platformIndexNotReady = McpErrors.isPlatformIndexNotReady(e)
             if (serviceTimeout != null) {
                 // A time limit of a service of the IDE, not a plugin bug: no ERROR report, a
                 // retryable body instead (#333).
@@ -258,6 +259,9 @@ class JsonRpcHandler @JvmOverloads constructor(
             } else if (indexMismatch) {
                 // A platform index state, not a plugin bug: no ERROR report, a retryable body instead.
                 LOG.warn("Tool '$toolName' hit a PSI/index mismatch", e)
+            } else if (platformIndexNotReady) {
+                // The platform needed an index during indexing, not a plugin bug (#399).
+                LOG.warn("Tool '$toolName' met an index that is not ready", e)
             } else {
                 LOG.error("Tool execution failed: $toolName", e)
             }
@@ -265,6 +269,7 @@ class JsonRpcHandler @JvmOverloads constructor(
             val body = when {
                 serviceTimeout != null -> McpErrors.serviceTimeout(serviceTimeout)
                 indexMismatch -> McpErrors.indexOutOfSync()
+                platformIndexNotReady -> McpErrors.platformIndexNotReady()
                 else -> McpErrors.generic("internal_error", e.message ?: ErrorMessages.UNKNOWN_ERROR)
             }
 
@@ -272,7 +277,7 @@ class JsonRpcHandler @JvmOverloads constructor(
                 project = project,
                 commandEntry = commandEntry,
                 status = CommandStatus.ERROR,
-                result = if (serviceTimeout != null) body["message"]?.jsonPrimitive?.content else e.message,
+                result = if (serviceTimeout != null || platformIndexNotReady) body["message"]?.jsonPrimitive?.content else e.message,
                 duration = duration
             )
 
