@@ -177,6 +177,7 @@ file is stale.
 | search-text-unordered | search_text | `{"pageSize":100,"query":"unordered"}` |
 | search-text-unordered-code | search_text | `{"context":"code","pageSize":100,"query":"unordered"}` |
 | search-text-unordered-comments | search_text | `{"context":"comments","pageSize":100,"query":"unordered"}` |
+| search-text-unordered-dollar | search_text | `{"pageSize":100,"query":"$unordered"}` |
 | search-text-unordered-strings | search_text | `{"context":"strings","pageSize":100,"query":"unordered"}` |
 | search-text-updateTimestamps-build | search_text | `{"pageSize":100,"query":"updateTimestamps"}` |
 | search-text-wget | search_text | `{"pageSize":50,"query":"wget"}` |

@@ -61,6 +61,12 @@ These results look wrong, but the IDE returns the same. Do not change the probe 
   "Except Comments and String Literals" "5 matches in 1 file". Lines 37, 47, 73, 77 and 83 of
   `src/Framework/MockObject/Runtime/Rule/PartiallyOrderedParameterSets.php` have the word
   directly after `$`. "Words" takes `$unordered` as one word, so these lines are no match.
+- **phpunit: `search-text-unordered-dollar` equals Find in Files (#374).** The row gives the 6
+  lines of Find in Files for `$unordered` with "Match case" and "Words" ("6 matches in 1 file",
+  PhpStorm PS-263.7307.215, scope "Project Files"): lines 37, 47, 73, 77, 83 and 84 of
+  `src/Framework/MockObject/Runtime/Rule/PartiallyOrderedParameterSets.php`. Line 84 is also a
+  match of `search-text-unordered` (`$this->unordered`, column 20). The word index of PhpStorm
+  drops the `$` of a variable, and the tool still finds these lines.
 - **phpunit: parked rows.** Each of these rows shows an open defect (see "Parked rows" in
   `live-test/CONVENTIONS.md`).
 
