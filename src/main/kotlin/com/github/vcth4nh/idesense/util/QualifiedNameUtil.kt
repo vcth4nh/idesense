@@ -5,6 +5,7 @@ import com.intellij.ide.actions.QualifiedNameProvider
 import com.intellij.openapi.diagnostic.logger
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
+import com.intellij.psi.PsiNameIdentifierOwner
 import com.intellij.psi.util.PsiTreeUtil
 
 object QualifiedNameUtil {
@@ -52,11 +53,15 @@ object QualifiedNameUtil {
 
     /**
      * Returns the qualified name of [element] using the IDE's QualifiedNameProvider extension point.
+     * A declaration with a name identifier, a class, a file and a Kotlin type alias go to the providers
+     * alone, as in Copy Reference. Another element, for example the token at a position, walks up
+     * through its parents to the first element that a provider names.
      * Falls back (in order) to:
-     *  - PyCharm's PyQualifiedNameOwner (covers PyTargetExpression cases the upstream provider misses)
+     *  - Kotlin type alias: the fully qualified name of the Kotlin PSI (#278)
+     *  - PyCharm's PyQualifiedNameOwner: a variable at module level or in a class body (PyTargetExpression),
+     *    which PyQualifiedNameProvider does not name
      *  - Go: builds package.Function / package.Receiver.Method via reflection on GoFile + GoMethodDeclaration
      *  - Rust: walks PSI ancestors joining names with ::
-     *  - Kotlin type alias: the fully qualified name of the Kotlin PSI (#278)
      *
      * Must be called inside a read action.
      *
@@ -70,8 +75,14 @@ object QualifiedNameUtil {
         // (QualifiedNameProviderUtil.getQualifiedName). For a class with no name of its own (an
         // anonymous or a local class), the walk gave the name of a parent: the method that holds the
         // class, or a method that a reference above it resolves to (#304, #176).
+        // A declaration with a name identifier also goes to the providers alone, then to the fallbacks.
+        // When no provider named it, the walk gave it the name of a parent: a local variable or a
+        // parameter, a nested function or a method of a local class got the name of the outer function,
+        // a Python class attribute the name of its class (#176, #226). An element with no name
+        // identifier, for example a token or an anonymous function, still walks.
         val isTypeAlias = ktTypeAliasClass?.isInstance(element) == true
-        val candidates = if (element is PsiFile || isTypeAlias || ClassLikePsi.isClassLike(element)) sequenceOf(element)
+        val isNamedDeclaration = element is PsiNameIdentifierOwner && element.nameIdentifier != null
+        val candidates = if (element is PsiFile || isTypeAlias || ClassLikePsi.isClassLike(element) || isNamedDeclaration) sequenceOf(element)
             else generateSequence(element) { it.parent }.takeWhile { it !is PsiFile }
         for (candidate in candidates) {
             for (provider in QualifiedNameProvider.EP_NAME.extensionList) {
