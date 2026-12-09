@@ -24,6 +24,16 @@ object ErrorMessages {
     const val DEFINITION_DOCUMENT_NOT_FOUND = "Could not get document for definition"
 
     // Symbol resolution errors
+    fun symbolNotFound(symbol: String): String {
+        val message = "Symbol not found in project files: '$symbol'."
+        val method = symbol.substringBefore('(')
+        if (method != symbol && method.indexOf('#') in 1 until method.lastIndex) {
+            return "$message For a method in project files, try '$method' without the parameter list. If it returns candidates, " +
+                "copy the chosen candidate's qualifiedName exactly. For a library overload, pass its exact qualifiedName " +
+                "or its declaration file, line and column."
+        }
+        return "$message Try a qualified name, or ${ToolNames.FIND_SYMBOL} with fuzzySearch=true."
+    }
     const val SYMBOL_AND_POSITION_EXCLUSIVE =
         "Cannot specify both language+symbol and file+line+column. Use one or the other."
     const val SYMBOL_OR_POSITION_REQUIRED =

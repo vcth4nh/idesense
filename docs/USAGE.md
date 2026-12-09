@@ -101,7 +101,8 @@ When `ide_find_usages`, `ide_call_hierarchy`, `ide_find_implementations` or `ide
 
 - A declaration with the case of the name wins: `Handler` does not match a field `handler`. When no declaration has that case, the name is compared without case.
 - When more than one declaration has the name, the tool returns a `candidates` list instead of a result. The list holds at most 10 declarations. The `message` gives the number of the matches, for example `103 matches, the first 10 are listed`. The search stops at 200 matches, and the message then gives a minimum: `200 or more matches`.
-- Call again with a qualified name, or with the `file`/`line`/`column` of one candidate.
+- For a Java member, use the fully qualified class name, `#` and the member name, for example `demo.UserService#authenticate`. To list overloads of a method in project files, omit the parameter list. For a library overload, use its exact `qualifiedName` or its declaration position.
+- Choose a candidate and copy its `qualifiedName` exactly, or pass its `file`, `line` and `column`. A Java overload name includes the fully qualified parameter types and their type arguments, with a comma and a space between parameters, for example `demo.Quirks#parse(java.lang.String, int)`.
 
 ### Pagination and Result Size
 
@@ -138,7 +139,7 @@ Finds all references to a symbol across the entire project using IntelliJ's sema
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `symbol` | string | No* | Symbol name or qualified name (e.g. `demo.UserService`, `UserService.authenticate`); alternative to `file`/`line`/`column`. An ambiguous name — including an overloaded method given without its parameter list — returns a `candidates` list instead of a result; `demo.Quirks#parse(java.lang.String)` selects one overload exactly. A file path is not a symbol. |
+| `symbol` | string | No* | Symbol name or qualified name, for example `demo.UserService#authenticate` for a Java method. For overloads, see [Name Anchors](#name-anchors). For a file position, pass `file`, `line` and `column` together. |
 | `file` | string | No* | Project-relative file path, or a dependency/library absolute path or `jar://` URL previously returned by the plugin. |
 | `line` | integer | No* | 1-based line number. |
 | `column` | integer | No* | 1-based column number. |
@@ -330,7 +331,7 @@ Finds the definition/declaration location of a symbol at a given source location
   "name": "findUser",
   "kind": "METHOD",
   "preview": "public User findUser(String id) {",
-  "qualifiedName": "com.example.UserService.findUser",
+  "qualifiedName": "com.example.UserService#findUser",
   "enclosingScope": null
 }
 ```
@@ -564,7 +565,7 @@ ambiguous name returns a `candidates` list instead of guessing.
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `symbol` | string | No* | Symbol name or qualified name (e.g. `UserService`, `demo.UserService`, `UserService.authenticate`). Mutually exclusive with `file`/`line`/`column`. |
+| `symbol` | string | No* | Symbol name or qualified name, for example `demo.UserService#authenticate` for a Java method. For overloads, see [Name Anchors](#name-anchors). Mutually exclusive with `file`/`line`/`column`. |
 | `file` | string | No* | Project-relative file path, or a dependency/library absolute path or `jar://` URL previously returned by the plugin. Use with `line` and `column`. |
 | `line` | integer | No* | 1-based line number. |
 | `column` | integer | No* | 1-based column number. |
@@ -1308,7 +1309,7 @@ Analyzes method call relationships to find callers or callees.
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `symbol` | string | No* | Symbol name or qualified name (e.g. `demo.UserService`, `UserService.authenticate`); alternative to `file`/`line`/`column`. An ambiguous name — including an overloaded method given without its parameter list — returns a `candidates` list instead of a result; `demo.Quirks#parse(java.lang.String)` selects one overload exactly. A file path is not a symbol. |
+| `symbol` | string | No* | Symbol name or qualified name, for example `demo.UserService#authenticate` for a Java method. For overloads, see [Name Anchors](#name-anchors). For a file position, pass `file`, `line` and `column` together. |
 | `file` | string | No* | Project-relative file path, or a dependency/library absolute path or `jar://` URL previously returned by the plugin. |
 | `line` | integer | No* | 1-based line number. |
 | `column` | integer | No* | 1-based column number. |
@@ -1341,7 +1342,7 @@ Analyzes method call relationships to find callers or callees.
 {
   "element": {
     "name": "validateUser",
-    "qualifiedName": "com.example.UserService.validateUser",
+    "qualifiedName": "com.example.UserService#validateUser",
     "kind": "METHOD",
     "file": "src/main/java/com/example/UserService.java",
     "line": 20,
@@ -1350,7 +1351,7 @@ Analyzes method call relationships to find callers or callees.
   "calls": [
     {
       "name": "createUser",
-      "qualifiedName": "com.example.UserController.createUser",
+      "qualifiedName": "com.example.UserController#createUser",
       "kind": "METHOD",
       "file": "src/main/java/com/example/UserController.java",
       "line": 45,
@@ -1358,7 +1359,7 @@ Analyzes method call relationships to find callers or callees.
     },
     {
       "name": "updateUser",
-      "qualifiedName": "com.example.UserController.updateUser",
+      "qualifiedName": "com.example.UserController#updateUser",
       "kind": "METHOD",
       "file": "src/main/java/com/example/UserController.java",
       "line": 62,
@@ -1398,7 +1399,7 @@ The tool description names the languages of the running IDE. Groovy and SQL have
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `symbol` | string | No* | Name or qualified name of a field, a variable or a method (e.g. `demo.Holder#value`). A method stands for its return value (see "The anchor" below). An overloaded method needs its parameter list (`demo.Quirks#parse(java.lang.String)`); else the overloads come back as `candidates`. A local variable or a method parameter needs `file`/`line`/`column`. |
+| `symbol` | string | No* | Name or qualified name of a field, a variable or a method (e.g. `demo.Holder#value`). A method stands for its return value (see "The anchor" below). For overloads, see [Name Anchors](#name-anchors). A local variable or a method parameter needs `file`/`line`/`column`. |
 | `file` | string | No* | Project-relative file path, or a dependency/library absolute path or `jar://` URL previously returned by the plugin. |
 | `line` | integer | No* | 1-based line number. |
 | `column` | integer | No* | 1-based column number. The position of an expression, a variable, a method parameter or a method. |
@@ -1673,7 +1674,7 @@ Finds IDE Go-to-Super targets for a code element — methods that override/imple
 {
   "method": {
     "name": "findUser",
-    "qualifiedName": "com.example.UserServiceImpl.findUser",
+    "qualifiedName": "com.example.UserServiceImpl#findUser",
     "kind": "METHOD",
     "file": "src/main/java/com/example/UserServiceImpl.java",
     "line": 25,
@@ -1682,7 +1683,7 @@ Finds IDE Go-to-Super targets for a code element — methods that override/imple
   "hierarchy": [
     {
       "name": "findUser",
-      "qualifiedName": "com.example.AbstractUserService.findUser",
+      "qualifiedName": "com.example.AbstractUserService#findUser",
       "kind": "METHOD",
       "file": "src/main/java/com/example/AbstractUserService.java",
       "line": 18,
@@ -1690,7 +1691,7 @@ Finds IDE Go-to-Super targets for a code element — methods that override/imple
     },
     {
       "name": "findUser",
-      "qualifiedName": "com.example.UserService.findUser",
+      "qualifiedName": "com.example.UserService#findUser",
       "kind": "METHOD",
       "file": "src/main/java/com/example/UserService.java",
       "line": 12,

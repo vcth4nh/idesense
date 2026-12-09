@@ -2,6 +2,7 @@ package com.github.vcth4nh.idesense.tools.intelligence
 
 import com.github.vcth4nh.idesense.constants.ErrorMessages
 import com.github.vcth4nh.idesense.constants.ParamNames
+import com.github.vcth4nh.idesense.constants.SchemaConstants
 import com.github.vcth4nh.idesense.constants.ToolNames
 import com.github.vcth4nh.idesense.constants.UsageMatch
 import com.github.vcth4nh.idesense.constants.UsageTypes
@@ -149,7 +150,7 @@ class ExplainSymbolTool : AbstractMcpTool() {
         is "what is this thing?".
 
         Anchor with either symbol (name or qualified name, e.g. "UserService" or
-        "demo.UserService.authenticate") or an exact file+line+column position. An ambiguous
+        "demo.UserService#authenticate") or an exact file+line+column position. An ambiguous
         name returns a candidates list instead of guessing. Set includeDiagnostics=true to add
         code problems overlapping the declaration (runs a file analysis pass — slower).
 
@@ -167,7 +168,7 @@ class ExplainSymbolTool : AbstractMcpTool() {
         .projectPath()
         .stringProperty(
             ParamNames.SYMBOL,
-            "Symbol name or qualified name (e.g. \"UserService\", \"demo.UserService\", \"UserService.authenticate\"); an overloaded method needs its parameter list to select one overload (e.g. \"demo.Quirks#parse(java.lang.String)\"), otherwise the overloads come back as candidates. Mutually exclusive with file/line/column."
+            "${SchemaConstants.DESC_SYMBOL} Mutually exclusive with file/line/column."
         )
         .file(required = false, description = "Project-relative file path, or a dependency/library absolute path or jar:// URL previously returned by the plugin. Use with line and column; mutually exclusive with symbol.")
         .lineAndColumn(required = false)
@@ -196,9 +197,7 @@ class ExplainSymbolTool : AbstractMcpTool() {
                                 "Pass a qualified name or a file/line/column position.",
                         )
                     )
-                    SymbolResolution.NotFound -> return@suspendingReadAction null to createErrorResult(
-                        "Symbol not found in project files: '${anchor.symbol}'. Try a qualified name, or ide_find_symbol with fuzzySearch=true."
-                    )
+                    SymbolResolution.NotFound -> return@suspendingReadAction null to createErrorResult(ErrorMessages.symbolNotFound(anchor.symbol))
                 }
                 is SymbolAnchor.ByPosition -> {
                     val element = resolveElementFromArguments(project, arguments, allowLibraryFilesForPosition = true).getOrElse {

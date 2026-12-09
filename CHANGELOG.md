@@ -10,6 +10,9 @@ The changelog of the older project, from before the rebrand to IdeSense, is in
 ### Fixed
 - The index timeout and `ide_index_status` help now explain that a file scan can delay a
   search even when `isDumbMode` is false (#445).
+- The symbol examples use `#` for Java methods (#446). If a Java method signature does
+  not resolve, the error gives the method name to retry without parameters. The caller
+  can then copy an overload's exact `qualifiedName` or use its position (#406).
 - `ide_find_super_methods` gives each super method in a chain of Java local classes. Before, it
   gave only the first one, because the methods of two local classes had the same key in the walk.
   The base methods that `ide_find_usages` searches for such a method are now complete too (#442).
