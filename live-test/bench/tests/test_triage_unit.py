@@ -611,12 +611,12 @@ class TablesTest(unittest.TestCase):
         self.assertAlmostEqual(0.8 - 2 / 3, by_pair[("PFS", "PF")]["f1_diff"])
 
     def test_tables_give_the_arms_in_the_order_of_runner_ARMS(self):
-        arms = ("PFS", "PFI", "PFG", "PFL", "PFR", "PFN", "PF", "PS", "P", "C")
+        arms = ("PFK", "PFS", "PFI", "PFG", "PFL", "PFR", "PFN", "PF", "PS", "P", "C")
         records = [run(arm, aid="rule" if arm == "PS" else None, sc=score(2, 0, 0)) for arm in arms]
-        self.assertEqual(("C", "P", "PS", "PF", "PFN", "PFR", "PFL", "PFG", "PFI", "PFS"), runner.ARMS)
-        self.assertEqual(["C", "P", "PS-rule", "PF", "PFN", "PFR", "PFL", "PFG", "PFI", "PFS"],
+        self.assertEqual(("C", "P", "PS", "PF", "PFN", "PFR", "PFL", "PFG", "PFI", "PFS", "PFK"), runner.ARMS)
+        self.assertEqual(["C", "P", "PS-rule", "PF", "PFN", "PFR", "PFL", "PFG", "PFI", "PFS", "PFK"],
                          [r["arm_label"] for r in triage.summary_rows(records)])
-        self.assertEqual(["P", "PS-rule", "PF", "PFN", "PFR", "PFL", "PFG", "PFI", "PFS"],
+        self.assertEqual(["P", "PS-rule", "PF", "PFN", "PFR", "PFL", "PFG", "PFI", "PFS", "PFK"],
                          [r["arm_label"] for r in triage.adoption_rows(records)])
 
     def test_bootstrap_is_stable_with_a_seed_and_handles_small_lists(self):
