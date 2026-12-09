@@ -436,7 +436,7 @@ A maker chose each target by hand (section 3.5): `pick.sample` of the key is `ha
 | `P` | The MCP server of the IDE of the product, through the filter proxy, with no hint |
 | `PS` | `P`, plus an aid that the plugin can install: the skill or the rule file |
 | `PF` | `P`, plus one sentence in the task that tells the agent to use the IDE tools |
-| Test arms | `PF`, plus one change: a note in a tool result (`PFN`, `PFI`), more rows in a usage result (`PFR`, `PFL`), one more sentence in the task (`PFG`, `PFS`) |
+| Test arms | `PF`, plus one change: a note in a tool result (`PFN`, `PFI`), more rows in a usage result (`PFR`, `PFL`), one more sentence in the task (`PFG`, `PFS`), the skill of the plugin in the tree (`PFK`, the aid `skill` of `PS`) |
 
 The variants of `P`, `PS` and `PF` change the server instructions (`instructions`, `guide`) or
 turn off the tool search of the agent (`no-tool-search`). The module text of

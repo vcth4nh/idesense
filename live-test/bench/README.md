@@ -408,10 +408,12 @@ run number. The tracked plans:
 | `wide-control` | Arm `C` on each question of the wide set, three runs |
 | `wide-smoke` | The first batch of the wide set with the plugin: the arms `C` and `PF` on the questions of `wide-control-smoke` |
 | `wide-dev` | The arms `C` and `PF` on each question of the wide set, three runs |
+| `wide-skill-smoke` | The first batch of the wide set with the skill: the arms `PFK` and `PF` with the variant `no-tool-search` on the questions of `wide-smoke` |
+| `wide-skill` | The arms `C`, `PF`, `PFK` and `PF` with the variant `no-tool-search` on each question of the wide set, three runs |
 
 The `rule` of each plan says how it chose its questions. `./live-test/run.py bench planfile check
-smoke dev release wide-control-smoke wide-control wide-smoke wide-dev` prints the run count of each
-plan, or its problems.
+smoke dev release wide-control-smoke wide-control wide-smoke wide-dev wide-skill-smoke wide-skill`
+prints the run count of each plan, or its problems.
 
 ## Runs
 
@@ -665,6 +667,12 @@ one kind at a time, with the same batch name in each call.
 Run `wide-smoke` first. Read the transcript of one run of arm `C` and one of arm `PF`
 (`transcript.jsonl` in its run folder): the `PF` agent called the IDE, and each answer has a
 score. Then run `wide-dev` with a new batch name.
+
+Before a batch with arm `PFK` or `PS` (for example `wide-skill-smoke` or `wide-skill`), build the
+image of each product of the batch again (`./live-test/run.py bench images build <product>`): an
+image holds the copy of the skill folder of the plugin from its build. The checks
+`aid skill <tree>` of `./live-test/run.py bench images gate <product>` compare that copy with the
+skill folder of the checkout.
 
 ### A release batch
 
