@@ -7,6 +7,8 @@ The changelog of the older project, from before the rebrand to IdeSense, is in
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-09
+
 ### Added
 - `ide_data_flow`: the data flow of a value, as the IDE actions "Analyze Data Flow to Here" and
   "Analyze Data Flow from Here" show it. `direction: "to_here"` gives where the value can come
