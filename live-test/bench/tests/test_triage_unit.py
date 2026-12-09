@@ -594,7 +594,7 @@ class TablesTest(unittest.TestCase):
         self.assertAlmostEqual(2 / 3 - 1.0, by_pair[("PFG-stop-5", "PF-stop-5")]["f1_diff"])
 
     def test_paired_rows_of_PFI_and_PFS_have_the_bases_C_and_PF(self):
-        self.assertEqual(("PFN", "PFR", "PFL", "PFG", "PFI", "PFS"), triage.PF_BASED)
+        self.assertEqual(("PFN", "PFR", "PFL", "PFG", "PFI", "PFS", "PFK"), triage.PF_BASED)
         self.assertEqual([arm for arm in runner.ARMS if arm in triage.PF_BASED], list(triage.PF_BASED),
                          "the order of runner.ARMS")
         records = [
@@ -609,6 +609,24 @@ class TablesTest(unittest.TestCase):
         self.assertAlmostEqual(1.0 - 2 / 3, by_pair[("PFI", "PF")]["f1_diff"])
         self.assertAlmostEqual(2 / 3 - 1.0, by_pair[("PFI-stop-5", "PF-stop-5")]["f1_diff"])
         self.assertAlmostEqual(0.8 - 2 / 3, by_pair[("PFS", "PF")]["f1_diff"])
+
+    def test_paired_rows_of_PFK_and_PF_with_a_variant_have_the_bases_C_and_PF(self):
+        self.assertEqual("PFK", triage.PF_BASED[-1])
+        records = [
+            run("PFK", sc=score(2, 1, 0)), run("PF", variant="no-tool-search", sc=score(2, 0, 0)),
+            run("PF", variant="guide", stop=5, sc=score(1, 0, 1)), run("PF", stop=5, sc=score(2, 0, 0)),
+            run("PS", aid="skill", sc=score(2, 0, 0)), run("P", variant="no-tool-search", sc=score(2, 0, 0)),
+            run("PF", sc=score(1, 0, 1)), run("C", sc=score(2, 0, 0)),
+        ]
+        rows = triage.paired(records)
+        self.assertEqual([("P-no-tool-search", "C"), ("PS-skill", "C"), ("PF", "C"), ("PF-guide-stop-5", "C"),
+                          ("PF-guide-stop-5", "PF-stop-5"), ("PF-no-tool-search", "C"), ("PF-no-tool-search", "PF"),
+                          ("PF-stop-5", "C"), ("PFK", "C"), ("PFK", "PF")],
+                         [(r["arm_label"], r["base_label"]) for r in rows])
+        by_pair = {(r["arm_label"], r["base_label"]): r for r in rows}
+        self.assertAlmostEqual(0.8 - 2 / 3, by_pair[("PFK", "PF")]["f1_diff"])
+        self.assertAlmostEqual(1.0 - 2 / 3, by_pair[("PF-no-tool-search", "PF")]["f1_diff"])
+        self.assertAlmostEqual(2 / 3 - 1.0, by_pair[("PF-guide-stop-5", "PF-stop-5")]["f1_diff"])
 
     def test_tables_give_the_arms_in_the_order_of_runner_ARMS(self):
         arms = ("PFK", "PFS", "PFI", "PFG", "PFL", "PFR", "PFN", "PF", "PS", "P", "C")
@@ -972,7 +990,8 @@ class ReportTest(unittest.TestCase):
     def test_report_names_the_arms_with_the_base_PF(self):
         with open(triage.report(self.batch, self.out), encoding="utf-8") as f:
             text = f.read()
-        self.assertIn("The base is C for each plugin arm, and also PF for PFN, PFR, PFL, PFG, PFI and PFS. ", text)
+        self.assertIn("The base is C for each plugin arm, and also PF for PFN, PFR, PFL, PFG, PFI, PFS, PFK and PF "
+                      "with a variant (for example PF-no-tool-search). ", text)
 
     def test_report_has_the_flag_repo_access(self):
         slug_run, keys_run = run("PFN", sc=score(1, 0, 3), answer=["pkg/a.go:3"]), run("P", n=2)
