@@ -639,8 +639,9 @@ flock -n "$B/state/lock" true && docker rm -f <name>
 ### A batch of the wide set with arm PF
 
 The products of the wide set have more than one kind of benchmark IDE (the field `ide` in
-`bench/products.json`). One batch of `wide-smoke` or `wide-dev` runs in one call for each kind,
-one kind at a time, with the same batch name in each call.
+`bench/products.json`). One batch of a plan of the wide set with a plugin arm (`wide-smoke`,
+`wide-dev`, `wide-skill-smoke` or `wide-skill`) runs in one call for each kind, one kind at a
+time, with the same batch name in each call.
 
 1. Commit the change, then `./live-test/run.py bench build`. The last line names the zip
    `idesense-<version>.zip`.
