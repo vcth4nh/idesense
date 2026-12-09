@@ -29,13 +29,18 @@ These results look wrong, but the IDE returns the same. Do not change the probe 
   the exact name by default (`docs/ARCHITECTURE.md`). The other places of the name in the source
   are a parameter (`crates/ty_ide/src/completion.rs:2308`) and field initializers, and Go to
   Symbol lists none of them.
+- **ruff: the enum `Rule` that an attribute macro makes (#188).** `find-class-Rule-macro`
+  gives 2 types `Rule`: the enum that `#[ruff_macros::map_codes]` makes, at
+  `crates/ruff_linter/src/codes.rs:95:3` (the path of the attribute), and the struct `Rule` of
+  `crates/ruff_macros/src/map_codes.rs:19:8`. Go to Class of RustRover lists the enum and opens
+  `codes.rs:95:3`. `def-Rule-attribute-macro` gives the enum (kind `ENUM`, `qualifiedName`
+  `ruff_linter::codes::Rule`), and `def-Rule.UnusedImport-proc-macro` its variant
+  `UnusedImport` at `codes.rs:175:54` (kind `ENUM_VARIANT`).
 - **ruff: parked rows.** Each of these rows shows an open defect (see "Parked rows" in
   `live-test/CONVENTIONS.md`).
 
   | Row | Issue | Defect |
   |---|---|---|
-  | `find-class-Rule-macro` | #188 | the enum `Rule`, which the attribute macro `#[ruff_macros::map_codes]` makes, is absent; Go to Class of RustRover lists it and opens `codes.rs:95:3` |
-  | `def-Rule-attribute-macro`, `def-Rule.UnusedImport-proc-macro` | #188 | the positions are correct (`codes.rs:95:3`, `codes.rs:175:54`), but the `kind` is `SYMBOL`, and for the enum `Rule` the `name` and the `qualifiedName` are `ruff_macros::map_codes`, the path of the attribute |
   | `explain-Settings-ambiguous`, `usage-Settings-bysymbol` | #269 | the name `Settings`, which 30 Rust structs and one TypeScript type alias share, resolves to the type alias with no `candidates` |
   | `find-file-codes.rs`, `find-file-builtins.pyi-vendored` | #271 | Go to File also gives the files that match through the directory path (`pycodestyle`, `flake8_builtins`): at least 20 rows for `codes.rs` and 9 for `builtins.pyi`, against 7 and 8 |
 

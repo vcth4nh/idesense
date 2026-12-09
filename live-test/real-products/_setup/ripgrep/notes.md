@@ -128,8 +128,9 @@ Project model facts that the probe rows rely on:
 - Macros: RustRover injects Rust into the body of each `macro_rules!` (a fragment that it
   wraps in `fn __injected`, `RsMacroDefinitionInjector`) and into each code block of a doc
   comment (a doctest `fn __main`). A function that a macro call makes, for example the 330
-  tests of `rgtest!`, lives in an expansion file that no search scope holds. The 104 `impl
-  Flag for` blocks are written by hand, not by a macro.
+  tests of `rgtest!`, lives in an expansion file that no search scope holds. The tools give such
+  a function at its name in the macro call (#188). The 104 `impl Flag for` blocks are written by
+  hand, not by a macro.
 - The Rust outline shows names, visibility, signatures, `impl` headers, the type of an
   associated constant, fields and enum variants. It shows no value, no attribute and no
   comment. So each structure row can be `exact`; `file-structure-defs.rs` is `shape` because of

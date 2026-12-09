@@ -50,14 +50,16 @@ These results look wrong, but the IDE returns the same. Do not change the probe 
   `hier-caller-search_slice-d2` and `usage-Match-page1` hold elements of a doctest with the
   path of the fragment. They are `shape` rows: their counts equal the counts of RustRover, and
   the fix of #186 keeps them. So they are not parked.
+- **ripgrep: a function that a macro call makes (#188).** `find-symbol-f1_sjis-macro-made`
+  gives 1 function `f1_sjis` at `tests/feature.rs:5:9`, the name in the call `rgtest!(f1_sjis,
+  ...)`. Go to Symbol of RustRover with `f1_sjis` (scope Project Files) lists 1 item, `f1_sjis in
+  <name>.rs` in a file of the macro expansions, and Enter puts the caret at 5:9.
 - **ripgrep: parked rows.** Each of these rows shows an open defect (see "Parked rows" in
   `live-test/CONVENTIONS.md`).
 
   | Row | Issue | Defect |
   |---|---|---|
   | `usage-messages-macro-body`, `hier-caller-search_slice-d1` | #186 | an element in an injected fragment (a `macro_rules!` body, a doctest) gets the path and the line of the fragment; the two usages of `messages()` in macro bodies count as one |
-  | `find-symbol-f1_sjis-macro-made` | #188 | a function that a macro call makes is absent (the 330 tests of `rgtest!`) |
   | `def-messages-from-macro-body` | #189 | a position inside an injected fragment is no anchor |
 
-  #190 (the default Rust outline hides the items that macro calls make) has no row: a row
-  would also show the line of #188. No structure row of this product has a macro-made item.
+  No structure row of this product has a macro-made item.
