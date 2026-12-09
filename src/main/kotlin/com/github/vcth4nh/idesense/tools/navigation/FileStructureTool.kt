@@ -78,7 +78,7 @@ class FileStructureTool : AbstractMcpTool() {
                 "javascript/typescript: fields*, inherited, inherited_from_object*; " +
                 "php: anonymous_classes, inherited, lambdas, constants*, includes*, private_members*, " +
                 "properties*, protected_members*; go: package_structure*, private_members*; " +
-                "rust: macro_expanded.",
+                "rust: macro_expanded*.",
         )
         .enumProperty(
             "sort",
@@ -461,7 +461,9 @@ class FileStructureTool : AbstractMcpTool() {
                 "constants", "includes", "private_members", "properties", "protected_members"
             ),
             "go" to setOf("package_structure", "private_members"),
-            // Rust intentionally absent — no filters
+            // The Structure tool window of RustRover shows the items that macro calls make: it does
+            // not apply its reverted filter `RsMacroExpandedFilter` by default (#190).
+            "rust" to setOf("macro_expanded"),
         )
     }
 }

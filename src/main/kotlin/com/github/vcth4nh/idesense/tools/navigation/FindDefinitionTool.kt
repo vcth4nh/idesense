@@ -7,6 +7,7 @@ import com.github.vcth4nh.idesense.tools.AbstractMcpTool
 import com.github.vcth4nh.idesense.tools.models.DefinitionResult
 import com.github.vcth4nh.idesense.tools.schema.SchemaBuilder
 import com.github.vcth4nh.idesense.handlers.LanguageServices
+import com.github.vcth4nh.idesense.handlers.SymbolDataConverter
 import com.github.vcth4nh.idesense.util.LinePreview
 import com.github.vcth4nh.idesense.util.PsiUtils
 import com.github.vcth4nh.idesense.util.QualifiedNameUtil
@@ -51,6 +52,17 @@ class FindDefinitionTool : AbstractMcpTool() {
             }
             return adjustConstructorTarget(navigationTarget)
         }
+
+        /**
+         * The element that gives the name, the kind and the qualified name of [target], the result
+         * of [effectiveDeclarationTarget] for [resolved]: [target] itself, or [resolved] when
+         * [target] has no name and [resolved] has one ([SymbolDataConverter.named]). In RustRover
+         * [target] of an item that a macro call makes is the token of its name in the macro call,
+         * or the path of the macro, and neither has a name (#188). The file and the position stay
+         * those of [target], where Go to Declaration goes.
+         */
+        internal fun declarationIdentity(resolved: PsiElement, target: PsiElement): PsiElement =
+            SymbolDataConverter.named(resolved, target)?.first ?: target
 
         /**
          * Kotlin resolves a constructor call to the KtPrimaryConstructor/KtSecondaryConstructor
@@ -154,14 +166,15 @@ class FindDefinitionTool : AbstractMcpTool() {
 
             val preview = LinePreview.ofLine(document, targetLine - 1, targetColumn - 1)
 
-            val name = if (effectiveTarget is PsiNamedElement) {
-                effectiveTarget.name ?: "unknown"
+            val identity = declarationIdentity(resolvedElement, effectiveTarget)
+            val name = if (identity is PsiNamedElement) {
+                identity.name ?: "unknown"
             } else {
-                effectiveTarget.text.take(50)
+                identity.text.take(50)
             }
-            val qualifiedName = QualifiedNameUtil.getQualifiedName(effectiveTarget)
-            val kind = LanguageServices.getKind(effectiveTarget)
-            val enclosingScope = if (qualifiedName == null) PsiUtils.getEnclosingScope(effectiveTarget) else null
+            val qualifiedName = QualifiedNameUtil.getQualifiedName(identity)
+            val kind = LanguageServices.getKind(identity)
+            val enclosingScope = if (qualifiedName == null) PsiUtils.getEnclosingScope(identity) else null
 
             createJsonResult(DefinitionResult(
                 file = getRelativePath(project, targetFile),

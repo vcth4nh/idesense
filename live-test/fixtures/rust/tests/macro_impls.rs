@@ -29,3 +29,16 @@ impl Glazed for Slate {
         2
     }
 }
+
+// A test function that a macro_rules! macro writes, one for each macro call.
+// Ground truth: the symbol search of the IDE finds the function and goes to
+// its name in the macro call, and the Structure tool window lists the
+// function, because it shows the items from macro expansions by default.
+macro_rules! kiln_test {
+    ($name:ident) => {
+        #[test]
+        fn $name() {}
+    };
+}
+
+kiln_test!(kiln_fired);

@@ -134,6 +134,7 @@ fails when this file is stale.
 
 | line:col | probe id | tool | source |
 |---|---|---|---|
+| — | file-structure-macro_impls | file_structure | — |
 | 3:7 | impls-Glazed-via-macro | find_implementations | `trait Glazed {` |
 | 4:8 | impls-Glazed.glaze-via-macro | find_implementations | `fn glaze(&self) -> i32;` |
 
@@ -165,6 +166,7 @@ fails when this file is stale.
 | find-symbol-describe | find_symbol | `{"query":"describe"}` |
 | find-symbol-draw | find_symbol | `{"query":"draw"}` |
 | find-symbol-extra-function | find_symbol | `{"query":"extra_function"}` |
+| find-symbol-kiln_fired-via-macro | find_symbol | `{"query":"kiln_fired"}` |
 | find-symbol-no-match | find_symbol | `{"query":"noSuchSymbolXyz"}` |
 | find-symbol-q_closure | find_symbol | `{"query":"q_closure"}` |
 | find-symbol-square | find_symbol | `{"query":"square"}` |

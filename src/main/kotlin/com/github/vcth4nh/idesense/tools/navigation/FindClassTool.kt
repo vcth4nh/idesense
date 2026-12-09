@@ -5,6 +5,7 @@ import com.github.vcth4nh.idesense.constants.ToolNames
 import com.github.vcth4nh.idesense.handlers.BuiltInSearchScope
 import com.github.vcth4nh.idesense.handlers.BuiltInSearchScopeResolver
 import com.github.vcth4nh.idesense.handlers.PopupFaithfulClassSearch
+import com.github.vcth4nh.idesense.handlers.SymbolDataConverter
 import com.github.vcth4nh.idesense.server.PaginationService
 import com.github.vcth4nh.idesense.server.ProjectResolver
 import com.github.vcth4nh.idesense.server.models.ToolCallResult
@@ -22,7 +23,6 @@ import com.intellij.openapi.progress.ProcessCanceledException
 import com.intellij.openapi.project.Project
 import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiElement
-import com.intellij.psi.PsiNamedElement
 import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.psi.util.PsiModificationTracker
 import kotlinx.serialization.json.JsonObject
@@ -263,22 +263,13 @@ class FindClassTool : AbstractMcpTool() {
         if (!scope.contains(file)) return null
         val relativePath = ProjectUtils.getToolFilePath(project, file)
 
-        val name = when (targetElement) {
-            is PsiNamedElement -> targetElement.name
-            else -> {
-                try {
-                    val method = targetElement.javaClass.getMethod("getName")
-                    method.invoke(targetElement) as? String
-                } catch (_: Exception) {
-                    null
-                }
-            }
-        } ?: return null
+        // The name, the kind and the qualified name of a Rust type that a macro call makes come from the type (#188).
+        val (namedElement, name) = SymbolDataConverter.named(element, targetElement) ?: return null
 
-        val qualifiedName = QualifiedNameUtil.getQualifiedName(targetElement)
+        val qualifiedName = QualifiedNameUtil.getQualifiedName(namedElement)
 
         val position = lineAndColumn(project, targetElement)
-        val kind = determineKind(targetElement)
+        val kind = determineKind(namedElement)
 
         return SymbolMatch(
             name = name,

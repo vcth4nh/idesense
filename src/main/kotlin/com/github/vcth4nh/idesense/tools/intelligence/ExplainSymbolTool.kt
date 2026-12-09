@@ -210,7 +210,8 @@ class ExplainSymbolTool : AbstractMcpTool() {
                 }
                 is SymbolAnchor.Invalid -> error("unreachable: Invalid anchor handled above")
             }
-            buildCore(project, FindDefinitionTool.effectiveDeclarationTarget(target))
+            val declaration = FindDefinitionTool.effectiveDeclarationTarget(target)
+            buildCore(project, declaration, FindDefinitionTool.declarationIdentity(target, declaration))
         }
         if (earlyResult != null) return earlyResult
         checkNotNull(core)
@@ -260,9 +261,10 @@ class ExplainSymbolTool : AbstractMcpTool() {
     /**
      * Collects every read-action facet for [target]. Each facet degrades independently:
      * a failure lands in warnings and leaves the facet null instead of failing the call
-     * (cancellation always propagates so the read action can retry).
+     * (cancellation always propagates so the read action can retry). [identity] gives the name,
+     * the kind and the qualified name of the symbol ([FindDefinitionTool.declarationIdentity]).
      */
-    private fun buildCore(project: Project, target: PsiElement): Pair<CoreData?, ToolCallResult?> {
+    private fun buildCore(project: Project, target: PsiElement, identity: PsiElement): Pair<CoreData?, ToolCallResult?> {
         val targetFile = target.containingFile?.virtualFile
             ?: return null to createErrorResult(ErrorMessages.DEFINITION_FILE_NOT_FOUND)
         val document = PsiDocumentManager.getInstance(project).getDocument(target.containingFile)
@@ -273,16 +275,16 @@ class ExplainSymbolTool : AbstractMcpTool() {
         val line = document.getLineNumber(target.textOffset) + 1
         val column = target.textOffset - document.getLineStartOffset(line - 1) + 1
         val preview = LinePreview.ofLine(document, line - 1, column - 1)
-        val qualifiedName = QualifiedNameUtil.getQualifiedName(target)
+        val qualifiedName = QualifiedNameUtil.getQualifiedName(identity)
         val definition = DefinitionResult(
             file = getRelativePath(project, targetFile),
             line = line,
             column = column,
-            name = (target as? PsiNamedElement)?.name ?: target.text.take(50),
-            kind = LanguageServices.getKind(target),
+            name = (identity as? PsiNamedElement)?.name ?: identity.text.take(50),
+            kind = LanguageServices.getKind(identity),
             preview = preview,
             qualifiedName = qualifiedName,
-            enclosingScope = if (qualifiedName == null) PsiUtils.getEnclosingScope(target) else null,
+            enclosingScope = if (qualifiedName == null) PsiUtils.getEnclosingScope(identity) else null,
         )
 
         var signature: String? = null

@@ -67,6 +67,24 @@ The changelog of the older project, from before the rebrand to IdeSense, is in
   qualifier change in the same way, for example `Channel.ALPHA` in Python, `CoerceMode::Int` in
   Rust, the Java method reference `Counter::next` and a qualified link in a Kotlin KDoc
   comment (#307).
+- `ide_file_structure` with no `show` now lists the items that a Rust macro call makes, as the
+  Structure tool window of RustRover does by default ("Show Items from Macro Expansions" is on).
+  Before, the default outline hid these items, and a file with only such items, for example a
+  test file with 82 `rgtest!` calls, gave "File is empty or has no parseable structure." A `show`
+  list without `macro_expanded` still hides them (#190).
+- `ide_find_symbol` and `ide_find_class` now find an item that a Rust macro call makes, for example
+  a test function of an `rgtest!` call or the struct of a `define_index_type!` call. Before, the two
+  tools returned no such item. A symbol name in `ide_explain_symbol`, `ide_find_usages`,
+  `ide_call_hierarchy`, `ide_type_hierarchy` and `ide_data_flow` goes through the same search, so it
+  now also finds such an item. Before, `ide_explain_symbol` gave "Symbol not found in project files"
+  for it. The `file`, `line` and `column` of such an item are the name in the macro call, or the
+  path of the macro when the macro writes the name itself, as in Go to Symbol, Go to Class and Go to
+  Declaration of RustRover. `ide_find_definition` and `ide_explain_symbol` now give the `name`, the
+  `kind` and the `qualifiedName` of the item. Before, the `kind` was `SYMBOL`, and for the enum
+  `Rule` that the attribute `#[ruff_macros::map_codes]` makes, the `name` and the `qualifiedName`
+  were `ruff_macros::map_codes`. The same rule applies in WebStorm: `ide_find_symbol` now also gives
+  a symbol that a JSDoc comment declares, for example `@function cast`, at the start of the comment,
+  as Go to Symbol lists it and goes to it (#188).
 
 ## [2.2.1] - 2026-12-02
 
