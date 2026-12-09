@@ -171,8 +171,11 @@ class KotlinSuperMethodsProvider : SuperMethodsProvider {
      * declarations of [declaration] from `SuperDeclarationProvider.findSuperDeclarations`, in the
      * order of the call. When [recurse] is true, the super declarations of each super declaration
      * follow it (all levels, depth first); else the walk gives the first level only. A super
-     * declaration with the key of an earlier one (its qualified name, else its class and identity)
-     * is skipped, together with its super declarations.
+     * declaration with the key of an earlier one ([superDeclarationKey]: its qualified name, else its
+     * Kotlin fqName, else its class and identity; for a Kotlin declaration that is local to a
+     * function, always its class and identity) is skipped, together with its super declarations.
+     * Thus two PSI forms of one declaration that no provider names give one entry: the first form.
+     * The methods of two local classes stay two entries, also with one name.
      */
     private fun walkSuperDeclarations(
         declaration: PsiElement,
@@ -194,8 +197,7 @@ class KotlinSuperMethodsProvider : SuperMethodsProvider {
         val out = mutableListOf<PsiElement>()
         for (superDecl in rawSupers) {
             val superPsi = extractPsiFromSuperDeclaration(superDecl) ?: continue
-            val key = QualifiedNameUtil.getQualifiedName(superPsi)
-                ?: "${superPsi.javaClass.simpleName}@${System.identityHashCode(superPsi)}"
+            val key = superDeclarationKey(superPsi, QualifiedNameUtil.getQualifiedName(superPsi))
             if (!visited.add(key)) continue
             out.add(superPsi)
             // Recurse to walk transitive chain (analogous to Java's findSuperMethods recursion).
@@ -203,6 +205,23 @@ class KotlinSuperMethodsProvider : SuperMethodsProvider {
             if (recurse) out.addAll(walkSuperDeclarations(superPsi, visited))
         }
         return out
+    }
+
+    /**
+     * The key of [superPsi] in [walkSuperDeclarations], with [qualifiedName] the qualified name of
+     * [superPsi]. The key of a Kotlin declaration with an fqName is [qualifiedName], else the fqName:
+     * two PSI forms of one declaration that no provider names, for example `Any.toString` in `Any.kt`
+     * and in `kotlin.kotlin_builtins`, get one key. The fqName has no parameters, but the declarations
+     * of one walk all have the signature of the anchor. A Kotlin declaration with no fqName is local to
+     * a function, and a provider can name it by its bare name (`m` for a method of a local class): its
+     * key is its class and identity. The key of any other element is [qualifiedName], else its class
+     * and identity.
+     */
+    internal fun superDeclarationKey(superPsi: PsiElement, qualifiedName: String?): String {
+        val identity = "${superPsi.javaClass.simpleName}@${System.identityHashCode(superPsi)}"
+        if (ktDeclarationClass?.isInstance(superPsi) != true) return qualifiedName ?: identity
+        val fqName = QualifiedNameUtil.kotlinFqName(superPsi) ?: return identity
+        return qualifiedName ?: fqName
     }
 
     /**

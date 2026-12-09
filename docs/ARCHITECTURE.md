@@ -160,7 +160,7 @@ repository, and an entry here.
   `KtClassOrObject`, `KtFunction`, `KtProperty` and `KtSimpleNameExpression` and has no code for
   `KtTypeAlias` (`plugins/Kotlin/lib/modules/intellij.kotlin.base.codeInsight.jar`, IU-263.7307.200).
   With the name, an agent can tell the alias from another declaration of the same name (#278)
-  (`QualifiedNameUtil.kotlinTypeAliasFqName`, which reads `KtNamedDeclaration.getFqName`).
+  (`QualifiedNameUtil.kotlinFqName`, which reads `KtNamedDeclaration.getFqName`).
 - **The qualified name of a Python variable.** For a variable at module level or in a class body (a
   `PyTargetExpression`), the tool gives the dotted name of `PyQualifiedNameOwner.getQualifiedName()`:
   `beets.__version__`, `enums.Channel.ALPHA`. The IDE gives no name: Copy Reference copies the path

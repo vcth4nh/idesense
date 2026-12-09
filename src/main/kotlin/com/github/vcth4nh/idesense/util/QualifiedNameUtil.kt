@@ -47,6 +47,10 @@ object QualifiedNameUtil {
         try { Class.forName("org.jetbrains.kotlin.psi.KtTypeAlias") } catch (_: ClassNotFoundException) { null }
     }
 
+    private val ktNamedDeclarationClass: Class<*>? by lazy {
+        try { Class.forName("org.jetbrains.kotlin.psi.KtNamedDeclaration") } catch (_: ClassNotFoundException) { null }
+    }
+
     private val rsNamedElementClass: Class<*>? by lazy {
         try { Class.forName("org.rust.lang.core.psi.ext.RsNamedElement") } catch (_: ClassNotFoundException) { null }
     }
@@ -115,7 +119,7 @@ object QualifiedNameUtil {
 
         // Fallback 0: Kotlin type alias. The IDE gives no name (KotlinQualifiedNameProvider has no case
         // for KtTypeAlias); the tool gives package + name, as KtNamedDeclaration.getFqName does (#278).
-        if (isTypeAlias) return kotlinTypeAliasFqName(element)
+        if (isTypeAlias) return kotlinFqName(element)
 
         // Fallback 1: PyTargetExpression and similar implement PyQualifiedNameOwner directly.
         val pyOwner = pyQualifiedNameOwnerClass
@@ -163,12 +167,21 @@ object QualifiedNameUtil {
         return if (ancestorChain.isEmpty()) name else ancestorChain.joinToString("::") + "::" + name
     }
 
-    private fun kotlinTypeAliasFqName(element: PsiElement): String? = try {
-        // getFqName is null for an alias with no name (broken code)
-        element.javaClass.getMethod("getFqName").invoke(element)?.toString()
-    } catch (e: Exception) {
-        LOG.debug("Kotlin type alias fqName threw for ${element.javaClass.simpleName}: ${e.message}")
-        null
+    /**
+     * The fully qualified name of a Kotlin declaration, as `KtNamedDeclaration.getFqName` gives it, for
+     * example `kotlin.Any.toString`. Two PSI forms of one declaration (the source and the decompiled
+     * form) have the same name. Null for an element that is no `KtNamedDeclaration`, for a local
+     * declaration (one in a function) and for a declaration with no name (broken code).
+     * [getQualifiedName] uses it only for a type alias.
+     */
+    internal fun kotlinFqName(element: PsiElement): String? {
+        if (ktNamedDeclarationClass?.isInstance(element) != true) return null
+        return try {
+            element.javaClass.getMethod("getFqName").invoke(element)?.toString()
+        } catch (e: Exception) {
+            LOG.debug("Kotlin fqName threw for ${element.javaClass.simpleName}: ${e.message}")
+            null
+        }
     }
 
     private fun goFallback(element: PsiElement): String? {
