@@ -40,13 +40,13 @@ of the text.
   the runs at the limit; then, when a left-out run reached the limit, a sentence with the count and at most FLAG_IDS
   ids of these left-out runs), "By question, model and arm" (`summary_rows`), "By language, model and
   arm" and "By kind, model and arm" (`group_rows`), "Paired differences" (`paired`: each plugin arm - C, and each arm
-  of PF_BASED (PFN, PFR, PFL, PFG, PFI and PFS) - PF; after the lines of the questions of a model, an arm and a base,
-  the line `all` has the means over the questions and, for each difference, its mean and its 95 % interval from
-  `bootstrap`), "Paired differences by language" and "Paired differences by kind" (`paired_group_rows`), "Adoption"
-  (`adoption_rows`) and "Flags" (for each flag the count of the runs where it is true or above 0, and at most
-  FLAG_IDS run ids). The tables give the arms in the order of `runner.ARMS` (C, P, PS, PF, PFN, PFR, PFL, PFG, PFI,
-  PFS). Numbers: 3 decimals for scores and shares, 4 for USD, 1 for seconds and the means of counts, 0 for tokens;
-  `-` for None.
+  of PF_BASED (PFN, PFR, PFL, PFG, PFI, PFS and PFK) and arm PF with a variant (`PF-<variant>`) - PF; after the lines
+  of the questions of a model, an arm and a base, the line `all` has the means over the questions and, for each
+  difference, its mean and its 95 % interval from `bootstrap`), "Paired differences by language" and "Paired
+  differences by kind" (`paired_group_rows`), "Adoption" (`adoption_rows`) and "Flags" (for each flag the count of the
+  runs where it is true or above 0, and at most FLAG_IDS run ids). The tables give the arms in the order of
+  `runner.ARMS` (C, P, PS, PF, PFN, PFR, PFL, PFG, PFI, PFS, PFK). Numbers: 3 decimals for scores and shares, 4 for
+  USD, 1 for seconds and the means of counts, 0 for tokens; `-` for None.
   A row of the four tables by language and by kind holds the questions of one set and one value of the field `lang`
   or `family` of their keys (GROUPS). The column `set` (`set_of`) keeps the two question sets apart: `first` for a
   key of the five families of the first set (`sets.FAMILIES`), `wide` for a key of a kind of `wide.FAMILIES`. The
@@ -178,7 +178,7 @@ LEDGER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ledger")
 BENCH_IDES = tuple(benchproducts.IDES)  # the IDEs of the benchmark: their folders in `machine_ides`
 
 # The arms whose labels have the base PF too (`paired`), in the order of runner.ARMS.
-PF_BASED = ("PFN", "PFR", "PFL", "PFG", "PFI", "PFS")
+PF_BASED = ("PFN", "PFR", "PFL", "PFG", "PFI", "PFS", "PFK")
 EXCLUDED = ("invalid", "api_error", "key_leak")       # no measurement: counted, not in any mean
 ANSWER_OUTCOMES = ("ok",)                              # the score of run.json counts
 FAILED = ("timeout", "no_answer", "error")             # a run of the agent with no usable answer: f1 0, exact False
@@ -527,7 +527,7 @@ def _plugin_label(label: str) -> bool:
 
 def _arm_order(label: str) -> tuple:
     """The sort key of an arm label: the arm in the order of runner.ARMS (C, P, PS, PF, PFN, PFR, PFL, PFG, PFI,
-    PFS), then the label."""
+    PFS, PFK), then the label."""
     return runner.ARMS.index(label.split("-", 1)[0]), label
 
 
@@ -557,15 +557,17 @@ def summary_rows(records) -> list[dict]:
 def paired(records) -> list[dict]:
     """One row for each (model, plugin arm label, base label, question) where the arm and the base both have a run
     that is not EXCLUDED and not `stopped`. The base of each plugin arm label is `C`; a label whose arm is in
-    PF_BASED (`PFN<rest>`, `PFR<rest>`, `PFL<rest>`, `PFG<rest>`, `PFI<rest>` or `PFS<rest>`) also has the base
-    `PF<rest>`. For each PAIRED measure: `<m>_arm`, `<m>_base` (the means) and `<m>_diff` (arm - base)."""
+    PF_BASED (`PFN<rest>`, `PFR<rest>`, `PFL<rest>`, `PFG<rest>`, `PFI<rest>`, `PFS<rest>` or `PFK<rest>`) also has
+    the base `PF<rest>`, and so does a label of arm PF with a variant of runner.VARIANTS (`PF-<variant><rest>`). For
+    each PAIRED measure: `<m>_arm`, `<m>_base` (the means) and `<m>_diff` (arm - base)."""
     rows = {(r["question"], r["model"], r["arm_label"]): r for r in summary_rows(records) if r["runs"]}
     out = []
     for (question, model, label), row in rows.items():
         if not _plugin_label(label):
             continue
-        pf_base = label.split("-", 1)[0] in PF_BASED
-        for base_label in ["C"] + (["PF" + label[3:]] if pf_base else []):
+        variant = next((v for v in runner.VARIANTS if label == f"PF-{v}" or label.startswith(f"PF-{v}-")), None)
+        pf_rest = label[3:] if label.split("-", 1)[0] in PF_BASED else label[3 + len(variant):] if variant else None
+        for base_label in ["C"] + (["PF" + pf_rest] if pf_rest is not None else []):
             base = rows.get((question, model, base_label))
             if base is None:
                 continue
@@ -884,8 +886,8 @@ def _tables(batch: dict, rows: list[dict], keys: dict[str, dict]) -> list[str]:
         *by_group,
         "## Paired differences",
         "Arm - base, for each question of a model, an arm and a base. The base is C for each plugin arm, and also PF "
-        "for PFN, PFR, PFL, PFG, PFI and PFS. The line `all`: the means over the questions; each difference with its "
-        "bootstrap mean and 95 % interval over the questions.",
+        "for PFN, PFR, PFL, PFG, PFI, PFS, PFK and PF with a variant (for example PF-no-tool-search). The line `all`: "
+        "the means over the questions; each difference with its bootstrap mean and 95 % interval over the questions.",
         _paired_section(records),
         *paired_by_group,
         "## Adoption", _adoption_section(records),

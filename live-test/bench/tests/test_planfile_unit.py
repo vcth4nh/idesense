@@ -11,7 +11,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from bench import planfile, qfiles, wide
+from bench import planfile, qfiles, runner, wide
 from common import trees
 
 HAIKU, OPUS = "claude-haiku-5-5", "claude-opus-5-5"
@@ -145,8 +145,10 @@ class TrackedPlansTest(unittest.TestCase):
 
     def test_each_tracked_plan_has_no_problem_and_only_the_fields_of_a_plan(self):
         self.assertEqual(["dev.json", "release.json", "smoke.json", "wide-control-smoke.json", "wide-control.json",
-                          "wide-dev.json", "wide-smoke.json"], sorted(os.listdir(planfile.PLANS)))
-        for name in ("smoke", "dev", "release", "wide-control-smoke", "wide-control", "wide-smoke", "wide-dev"):
+                          "wide-dev.json", "wide-skill-smoke.json", "wide-skill.json", "wide-smoke.json"],
+                         sorted(os.listdir(planfile.PLANS)))
+        for name in ("smoke", "dev", "release", "wide-control-smoke", "wide-control", "wide-smoke", "wide-dev",
+                     "wide-skill-smoke", "wide-skill"):
             plan = self.plan(name)
             self.assertEqual([], planfile.problems(plan), name)
             self.assertEqual(list(planfile.FIELDS), list(plan), name)
@@ -217,8 +219,26 @@ class TrackedPlansTest(unittest.TestCase):
         self.assertEqual(([{"arm": "C"}, {"arm": "PF"}], [HAIKU], 3), (plan["arms"], plan["models"], plan["runs"]))
         self.assertEqual(384, len(planfile.expand(plan)))
 
+    def test_wide_skill_smoke_has_the_questions_of_wide_smoke_with_the_arms_pfk_and_pf_no_tool_search(self):
+        smoke, wide_smoke = self.plan("wide-skill-smoke"), self.plan("wide-smoke")
+        self.assertEqual((wide_smoke["rule"], wide_smoke["questions"]), (smoke["rule"], smoke["questions"]))
+        self.assertEqual(([{"arm": "PFK"}, {"arm": "PF", "variant": "no-tool-search"}], [HAIKU], 1),
+                         (smoke["arms"], smoke["models"], smoke["runs"]))
+        self.assertEqual(16, len(planfile.expand(smoke)))
+
+    def test_wide_skill_has_the_questions_of_wide_dev_with_four_arms_and_three_runs(self):
+        plan, dev = self.plan("wide-skill"), self.plan("wide-dev")
+        self.assertEqual((dev["rule"], dev["questions"]), (plan["rule"], plan["questions"]))
+        self.assertEqual(([{"arm": "C"}, {"arm": "PF"}, {"arm": "PFK"}, {"arm": "PF", "variant": "no-tool-search"}],
+                          [HAIKU], 3), (plan["arms"], plan["models"], plan["runs"]))
+        lines = planfile.expand(plan)
+        self.assertEqual(768, len(lines))
+        ids = [runner.run_id_of(runner.plan_args(line, "b")) for line in lines]
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertEqual({"C", "PF", "PFK", "PF-no-tool-search"}, {i.split("__")[1] for i in ids})
+
     def test_the_plans_of_the_wide_set_name_only_questions_of_the_wide_set(self):
-        for name in ("wide-control-smoke", "wide-control", "wide-smoke", "wide-dev"):
+        for name in ("wide-control-smoke", "wide-control", "wide-smoke", "wide-dev", "wide-skill-smoke", "wide-skill"):
             self.assertTrue(all(wide.is_wide(qfiles.load_key(q)) for q in self.plan(name)["questions"]), name)
 
 

@@ -611,7 +611,7 @@ class PfgTest(RunnerCase):
 
     def test_PFG_prompt_has_the_PFG_sentence_in_the_PF_paragraph(self):
         self.assertEqual(self.TEXT, runner.PFG_SENTENCE)
-        self.assertEqual(("PF", "PFN", "PFR", "PFL", "PFG", "PFI", "PFS"), runner.PF_ARMS)
+        self.assertEqual(("PF", "PFN", "PFR", "PFL", "PFG", "PFI", "PFS", "PFK"), runner.PF_ARMS)
         base = challenges.prompt(CHALLENGE, RECORD, ROOT)
         self.assertTrue(base.endswith("\n\n" + challenges.TAIL))
         head, sentence = base[:-len(challenges.TAIL)], runner.PF_SENTENCE.format(server=SERVER)
@@ -754,6 +754,75 @@ class PfsTest(RunnerCase):
         self.assertNotIn("route notes", err)
         self.assertNotIn("route additions", err)
         self.assertEqual(({}, []), (self.routes_now(), self.docker_calls()))
+
+
+class PfkTest(RunnerCase):
+    """Arm PFK: arm PF, and the entry script installs the skill of the plugin (BENCH_AID=skill, the aid of PS with
+    -aid skill). The prompt of arm PF, a route with no notes and no additions, and no -aid and no -variant."""
+
+    def args(self, *extra):
+        return runner._parser().parse_args(self.run_args("PFK", *extra))
+
+    def test_PFK_is_the_last_arm_of_each_arm_list(self):
+        self.assertEqual("PFK", runner.ARMS[-1])
+        self.assertEqual("PFK", runner.PLUGIN_ARMS[-1])
+        self.assertEqual("PFK", runner.PF_ARMS[-1])
+
+    def test_PFK_passes_the_argument_check(self):
+        args = self.args()
+        self.assertEqual(("PFK", None, None), (args.arm, args.aid, args.variant))
+        runner._check_args(args)
+        runner._check_args(self.args("-n", "3", "-stop-after-tools", "5", "-env-scrub"))
+
+    def test_aid_and_variant_with_PFK_raise_SetupError(self):
+        for aid in runner.AIDS:
+            with self.assertRaisesRegex(runner.SetupError, "^-aid is for arm PS only, not for arm PFK$"):
+                runner._check_args(self.args("-aid", aid))
+        for variant in runner.VARIANTS:
+            with self.assertRaisesRegex(runner.SetupError,
+                                        "^-variant is for the arms P, PS and PF, not for arm PFK$"):
+                runner._check_args(self.args("-variant", variant))
+        code, out, err = self.main(*self.run_args("PFK", "-aid", "skill"), "-dry-run")
+        self.assertEqual((2, ""), (code, out))
+        self.assertIn("-aid is for arm PS only, not for arm PFK", err)
+        self.assertEqual(({}, []), (self.routes_now(), self.docker_calls()))
+
+    def test_run_id_of_PFK(self):
+        self.assertEqual(f"{CHALLENGE['id']}__PFK__{MODEL}__1", runner.run_id_of(self.args()))
+        self.assertEqual(f"{CHALLENGE['id']}__PFK__{MODEL}__3", runner.run_id_of(self.args("-n", "3")))
+
+    def test_container_of_PFK_gets_the_aid_skill_and_of_PF_none(self):
+        pfk, pf = env_values(self.dry("PFK")), env_values(self.dry("PF"))
+        self.assertEqual(["BENCH_AID=skill"], [v for v in pfk if v.startswith("BENCH_AID=")])
+        self.assertEqual(["BENCH_AID=none"], [v for v in pf if v.startswith("BENCH_AID=")])
+        self.assertEqual([v for v in pf if v != "BENCH_AID=none"], [v for v in pfk if v != "BENCH_AID=skill"])
+        self.assertIn("BENCH_AID=skill", env_values(self.dry("PS", "-aid", "skill")))
+
+    def test_PFK_prompt_is_the_PF_prompt(self):
+        pf = prompt_of(self.dry("PF"))
+        self.assertIn(runner.PF_SENTENCE.format(server=SERVER), pf)
+        self.assertEqual(pf, prompt_of(self.dry("PFK")))
+
+    def test_prepare_gives_a_plugin_run_with_no_notes_and_no_additions(self):
+        self.assertFalse(os.path.exists(runner.ADDITIONS_FILE))
+        with mock.patch.object(runner, "NOTES_FILE", os.path.join(self.tmp, "absent-notes.json")):
+            run = runner.prepare(self.args())
+        self.assertEqual((True, None, None), (run["plugin"], run["notes"], run["additions"]))
+        self.assertEqual("--mcp-config", run["cmd"][-2])
+        self.assertIsNone(runner.route_additions(KEY, "PFK"))
+
+    def test_run_record_has_no_aid_and_the_route_has_no_notes_and_no_additions(self):
+        code, rec, _, err = self.start("PFK")
+        self.assertEqual((0, "ok", "PFK", None, None, f"{CHALLENGE['id']}__PFK__{MODEL}__1"),
+                         (code, rec["outcome"], rec["arm"], rec["aid"], rec["variant"], rec["id"]), err)
+        self.assertTrue(os.path.isdir(self.folder("PFK")))
+        routes = [c["route"] for c in self.docker_calls() if "route" in c]
+        self.assertEqual([(None, None, None)],
+                         [(route["instructions"], route["notes"], route["additions"]) for route in routes])
+        argv = self.runs_of_docker()[0]["argv"]
+        self.assertIn("BENCH_AID=skill", argv)
+        self.assertEqual(prompt_of(self.dry("PF")), prompt_of(argv))
+        self.assertEqual({}, self.routes_now())
 
 
 class GuideTest(RunnerCase):

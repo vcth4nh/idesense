@@ -408,10 +408,12 @@ run number. The tracked plans:
 | `wide-control` | Arm `C` on each question of the wide set, three runs |
 | `wide-smoke` | The first batch of the wide set with the plugin: the arms `C` and `PF` on the questions of `wide-control-smoke` |
 | `wide-dev` | The arms `C` and `PF` on each question of the wide set, three runs |
+| `wide-skill-smoke` | The first batch of the wide set with the skill: the arms `PFK` and `PF` with the variant `no-tool-search` on the questions of `wide-smoke` |
+| `wide-skill` | The arms `C`, `PF`, `PFK` and `PF` with the variant `no-tool-search` on each question of the wide set, three runs |
 
 The `rule` of each plan says how it chose its questions. `./live-test/run.py bench planfile check
-smoke dev release wide-control-smoke wide-control wide-smoke wide-dev` prints the run count of each
-plan, or its problems.
+smoke dev release wide-control-smoke wide-control wide-smoke wide-dev wide-skill-smoke wide-skill`
+prints the run count of each plan, or its problems.
 
 ## Runs
 
@@ -567,8 +569,8 @@ Before a batch on a data root that exists, do these checks in this order:
    `common/benchproducts.py`). A product with no test baseline runs its check command in place
    of the tests. One measurement on the machine of the maintainers took about 5 minutes for one
    product. The image also holds a copy of the skill folder of the plugin, so a change of the
-   skill files needs a new build before a batch with the aid `skill` (until then, the gate check
-   `aid skill` fails). Arm `C` does not use that copy.
+   skill files needs a new build before a batch with the aid `skill` or with arm `PFK` (until
+   then, the gate check `aid skill` fails). Arm `C` does not use that copy.
 5. The proxy runs, and `./live-test/run.py bench runner handshake -product <product>` exits 0 for
    each product of the call (step 8 of "Setup from zero").
 
@@ -637,8 +639,9 @@ flock -n "$B/state/lock" true && docker rm -f <name>
 ### A batch of the wide set with arm PF
 
 The products of the wide set have more than one kind of benchmark IDE (the field `ide` in
-`bench/products.json`). One batch of `wide-smoke` or `wide-dev` runs in one call for each kind,
-one kind at a time, with the same batch name in each call.
+`bench/products.json`). One batch of a plan of the wide set with a plugin arm (`wide-smoke`,
+`wide-dev`, `wide-skill-smoke` or `wide-skill`) runs in one call for each kind, one kind at a
+time, with the same batch name in each call.
 
 1. Commit the change, then `./live-test/run.py bench build`. The last line names the zip
    `idesense-<version>.zip`.
@@ -665,6 +668,11 @@ one kind at a time, with the same batch name in each call.
 Run `wide-smoke` first. Read the transcript of one run of arm `C` and one of arm `PF`
 (`transcript.jsonl` in its run folder): the `PF` agent called the IDE, and each answer has a
 score. Then run `wide-dev` with a new batch name.
+
+A batch with arm `PFK` (for example `wide-skill-smoke` or `wide-skill`) uses the copy of the skill
+folder in each image. Before it, run `./live-test/run.py bench images gate <product>` for each
+product of the batch. After a change of the skill files, the checks `aid skill <tree>` of the gate
+fail until a new build of the image (`./live-test/run.py bench images build <product>`).
 
 ### A release batch
 

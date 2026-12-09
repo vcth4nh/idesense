@@ -1,6 +1,6 @@
 """One run of the agent benchmark: Claude Code in print mode in a product container answers one question.
 
-    python3 -m bench.runner run -question <name> -arm <C|P|PS|PF|PFN|PFR|PFL|PFG|PFI|PFS>
+    python3 -m bench.runner run -question <name> -arm <C|P|PS|PF|PFN|PFR|PFL|PFG|PFI|PFS|PFK>
         -model <model> -batch <name> [-aid skill|rule] [-variant instructions|no-tool-search|guide]
         [-stop-after-tools N] [-no-tools] [-env-scrub] [-n <run number>] [-plugin-version <text>] [-dry-run]
         (run from live-test)
@@ -28,7 +28,9 @@ the target declaration. A row object has `file`, `line`, `column`, `preview`, `u
 never `match`. With no usable entry for the question, a `PFR` or `PFL` run does not start. `PFG` is `PF` with
 PFG_SENTENCE after PF_SENTENCE in the same paragraph, and its route has no notes and no additions. `PFI` is `PF`, and
 its route has the note PFG_SENTENCE for ADDITION_TOOL, with no read of NOTES_FILE and no additions. `PFS` is `PF`
-with PFS_SENTENCE after PF_SENTENCE in the same paragraph, and its route has no notes and no additions. `-no-tools`
+with PFS_SENTENCE after PF_SENTENCE in the same paragraph, and its route has no notes and no additions. `PFK` is `PF`,
+and the entry script installs the skill of the plugin (`BENCH_AID=skill`, the aid of `PS` with `-aid skill`); its
+route has no notes and no additions. `PFK` takes no `-aid`, so the field `aid` of its `run.json` is null. `-no-tools`
 (arm C only) adds `--tools ""` (the memory probe). `-variant instructions` gives the route the text INSTRUCTIONS;
 `-variant no-tool-search` sets `ENABLE_TOOL_SEARCH=false` (arms P, PS and PF). `-variant guide` (arms P, PS and PF)
 gives the route the text GUIDE_INSTRUCTIONS and changes no other part of the run. `-stop-after-tools N` kills the
@@ -42,8 +44,8 @@ the project of the route and the slot that the entry script keeps (`BENCH_SLOT`)
 `IMAGES/<product>.json` (`id`; `server_name`, a text or null; `slots`); its slot of the tree must equal the slot of
 `slots.json`. A plugin arm needs a product of IDE_URLS (a product of `common.benchproducts` with a benchmark IDE) and
 an image record with a server name; else no run starts. Arm C needs neither. The docker command: `docker run` with
-CONTAINER_FLAGS, `--name run-<hex>`, `-e BENCH_SLOT=<slot id>`,
-`-e BENCH_AID=<aid or none>`, `-e <the variable of the secret>` (`claude_code.secret_env` by the login kind
+CONTAINER_FLAGS, `--name run-<hex>`, `-e BENCH_SLOT=<slot id>`, `-e BENCH_AID=<aid or none>` (`skill` for arm `PFK`),
+`-e <the variable of the secret>` (`claude_code.secret_env` by the login kind
 `settings.login()`: ANTHROPIC_API_KEY for `api-key`, CLAUDE_CODE_OAUTH_TOKEN for `subscription`; the name only: the
 value is in the environment of the docker process and never in a command line or a file), the image id, then the
 arguments of `claude` (`claude_code.flags`). A plugin arm adds `--mcp-config` and the JSON of `claude_code.mcp_config`
@@ -221,9 +223,9 @@ MODEL_POLL = 15
 WALL_LIMIT = 30 * 60
 HANDSHAKE_LIMIT = 120
 
-ARMS = ("C", "P", "PS", "PF", "PFN", "PFR", "PFL", "PFG", "PFI", "PFS")
-PLUGIN_ARMS = ("P", "PS", "PF", "PFN", "PFR", "PFL", "PFG", "PFI", "PFS")
-PF_ARMS = ("PF", "PFN", "PFR", "PFL", "PFG", "PFI", "PFS")   # the arms with PF_SENTENCE in the prompt
+ARMS = ("C", "P", "PS", "PF", "PFN", "PFR", "PFL", "PFG", "PFI", "PFS", "PFK")
+PLUGIN_ARMS = ("P", "PS", "PF", "PFN", "PFR", "PFL", "PFG", "PFI", "PFS", "PFK")
+PF_ARMS = ("PF", "PFN", "PFR", "PFL", "PFG", "PFI", "PFS", "PFK")   # the arms with PF_SENTENCE in the prompt
 ADDITIONS_FILE = os.path.join(trees.BENCH, "additions.json")
 ADDITION_TOOL = "ide_find_usages"
 ADDITION_FORMS = {"PFR": "rows", "PFL": "field"}
@@ -501,7 +503,8 @@ def prepare(args) -> dict:
     additions = route_additions(key, args.arm)
     token = proxy.new_token() if plugin else None
     name = "run-" + secrets.token_hex(6)
-    env = ["-e", f"BENCH_SLOT={slot['slot']}", "-e", f"BENCH_AID={args.aid or 'none'}", "-e", claude_code.secret_name()]
+    aid = args.aid or {"PFK": "skill"}.get(args.arm, "none")  # arm PFK: the aid skill, with no -aid
+    env = ["-e", f"BENCH_SLOT={slot['slot']}", "-e", f"BENCH_AID={aid}", "-e", claude_code.secret_name()]
     if args.variant == "no-tool-search":
         env += ["-e", claude_code.NO_TOOL_SEARCH]
     if args.env_scrub:
