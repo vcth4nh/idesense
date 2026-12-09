@@ -2,14 +2,14 @@
 {"id":"def-Rectangle.area-decl","result":{"column":9,"enclosingScope":null,"file":"src/normal.py","kind":"METHOD","line":48,"name":"area","qualifiedName":"normal.Rectangle.area"}}
 {"id":"def-Shape.describe-decl","result":{"column":9,"enclosingScope":null,"file":"src/normal.py","kind":"METHOD","line":28,"name":"describe","qualifiedName":"normal.Shape.describe"}}
 {"id":"def-abstractmethod-decorator","result":{"enclosingScope":null,"file":"abc.py","kind":"FUNCTION","name":"abstractmethod","qualifiedName":"abc.abstractmethod"}}
-{"id":"def-classify-Shape-kind","result":{"column":9,"enclosingScope":null,"file":"src/quirks.py","kind":"VARIABLE","line":133,"name":"kind","qualifiedName":"quirks.classify_shape"}}
+{"id":"def-classify-Shape-kind","result":{"column":9,"enclosingScope":["classify_shape"],"file":"src/quirks.py","kind":"VARIABLE","line":133,"name":"kind","qualifiedName":null}}
 {"id":"def-dict-dispatch-int","result":{"enclosingScope":null,"file":"builtins.pyi","kind":"CLASS","name":"int","qualifiedName":"builtins.int"}}
 {"id":"def-int-builtin-via-rebinding-rhs","result":{"enclosingScope":null,"file":"builtins.pyi","kind":"CLASS","name":"int","qualifiedName":"builtins.int"}}
 {"id":"def-lambda-wrap-int","result":{"enclosingScope":null,"file":"builtins.pyi","kind":"METHOD","name":"__new__","qualifiedName":"builtins.int.__new__"}}
 {"id":"def-list-indexing-int","result":{"enclosingScope":null,"file":"builtins.pyi","kind":"CLASS","name":"int","qualifiedName":"builtins.int"}}
 {"id":"def-make-default-shapes-decl","result":{"column":5,"enclosingScope":null,"file":"src/normal.py","kind":"FUNCTION","line":84,"name":"make_default_shapes","qualifiedName":"normal.make_default_shapes"}}
 {"id":"def-multiple-assign-b","result":{"enclosingScope":null,"file":"builtins.pyi","kind":"METHOD","name":"__new__","qualifiedName":"builtins.int.__new__"}}
-{"id":"def-nested-return-fn","result":{"column":9,"enclosingScope":null,"file":"src/quirks.py","kind":"FUNCTION","line":99,"name":"get_coercer","qualifiedName":"quirks.quirk_nested_return"}}
+{"id":"def-nested-return-fn","result":{"column":9,"enclosingScope":["quirk_nested_return"],"file":"src/quirks.py","kind":"FUNCTION","line":99,"name":"get_coercer","qualifiedName":null}}
 {"id":"def-quirk-rebound-fn","result":{"enclosingScope":null,"file":"builtins.pyi","kind":"METHOD","name":"__new__","qualifiedName":"builtins.int.__new__"}}
 {"id":"def-super-init","result":{"enclosingScope":null,"file":"builtins.pyi","kind":"METHOD","name":"__init__","qualifiedName":"builtins.super.__init__"}}
-{"id":"def-walrus-result","result":{"column":9,"enclosingScope":null,"file":"src/quirks.py","kind":"VARIABLE","line":86,"name":"result","qualifiedName":"quirks.quirk_walrus"}}
+{"id":"def-walrus-result","result":{"column":9,"enclosingScope":["quirk_walrus"],"file":"src/quirks.py","kind":"VARIABLE","line":86,"name":"result","qualifiedName":null}}

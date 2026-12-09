@@ -160,7 +160,22 @@ repository, and an entry here.
   `KtClassOrObject`, `KtFunction`, `KtProperty` and `KtSimpleNameExpression` and has no code for
   `KtTypeAlias` (`plugins/Kotlin/lib/modules/intellij.kotlin.base.codeInsight.jar`, IU-263.7307.200).
   With the name, an agent can tell the alias from another declaration of the same name (#278)
-  (`QualifiedNameUtil.kotlinTypeAliasFqName`, which reads `KtNamedDeclaration.getFqName`).
+  (`QualifiedNameUtil.kotlinFqName`, which reads `KtNamedDeclaration.getFqName`).
+- **The qualified name of a Python variable.** For a variable at module level or in a class body (a
+  `PyTargetExpression`), the tool gives the dotted name of `PyQualifiedNameOwner.getQualifiedName()`:
+  `beets.__version__`, `enums.Channel.ALPHA`. The IDE gives no name: Copy Reference copies the path
+  and the line (`beets/__init__.py:13`, `src/enums.py:8`; PY-263.7307.329), because
+  `PyQualifiedNameProvider` names only a `PyClass` and a `PyFunction`
+  (`intellij.python.community.impl.jar`, build 262.8665). With the name, an agent can tell a class
+  attribute from an attribute of the same name in another class (#176) (`QualifiedNameUtil`, the
+  fallback for `PyQualifiedNameOwner`). An instance attribute (`self.x`) and a local variable get no
+  name.
+- **`ide_file_structure`: the line of a node that a Rust macro call makes.** The tool gives the line
+  of the macro call: the line of the navigation element of the node, when that element is in the
+  outlined file (`FileStructureTool.lineOf`). The Structure tool window of RustRover shows such a
+  node, but a click or Return on it does not move the caret, and the navigation bar shows a file of
+  the macro expansions (RR-263.7307.313). The node has no line of its own in a source file. Go to
+  Symbol of RustRover goes to the macro call for the same item (#190).
 - **`ide_file_structure`: the name `{}`.** The JavaScript structure view gives no text to an object
   literal that is not the right side of an assignment, for example an object in an array
   (`JSStructureItemPresentation.buildPresentationForElement`,

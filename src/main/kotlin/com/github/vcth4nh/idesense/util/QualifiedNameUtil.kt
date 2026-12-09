@@ -5,6 +5,7 @@ import com.intellij.ide.actions.QualifiedNameProvider
 import com.intellij.openapi.diagnostic.logger
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
+import com.intellij.psi.PsiNameIdentifierOwner
 import com.intellij.psi.util.PsiTreeUtil
 
 object QualifiedNameUtil {
@@ -46,17 +47,39 @@ object QualifiedNameUtil {
         try { Class.forName("org.jetbrains.kotlin.psi.KtTypeAlias") } catch (_: ClassNotFoundException) { null }
     }
 
+    private val ktNamedDeclarationClass: Class<*>? by lazy {
+        try { Class.forName("org.jetbrains.kotlin.psi.KtNamedDeclaration") } catch (_: ClassNotFoundException) { null }
+    }
+
     private val rsNamedElementClass: Class<*>? by lazy {
         try { Class.forName("org.rust.lang.core.psi.ext.RsNamedElement") } catch (_: ClassNotFoundException) { null }
     }
 
+    // The Rust declarations that are local to a function or are a generic parameter. RsQualifiedNameProvider
+    // names none of them, and RsGenericParameter covers the type, the lifetime and the const parameters.
+    private val rsLocalDeclarationClasses: List<Class<*>> by lazy {
+        listOf(
+            "org.rust.lang.core.psi.RsPatBinding",
+            "org.rust.lang.core.psi.RsSelfParameter",
+            "org.rust.lang.core.psi.ext.RsGenericParameter",
+            "org.rust.lang.core.psi.RsLabelDecl",
+            "org.rust.lang.core.psi.RsMacroBinding",
+            "org.rust.lang.core.psi.RsFormatMacroArg",
+        ).mapNotNull { try { Class.forName(it) } catch (_: ClassNotFoundException) { null } }
+    }
+
     /**
      * Returns the qualified name of [element] using the IDE's QualifiedNameProvider extension point.
+     * A declaration with a name identifier, a class, a file and a Kotlin type alias go to the providers
+     * alone, as in Copy Reference. Another element, for example the token at a position, walks up
+     * through its parents to the first element that a provider names.
      * Falls back (in order) to:
-     *  - PyCharm's PyQualifiedNameOwner (covers PyTargetExpression cases the upstream provider misses)
-     *  - Go: builds package.Function / package.Receiver.Method via reflection on GoFile + GoMethodDeclaration
-     *  - Rust: walks PSI ancestors joining names with ::
      *  - Kotlin type alias: the fully qualified name of the Kotlin PSI (#278)
+     *  - PyCharm's PyQualifiedNameOwner: a variable at module level or in a class body (PyTargetExpression),
+     *    which PyQualifiedNameProvider does not name
+     *  - Go: builds package.Function / package.Receiver.Method via reflection on GoFile + GoMethodDeclaration
+     *  - Rust: walks PSI ancestors joining names with ::, but not for a declaration that is local to a
+     *    function or is a generic parameter
      *
      * Must be called inside a read action.
      *
@@ -70,8 +93,14 @@ object QualifiedNameUtil {
         // (QualifiedNameProviderUtil.getQualifiedName). For a class with no name of its own (an
         // anonymous or a local class), the walk gave the name of a parent: the method that holds the
         // class, or a method that a reference above it resolves to (#304, #176).
+        // A declaration with a name identifier also goes to the providers alone, then to the fallbacks.
+        // When no provider named it, the walk gave it the name of a parent: a local variable or a
+        // parameter, a nested function or a method of a local class got the name of the outer function,
+        // a Python class attribute the name of its class (#176, #226). An element with no name
+        // identifier, for example a token or an anonymous function, still walks.
         val isTypeAlias = ktTypeAliasClass?.isInstance(element) == true
-        val candidates = if (element is PsiFile || isTypeAlias || ClassLikePsi.isClassLike(element)) sequenceOf(element)
+        val isNamedDeclaration = element is PsiNameIdentifierOwner && element.nameIdentifier != null
+        val candidates = if (element is PsiFile || isTypeAlias || ClassLikePsi.isClassLike(element) || isNamedDeclaration) sequenceOf(element)
             else generateSequence(element) { it.parent }.takeWhile { it !is PsiFile }
         for (candidate in candidates) {
             for (provider in QualifiedNameProvider.EP_NAME.extensionList) {
@@ -90,7 +119,7 @@ object QualifiedNameUtil {
 
         // Fallback 0: Kotlin type alias. The IDE gives no name (KotlinQualifiedNameProvider has no case
         // for KtTypeAlias); the tool gives package + name, as KtNamedDeclaration.getFqName does (#278).
-        if (isTypeAlias) return kotlinTypeAliasFqName(element)
+        if (isTypeAlias) return kotlinFqName(element)
 
         // Fallback 1: PyTargetExpression and similar implement PyQualifiedNameOwner directly.
         val pyOwner = pyQualifiedNameOwnerClass
@@ -138,12 +167,21 @@ object QualifiedNameUtil {
         return if (ancestorChain.isEmpty()) name else ancestorChain.joinToString("::") + "::" + name
     }
 
-    private fun kotlinTypeAliasFqName(element: PsiElement): String? = try {
-        // getFqName is null for an alias with no name (broken code)
-        element.javaClass.getMethod("getFqName").invoke(element)?.toString()
-    } catch (e: Exception) {
-        LOG.debug("Kotlin type alias fqName threw for ${element.javaClass.simpleName}: ${e.message}")
-        null
+    /**
+     * The fully qualified name of a Kotlin declaration, as `KtNamedDeclaration.getFqName` gives it, for
+     * example `kotlin.Any.toString`. Two PSI forms of one declaration (the source and the decompiled
+     * form) have the same name. Null for an element that is no `KtNamedDeclaration`, for a local
+     * declaration (one in a function) and for a declaration with no name (broken code).
+     * [getQualifiedName] uses it only for a type alias.
+     */
+    internal fun kotlinFqName(element: PsiElement): String? {
+        if (ktNamedDeclarationClass?.isInstance(element) != true) return null
+        return try {
+            element.javaClass.getMethod("getFqName").invoke(element)?.toString()
+        } catch (e: Exception) {
+            LOG.debug("Kotlin fqName threw for ${element.javaClass.simpleName}: ${e.message}")
+            null
+        }
     }
 
     private fun goFallback(element: PsiElement): String? {
@@ -187,6 +225,9 @@ object QualifiedNameUtil {
         // The name of a file element is its file name ("pathutil.rs"), so no module path can be
         // built from it. Only the provider knows the path of a module file (#187).
         if (element is PsiFile) return null
+        // A `let` binding, a parameter, a generic parameter, a label or a macro binding gets no name, as
+        // in Copy Reference. The names of its parents (crate::outer::x) make no Rust path (#176).
+        if (rsLocalDeclarationClasses.any { it.isInstance(element) }) return null
         val namedElementClass = rsNamedElementClass ?: return null
         if (!namedElementClass.isInstance(element)) return null
         return try {

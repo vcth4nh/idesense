@@ -4,18 +4,32 @@ import com.github.vcth4nh.idesense.server.models.ContentBlock
 import com.github.vcth4nh.idesense.testutil.JAVA_PROJECT_DESCRIPTOR
 import com.github.vcth4nh.idesense.tools.models.TypeHierarchyResult
 import com.github.vcth4nh.idesense.tools.navigation.TypeHierarchyTool
+import com.intellij.ide.actions.QualifiedNameProvider
+import com.intellij.lang.Language
 import com.intellij.openapi.application.ReadAction
+import com.intellij.openapi.fileTypes.PlainTextLanguage
+import com.intellij.openapi.project.Project
 import com.intellij.psi.PsiAnonymousClass
+import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiJavaFile
+import com.intellij.psi.PsiNameIdentifierOwner
+import com.intellij.psi.PsiVariable
 import com.intellij.psi.util.PsiTreeUtil
+import com.intellij.testFramework.ExtensionTestUtil
 import com.intellij.testFramework.LightProjectDescriptor
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
+import com.jetbrains.python.psi.PyQualifiedNameOwner
+import io.mockk.every
+import io.mockk.mockk
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.jetbrains.kotlin.psi.KtClassOrObject
+import org.jetbrains.kotlin.psi.KtNamedDeclaration
 import org.jetbrains.kotlin.psi.KtObjectDeclaration
+import org.rust.lang.core.psi.RsPatBinding
+import org.rust.lang.core.psi.ext.RsNamedElement
 
 /**
  * Overrides [getProjectDescriptor] so the test runtime brings a mock JDK onto the classpath.
@@ -418,7 +432,160 @@ class QualifiedNameUtilTest : BasePlatformTestCase() {
         assertEquals(listOf("Maker", "make"), subtype.enclosingScope)
     }
 
-    fun testPythonInstanceAttributeViaPyQualifiedNameOwnerFallback() {
+    fun testJavaLocalVariableAndParameterHaveNoQualifiedName() {
+        // #176: the walk to the parents gave a parameter, a local variable and a lambda parameter the
+        // name of their method. JavaQualifiedNameProvider names no local variable and no parameter.
+        val file = myFixture.configureByText(
+            "Counter.java",
+            """
+            package com.example;
+            import java.util.function.IntUnaryOperator;
+            public class Counter {
+                int next(int count) {
+                    int total = count + 1;
+                    IntUnaryOperator step = delta -> delta + total;
+                    return step.applyAsInt(total);
+                }
+            }
+            """.trimIndent()
+        )
+
+        val names = ReadAction.compute<List<String?>, Throwable> {
+            val variables = PsiTreeUtil.findChildrenOfType(file, PsiVariable::class.java)
+            listOf("count", "total", "delta").map { name ->
+                QualifiedNameUtil.getQualifiedName(variables.single { it.name == name })
+            }
+        }
+
+        assertEquals(listOf(null, null, null), names)
+    }
+
+    fun testKotlinLocalDeclarationsHaveNoQualifiedName() {
+        // #176, #226: KotlinQualifiedNameProvider names a function or a property by its member in the
+        // light class, and a local declaration has none. The walk gave a local function, a local
+        // variable and a parameter the name of the outer function.
+        val file = myFixture.configureByText(
+            "KOuter.kt",
+            """
+            package com.example
+
+            class KOuter {
+                fun outer(limit: Int): Int {
+                    fun inner(x: Int) = x + limit
+                    val local = inner(1)
+                    return local
+                }
+            }
+            """.trimIndent()
+        )
+
+        val names = ReadAction.compute<List<String?>, Throwable> {
+            val declarations = PsiTreeUtil.findChildrenOfType(file, KtNamedDeclaration::class.java)
+            listOf("inner", "local", "limit", "outer").map { name ->
+                QualifiedNameUtil.getQualifiedName(declarations.single { it.name == name })
+            }
+        }
+
+        assertEquals(listOf(null, null, null), names.take(3))
+        assertTrue("A member function keeps its name, got: '${names[3]}'", names[3]!!.contains("KOuter#outer"))
+    }
+
+    fun testANameTokenGetsTheNameOfItsDeclaration() {
+        // An element that is no declaration, for example the token at a position, still walks to the
+        // declaration around it.
+        val file = myFixture.configureByText(
+            "Bar.kt",
+            """
+            package com.example
+
+            class Bar {
+                fun baz() {}
+            }
+            """.trimIndent()
+        )
+
+        val result = ReadAction.compute<String?, Throwable> {
+            QualifiedNameUtil.getQualifiedName(file.findElementAt(file.text.indexOf("baz"))!!)
+        }
+
+        assertTrue("got: '$result'", result != null && result.contains("Bar#baz"))
+    }
+
+    fun testAPythonNestedFunctionHasNoQualifiedName() {
+        // #226, #176: PyQualifiedNameProvider gives PyFunction.getQualifiedName and PyClass.getQualifiedName,
+        // which are null for a function in a function and for a method of a class in a function. The
+        // walk gave the name of the outer function. The provider of the test plays that part.
+        val outer = pythonDeclaration("user_query", qualifiedName = "beets.importer.stages.user_query", parent = null)
+        val body = mockk<PsiElement>(relaxed = true) { every { parent } returns outer }
+        val nested = pythonDeclaration("emitter", qualifiedName = null, parent = body)
+        leaveOneProviderThatNames(outer to "beets.importer.stages.user_query")
+
+        assertNull(QualifiedNameUtil.getQualifiedName(nested))
+    }
+
+    fun testAPythonClassAttributeGetsTheQualifiedNameOfItsTarget() {
+        // #176: the provider gives no name for a PyTargetExpression. The walk gave the name of the class,
+        // so fallback 1 (PyQualifiedNameOwner.getQualifiedName) did not run.
+        val channel = pythonDeclaration("Channel", qualifiedName = "enums.Channel", parent = null)
+        val assignment = mockk<PsiElement>(relaxed = true) { every { parent } returns channel }
+        val alpha = pythonDeclaration("ALPHA", qualifiedName = "enums.Channel.ALPHA", parent = assignment)
+        leaveOneProviderThatNames(channel to "enums.Channel")
+
+        assertEquals("enums.Channel.ALPHA", QualifiedNameUtil.getQualifiedName(alpha))
+    }
+
+    fun testARustLetBindingHasNoQualifiedName() {
+        // #176: RsQualifiedNameProvider names no RsPatBinding, so the Rust fallback built a name from the
+        // names of the parents (crate::outer::x), which is no Rust path. Copy Reference gives no name.
+        val outer = rustDeclaration<RsNamedElement>("outer", parent = null)
+        val body = mockk<PsiElement>(relaxed = true) { every { parent } returns outer }
+        val binding = rustDeclaration<RsPatBinding>("x", parent = body)
+        leaveOneProviderThatNames()
+
+        assertNull(QualifiedNameUtil.getQualifiedName(binding))
+    }
+
+    fun testARustItemThatNoProviderNamesGetsTheNameOfTheRustFallback() {
+        // An element that is no local declaration keeps the name of the Rust fallback.
+        val module = rustDeclaration<RsNamedElement>("quirks", parent = null)
+        val item = rustDeclaration<RsNamedElement>("IntCoercer", parent = module)
+        leaveOneProviderThatNames()
+
+        assertEquals("crate::quirks::IntCoercer", QualifiedNameUtil.getQualifiedName(item))
+    }
+
+    /** A Rust declaration with a name identifier. */
+    private inline fun <reified T : RsNamedElement> rustDeclaration(name: String, parent: PsiElement?): T =
+        mockk<T>(null, true, PsiNameIdentifierOwner::class).also {
+            every { it.name } returns name
+            every { (it as PsiNameIdentifierOwner).nameIdentifier } returns mockk(relaxed = true)
+            every { it.parent } returns parent
+            every { it.language } returns mockk<Language> { every { id } returns "Rust" }
+        }
+
+    /** A Python declaration with a name identifier, as a PyFunction, a PyClass and a PyTargetExpression have. */
+    private fun pythonDeclaration(name: String, qualifiedName: String?, parent: PsiElement?): PsiNameIdentifierOwner =
+        mockk<PsiNameIdentifierOwner>(null, true, PyQualifiedNameOwner::class).also {
+            every { it.name } returns name
+            every { it.nameIdentifier } returns mockk(relaxed = true)
+            every { it.parent } returns parent
+            every { it.language } returns PlainTextLanguage.INSTANCE
+            every { (it as PyQualifiedNameOwner).getQualifiedName() } returns qualifiedName
+        }
+
+    /** Masks the providers with one that names [named] only, as PyQualifiedNameProvider names a class or a function. */
+    private fun leaveOneProviderThatNames(vararg named: Pair<PsiElement, String>) {
+        val provider = object : QualifiedNameProvider {
+            override fun getQualifiedName(element: PsiElement): String? = named.firstOrNull { it.first === element }?.second
+            override fun qualifiedNameToElement(fqn: String, project: Project): PsiElement? = null
+            override fun adjustElementToCopy(element: PsiElement): PsiElement? = null
+        }
+        ExtensionTestUtil.maskExtensions(QualifiedNameProvider.EP_NAME, listOf(provider), testRootDisposable)
+    }
+
+    fun testPythonClassAttributeViaPyQualifiedNameOwnerFallback() {
+        // The scope owner of a class attribute is its class, so PyTargetExpression.getQualifiedName gives
+        // <module>.<Class>.<name>. An instance attribute (self.text) gets null: its scope owner is the method.
         // Skip if Python plugin not in the test platform — guard with a runtime class lookup.
         val pyTargetExpression = try {
             Class.forName("com.jetbrains.python.psi.PyTargetExpression")
@@ -430,8 +597,7 @@ class QualifiedNameUtilTest : BasePlatformTestCase() {
             "template.py",
             """
             class Template:
-                def __init__(self, text):
-                    self.text = text
+                text = ""
             """.trimIndent()
         )
 
@@ -440,7 +606,7 @@ class QualifiedNameUtilTest : BasePlatformTestCase() {
             com.intellij.psi.util.PsiTreeUtil.findChildrenOfType(file, pyTargetExpression as Class<com.intellij.psi.PsiElement>)
                 .firstOrNull { (it as Any).javaClass.getMethod("getName").invoke(it) == "text" }
         }
-        assertNotNull("Should locate self.text PyTargetExpression", targetExpr)
+        assertNotNull("Should locate the class attribute text", targetExpr)
 
         val result = ReadAction.compute<String?, Throwable> {
             QualifiedNameUtil.getQualifiedName(targetExpr!!)

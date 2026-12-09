@@ -85,6 +85,20 @@ The changelog of the older project, from before the rebrand to IdeSense, is in
   were `ruff_macros::map_codes`. The same rule applies in WebStorm: `ide_find_symbol` now also gives
   a symbol that a JSDoc comment declares, for example `@function cast`, at the start of the comment,
   as Go to Symbol lists it and goes to it (#188).
+- A declaration that no `QualifiedNameProvider` of the IDE names has `qualifiedName` `null`, for
+  example a local variable, a parameter, a type parameter, a nested or local function, a method of a
+  class in a Python function, or a property of a JavaScript object literal in the argument of a
+  call. Copy Reference of the IDE also gives no qualified name for it. Before, its `qualifiedName`
+  was the name of a parent element: the function or the class around it, or the variable that holds
+  the result of a call around it. A Python class attribute gets its own qualified name, for example
+  `enums.Channel.ALPHA`. Before, it got the name of its class. Each tool that gives a
+  `qualifiedName` changes, and so does the name of a base declaration in a note of
+  `ide_find_usages`. `ide_find_definition`, `ide_call_hierarchy` and the `symbol` of
+  `ide_explain_symbol` give an `enclosingScope` for a declaration with no qualified name
+  (#176, #226).
+- `ide_find_super_methods` gives each super method in a chain of Kotlin local classes. Before, it
+  gave only the first one, because the methods of two local classes had the same key in the walk
+  (#176).
 
 ## [2.2.1] - 2026-12-02
 
