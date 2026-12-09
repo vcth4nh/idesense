@@ -18,6 +18,7 @@ import com.github.vcth4nh.idesense.tools.navigation.FileStructureTool
 import com.github.vcth4nh.idesense.tools.navigation.FindImplementationsTool
 import com.github.vcth4nh.idesense.tools.navigation.FindUsagesTool
 import com.github.vcth4nh.idesense.tools.navigation.ReadFileTool
+import com.github.vcth4nh.idesense.tools.project.GetIndexStatusTool
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.extensions.LoadingOrder
 import com.intellij.openapi.progress.ProgressManager
@@ -398,8 +399,7 @@ class SmartReadActionTest : BasePlatformTestCase() {
         assertFalse("The call ended during the file scan", endedDuringTheScan)
     }
 
-    // The limit covers the wait for a file scan too, and the error names the scan: during a file
-    // scan ide_index_status shows isDumbMode: false.
+    // This scan runs outside dumb mode. A scan can also overlap dumb mode.
     fun testCallGivesIndexNotReadyWhenAFileScanOutlastsTheWaitLimit() {
         val args = positionOf(SHAPE_FILE, "area")
         var outcome: Result<ToolCallResult>? = null
@@ -420,6 +420,9 @@ class SmartReadActionTest : BasePlatformTestCase() {
         val error = outcome!!.exceptionOrNull()
         assertTrue("Expected index_not_ready, got $outcome", error is IndexNotReadyException)
         assertTrue("The error names the file scan: ${error!!.message}", error.message!!.contains("file scan"))
+        assertTrue(error.message, error.message!!.contains("even when ide_index_status shows isDumbMode: false"))
+        val description = GetIndexStatusTool().description
+        assertTrue(description, description.contains("even when isDumbMode is false"))
         assertTrue("The scan held until the end of the call", scanHeld)
     }
 

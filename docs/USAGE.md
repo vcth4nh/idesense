@@ -621,10 +621,10 @@ ambiguous name returns a `candidates` list instead of guessing.
 
 ### ide_index_status
 
-Checks if the IDE is in dumb mode (indexing) or smart mode.
+Reports whether the IDE is in dumb mode.
 
 **Use when:**
-- Checking if index-dependent operations will work
+- Checking whether dumb mode is blocking an index-dependent tool
 - Waiting for indexing to complete
 
 **Parameters:**
@@ -1845,4 +1845,4 @@ Before calling index-dependent tools, you can check the index status:
 
 If `isDumbMode` is `true`, wait and retry later.
 
-After its dumb mode check, a tool that needs the index starts its search, and starts it again, only in smart mode: it waits for the end of a dumb mode or of a scan of the files, and it returns `index_not_ready` when the wait comes to 10 seconds. The analysis of `ide_diagnostics` does not wait. The rename or move of `ide_refactor_rename` and `ide_move_file` starts only after the end of a dumb mode (a scan of the files does not stop it), with the same limit, and the tool returns `index_not_ready` when the IDE enters dumb mode during the rename or move and the element keeps its old name or the file does not move. During a scan of the files `isDumbMode` is `false`, but such a call can still return `index_not_ready`: wait and retry later.
+After its dumb mode check, a tool that needs the index starts its search, and starts it again, only in smart mode: it waits for the end of a dumb mode or of a scan of the files, and it returns `index_not_ready` when the wait comes to 10 seconds. The analysis of `ide_diagnostics` does not wait. The rename or move of `ide_refactor_rename` and `ide_move_file` starts only after the end of a dumb mode (a scan of the files does not stop it), with the same limit, and the tool returns `index_not_ready` when the IDE enters dumb mode during the rename or move and the element keeps its old name or the file does not move. A file scan can cause `index_not_ready` even when `isDumbMode` is `false`. Wait and retry later.
