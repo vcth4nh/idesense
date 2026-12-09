@@ -173,6 +173,7 @@
       "go/vt/vterrors/vterrors.go:260"
     ],
     "not_counted": [
+      "go/hack/compat.go:22",
       "go/mysql/binlog/binlog_json.go:61"
     ]
   },
@@ -184,6 +185,7 @@
   "source": "A Go program builds a call graph by variable type analysis (VTA) on the SSA form of the package `go/mysql/binlog` and its imports, and walks it from `ParseBinaryJSON`; the walk follows only the branch that a constant argument selects, and a function value that a library call gets counts as called: 33 functions besides the subject, and 158 without this pruning. The second method runs the real code: a driver with Go coverage calls only `ParseBinaryJSON` on 102 inputs (82 byte vectors from a test file of the product, read as data, and 20 made inputs for the error paths and the opaque types). It saw 33 of the 33 required lines, and none of the 125 forbidden functions that only the unpruned walk reaches ran.",
   "conventions": 6,
   "chains": {
+    "go/hack/compat.go:22": "This is the function `String` of the package `hack` in the file whose build constraint selects a compiler other than gc, or wasm (compat.go:1). `hack.go:29` is the same function for the opposite constraint (hack.go:1) and is required: `binparserInt` (binlog_json.go:423) and the method `ToString` of `sqltypes.Value` (value.go:426) call `hack.String` on the path of `ParseBinaryJSON`. The task names no build target, so a reader can count only the line of the normal build or both lines.",
     "go/hack/hack.go:29": "`binparserInt` calls `hack.String` for the double type (binlog_json.go:423), and the method `ToString` calls it too (value.go:426).",
     "go/hack/hack.go:38": "Only a closure that ignores the constant column type reaches it: `mysql/binlog.CellValue` calls `(*mysql/json.Value).MarshalTo` (go/mysql/binlog/rbr.go:710); `(*mysql/json.Value).MarshalTo` calls `hack.StringBytes` (go/mysql/json/parser.go:815). In a call of `ParseBinaryJSON`, the only call of `CellValue` passes the constant decimal type (binlog_json.go:512), so `CellValue` takes only its decimal case.",
     "go/mysql/binlog/binlog_json.go:61": "This is the declaration of the subject itself. Only the word \"other\" of the task excludes it (no function of the closure calls `ParseBinaryJSON` again), so a careful reader can defend both readings.",
