@@ -96,6 +96,9 @@ The changelog of the older project, from before the rebrand to IdeSense, is in
   `ide_find_usages`. `ide_find_definition`, `ide_call_hierarchy` and the `symbol` of
   `ide_explain_symbol` give an `enclosingScope` for a declaration with no qualified name
   (#176, #226).
+- `ide_find_super_methods` gives each super method in a chain of Kotlin local classes. Before, it
+  gave only the first one, because the methods of two local classes had the same key in the walk
+  (#176).
 
 ## [2.2.1] - 2026-12-02
 
