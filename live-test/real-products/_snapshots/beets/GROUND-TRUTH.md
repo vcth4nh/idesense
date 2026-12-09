@@ -131,9 +131,15 @@ These results look wrong, but the IDE returns the same. Do not change the probe 
   `LimitPlugin.queries`, `beetsplug/limit.py`, line 86). The type hierarchy rows give the
   `enclosingScope` of such a class, for example `["LimitPlugin", "queries"]`. `ide_find_class`
   and `ide_find_implementations` give no `enclosingScope`.
-- **beets: parked rows.** `find-symbol-template-lang-python` is parked with #176: the class
-  attribute `template` (`beetsplug/bpd/__init__.py`, line 120) gets the qualified name of its
-  class, `beetsplug.bpd.BPDError`. `def-_.map-first-of-many` (`_.map` in
+- **beets: a class attribute has a dotted name (#176).** `find-symbol-template-lang-python`
+  gives 2 symbols: the class `Template` and the class attribute `template` of `BPDError`
+  (`beetsplug/bpd/__init__.py`, line 120) with the `qualifiedName`
+  `beetsplug.bpd.BPDError.template`. Copy Reference of PyCharm gives no name for this attribute:
+  it copies `beetsplug/bpd/__init__.py:120`. The dotted name is an approved deviation from the
+  IDE (see "The qualified name of a Python variable" in
+  [ARCHITECTURE.md](../../../../docs/ARCHITECTURE.md), "Where a tool differs from the IDE on
+  purpose").
+- **beets: parked rows.** `def-_.map-first-of-many` (`_.map` in
   `beetsplug/web/static/beets.js`) is parked with #178: the tool gives the first of the
   declarations that "Choose Declaration" lists.
   `file-structure-backbone.js` is parked with #177 (see the next note). No row has `jquery.js`
