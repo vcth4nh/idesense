@@ -71,14 +71,15 @@
       "django/db/models/functions/datetime.py:214",
       "django/db/models/functions/json.py:30",
       "django/db/models/functions/json.py:95",
-      "django/db/models/functions/text.py:25",
-      "django/db/models/functions/text.py:273",
-      "django/db/models/functions/text.py:274",
-      "django/db/models/functions/text.py:275",
       "django/db/models/functions/uuid.py:42",
       "django/db/models/indexes.py:368"
     ],
-    "not_counted": []
+    "not_counted": [
+      "django/db/models/functions/text.py:25",
+      "django/db/models/functions/text.py:273",
+      "django/db/models/functions/text.py:274",
+      "django/db/models/functions/text.py:275"
+    ]
   },
   "pick": {
     "sample": "hand",
@@ -136,7 +137,7 @@
     "django/db/models/functions/math.py:154": "A template that Radians.as_oracle writes: for Radians on Oracle, SQLCompiler.compile calls Radians.as_oracle; it passes this template on to Func.as_sql as the template argument. The value is computed with the constant pi of the module math of Python, on the same line.",
     "django/db/models/functions/text.py:13": "A template that MySQLSHA2Mixin.as_mysql writes: for SHA224, SHA256, SHA384, SHA512 on MySQL and MariaDB, SQLCompiler.compile calls MySQLSHA2Mixin.as_mysql; it passes this template on to Func.as_sql as the template argument. The value is computed from it and from other values, so it also comes from each of them (see the part lines).",
     "django/db/models/functions/text.py:24": "A template that OracleHashMixin.as_oracle writes: for MD5, SHA1, SHA256, SHA384, SHA512 on Oracle, SQLCompiler.compile calls OracleHashMixin.as_oracle; it passes this template on to Func.as_sql as the template argument. The literal starts on this line; the name template is on 23.",
-    "django/db/models/functions/text.py:25": "forbidden: a continuation line of the literal that starts on django/db/models/functions/text.py:24; answer sentence 8 asks for the first line of a literal on more than one line.",
+    "django/db/models/functions/text.py:25": "This is the second of the two adjacent string literals in parentheses on lines 24 and 25, the template argument that OracleHashMixin.as_oracle passes to Func.as_sql for MD5, SHA1, SHA256, SHA384, SHA512 on Oracle. Python joins adjacent string literals into one value, and answer sentence 8 asks for the first line of a literal on more than one line. A reader can read the group as one literal on two lines (only line 24), or count each literal of the group, because each one makes a part of the template.",
     "django/db/models/functions/text.py:36": "A template that PostgreSQLSHAMixin.as_postgresql writes: for SHA1, SHA224, SHA256, SHA384, SHA512 on PostgreSQL, SQLCompiler.compile calls PostgreSQLSHAMixin.as_postgresql; it passes this template on to Func.as_sql as the template argument.",
     "django/db/models/functions/text.py:52": "A template that Chr.as_mysql writes: for Chr on MySQL and MariaDB, SQLCompiler.compile calls Chr.as_mysql; it passes this template on to Func.as_sql as the template argument.",
     "django/db/models/functions/text.py:60": "A template that Chr.as_oracle writes: for Chr on Oracle, SQLCompiler.compile calls Chr.as_oracle; it passes this template on to Func.as_sql as the template argument.",
@@ -144,9 +145,9 @@
     "django/db/models/functions/text.py:108": "A template that ConcatPair.as_mysql writes: for ConcatPair on MySQL and MariaDB, SQLCompiler.compile calls ConcatPair.as_mysql; it passes this template on to Func.as_sql as the template argument.",
     "django/db/models/functions/text.py:133": "The class attribute template of Concat: for Concat on MySQL and MariaDB, Oracle, PostgreSQL, SQLCompiler.compile calls Func.as_sql; for Concat on SQLite, SQLCompiler.compile calls SQLiteNumericMixin.as_sqlite; Func.as_sql gets no template argument and takes the class attribute of the object.",
     "django/db/models/functions/text.py:272": "A template that Reverse.as_oracle writes: for Reverse on Oracle, SQLCompiler.compile calls Reverse.as_oracle; it passes this template on to Func.as_sql as the template argument. The value is computed from it and from other values, so it also comes from each of them (see the part lines). The literal starts on this line; the name template is on 271.",
-    "django/db/models/functions/text.py:273": "forbidden: a continuation line of the literal that starts on django/db/models/functions/text.py:272; answer sentence 8 asks for the first line of a literal on more than one line.",
-    "django/db/models/functions/text.py:274": "forbidden: a continuation line of the literal that starts on django/db/models/functions/text.py:272; answer sentence 8 asks for the first line of a literal on more than one line.",
-    "django/db/models/functions/text.py:275": "forbidden: a continuation line of the literal that starts on django/db/models/functions/text.py:272; answer sentence 8 asks for the first line of a literal on more than one line.",
+    "django/db/models/functions/text.py:273": "This is the second of the four adjacent string literals in parentheses on lines 272 to 275 (this one an f-string that inserts the bare_select_suffix of the Oracle features), the template argument that Reverse.as_oracle passes to Func.as_sql for Reverse on Oracle. Python joins adjacent string literals into one value, and answer sentence 8 asks for the first line of a literal on more than one line. A reader can read the group as one literal on four lines (only line 272), or count each literal of the group, because each one makes a part of the template.",
+    "django/db/models/functions/text.py:274": "This is the third of the four adjacent string literals in parentheses on lines 272 to 275, the template argument that Reverse.as_oracle passes to Func.as_sql for Reverse on Oracle. Python joins adjacent string literals into one value, and answer sentence 8 asks for the first line of a literal on more than one line. A reader can read the group as one literal on four lines (only line 272), or count each literal of the group, because each one makes a part of the template.",
+    "django/db/models/functions/text.py:275": "This is the last of the four adjacent string literals in parentheses on lines 272 to 275, the template argument that Reverse.as_oracle passes to Func.as_sql for Reverse on Oracle. Python joins adjacent string literals into one value, and answer sentence 8 asks for the first line of a literal on more than one line. A reader can read the group as one literal on four lines (only line 272), or count each literal of the group, because each one makes a part of the template.",
     "django/db/models/functions/text.py:308": "the function attribute of SHA224: MySQLSHA2Mixin.as_mysql computes the template of django/db/models/functions/text.py:13 from it (the digits of the name), so on MySQL and MariaDB the template also comes from this literal (fifth bullet: a computed value comes from each of its values).",
     "django/db/models/functions/text.py:316": "the function attribute of SHA256: MySQLSHA2Mixin.as_mysql computes the template of django/db/models/functions/text.py:13 from it (the digits of the name), so on MySQL and MariaDB the template also comes from this literal (fifth bullet: a computed value comes from each of its values).",
     "django/db/models/functions/text.py:321": "the function attribute of SHA384: MySQLSHA2Mixin.as_mysql computes the template of django/db/models/functions/text.py:13 from it (the digits of the name), so on MySQL and MariaDB the template also comes from this literal (fifth bullet: a computed value comes from each of its values).",
