@@ -8,6 +8,10 @@ The changelog of the older project, from before the rebrand to IdeSense, is in
 ## [Unreleased]
 
 ### Fixed
+- `ide_call_hierarchy` expands a shared caller or callee in each branch where it
+  appears. Previously, one branch could stop early because another branch had already
+  visited the same call. Recursive calls follow the language provider within the
+  requested depth and the tool's node limit (#424).
 - The index timeout and `ide_index_status` help now explain that a file scan can delay a
   search even when `isDumbMode` is false (#445).
 - The symbol examples use `#` for Java methods (#446). If a Java method signature does

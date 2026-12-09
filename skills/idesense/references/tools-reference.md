@@ -81,7 +81,9 @@ Provide either `className` (name or qualified name; works on every language, an 
 ### ide_call_hierarchy
 Build call tree showing who calls a method or what a method calls. Anchor by `symbol` (name or qualified name) or by the declaration position `file`+`line`+`column`; an ambiguous `symbol` returns `{ candidates, message }`.
 
-**Returns**: `{ element: {name, qualifiedName?, enclosingScope?, kind, file, line, column}, calls: [{name, qualifiedName?, enclosingScope?, kind, file, line, column, children?: [...]}], truncated }` — `maxDepth` defaults to 3; the tree holds at most 200 nodes (depth-first), and `truncated: true` means that the walk reached this limit: the nodes after that point show no children, even if they have some.
+**Returns**: `{ element: {name, qualifiedName?, enclosingScope?, kind, file, line, column}, calls: [{name, qualifiedName?, enclosingScope?, kind, file, line, column, children?: [...]}], truncated }`
+
+The walk stops at `maxDepth` (default 3). To continue from a node at that depth, call again at the method's declaration with the same `direction` and `scope`. Only the limit of 200 nodes below the root sets `truncated: true`.
 
 **Languages**: Java, Kotlin, Python, JS/TS, Go, PHP, Rust.
 

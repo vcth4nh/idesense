@@ -80,7 +80,8 @@ repository, and an entry here.
   in the editor (`DefaultChooseByNameItemProvider.processByNames`, idea/262.8665.337); a headless call
   has no editor, so that order changes between IDE sessions. The order has no path rules: the IDE has none.
 - **`ide_call_hierarchy` limits.** The default depth is 3 (maximum 20). The tree holds at most 200
-  nodes, filled depth first, because a callers tree can hold thousands of nodes. A cut sets
+  nodes below the root. The walk adds a node’s immediate children before expanding each branch
+  in order, because a callers tree can hold thousands of nodes. A cut sets
   `truncated`, and the nodes after the cut show no children (`CallHierarchyTool`). `ide_type_hierarchy`
   has a depth (default 5, maximum 20) and no node budget.
 - **One row for a Go method that a type gets through an embedded pointer** (`ide_find_implementations`
@@ -392,8 +393,11 @@ window. Code in `tools/navigation/hierarchy/`:
   `LanguageTypeHierarchy` for the element's language, calls `provider.getTarget()` /
   builds the provider's browser, reflectively invokes the protected
   `createHierarchyTreeStructure(typeName, element)`, and walks the resulting
-  `HierarchyNodeDescriptor` tree depth-bounded with cycle dedupe and an optional node budget
-  (`maxNodes`). **Strategy I.**
+  `HierarchyNodeDescriptor` tree up to `maxDepth` and an optional node budget (`maxNodes`).
+  Type walks stop at a PSI element already visited. Call walks ask the language provider for the
+  children of each occurrence. The Call Hierarchy windows of IntelliJ IDEA (IU-263.7307.200) and
+  RustRover (RR-263.7307.313) both expanded a shared caller under each of two branches. For a
+  self-call, IDEA showed a leaf and RustRover allowed repeated expansion (#424). **Strategy I.**
 - **`BrowserBackedResolver`** (in the walker) — resolves each descriptor's logical
   element, preferring `descriptor.getEnclosingElement()` (the IDE's own "logical owner"
   notion) over the browser's `getElementFromDescriptor`. Normalizes Rust callers (whose

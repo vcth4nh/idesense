@@ -1371,8 +1371,8 @@ Analyzes method call relationships to find callers or callees.
 ```
 
 **Response Notes:**
-- Each entry of `calls` holds the next level of the tree in `children` (its callers, or its callees). `children` is `null` when the entry has no next level.
-- The tree holds at most 200 nodes, filled depth-first. When the walk reaches this limit, `truncated` is `true`, and the nodes after that point show no children, even if they have some. Then lower `maxDepth`, start from one caller, or use `ide_find_usages` (paginated) for the full flat list of direct callers.
+- Each entry of `calls` lists its callers or callees in `children`. A value of `null` means this branch lists no further calls. At `maxDepth` the method can have more callers or callees. To continue from that method, start a new tree at its declaration with the same `direction` and `scope`.
+- The tree holds at most 200 nodes below the root. The walk adds each node’s immediate children before expanding their branches in order. Only this node limit sets `truncated: true`. If it cuts the tree, lower `maxDepth` or use `ide_find_usages` for a paginated list of direct usages.
 
 ---
 

@@ -83,7 +83,7 @@ Omit `paths` to sync the entire project.
 
 ### "I need to understand how X is used"
 1. `ide_find_usages` - all call sites, field accesses, imports. A usage with `match` is not sure. [tools-reference.md](references/tools-reference.md) (ide_find_usages) defines the marks `BASE`, `OVERRIDE` and `DYNAMIC`.
-2. `ide_call_hierarchy` with `direction: "callers"` - full call chain upward
+2. `ide_call_hierarchy` with `direction: "callers"` - follow callers up to `maxDepth`
 
 ### "I need to understand what X is"
 1. `ide_explain_symbol` - one-call fused overview: declaration + signature + docs + supers + implementations + usage summary; takes a name (`symbol`) or a position — start here
@@ -132,7 +132,7 @@ Omit `paths` to sync the entire project.
 
 8. **Not syncing after external file changes**: After creating files via Write tool, call `ide_sync_files` before searching.
 
-9. **Asking for a deep call tree of a frequently called function**: `ide_call_hierarchy` (default `maxDepth` 3) holds at most 200 nodes. When the result has `truncated: true`, lower `maxDepth`, start from one caller, or use `ide_find_usages` for the full flat list of direct callers.
+9. **Asking for a deep call tree of a frequently called function**: `ide_call_hierarchy` (default `maxDepth` 3) holds at most 200 nodes below the root. When the result has `truncated: true`, lower `maxDepth` or start from one caller. For a flat list of references, use `ide_find_usages` and follow its cursor.
 
 10. **Using `ide_find_class` for methods/functions**: It searches class-like/type declarations (classes, interfaces, enums, records, structs, traits, objects, annotations, and similar), not methods/fields/functions. Use `ide_find_symbol`, or a text search for a quick word lookup.
 
