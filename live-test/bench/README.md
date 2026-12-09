@@ -569,8 +569,8 @@ Before a batch on a data root that exists, do these checks in this order:
    `common/benchproducts.py`). A product with no test baseline runs its check command in place
    of the tests. One measurement on the machine of the maintainers took about 5 minutes for one
    product. The image also holds a copy of the skill folder of the plugin, so a change of the
-   skill files needs a new build before a batch with the aid `skill` (until then, the gate check
-   `aid skill` fails). Arm `C` does not use that copy.
+   skill files needs a new build before a batch with the aid `skill` or with arm `PFK` (until
+   then, the gate check `aid skill` fails). Arm `C` does not use that copy.
 5. The proxy runs, and `./live-test/run.py bench runner handshake -product <product>` exits 0 for
    each product of the call (step 8 of "Setup from zero").
 
@@ -668,11 +668,10 @@ Run `wide-smoke` first. Read the transcript of one run of arm `C` and one of arm
 (`transcript.jsonl` in its run folder): the `PF` agent called the IDE, and each answer has a
 score. Then run `wide-dev` with a new batch name.
 
-Before a batch with arm `PFK` or `PS` (for example `wide-skill-smoke` or `wide-skill`), build the
-image of each product of the batch again (`./live-test/run.py bench images build <product>`): an
-image holds the copy of the skill folder of the plugin from its build. The checks
-`aid skill <tree>` of `./live-test/run.py bench images gate <product>` compare that copy with the
-skill folder of the checkout.
+A batch with arm `PFK` (for example `wide-skill-smoke` or `wide-skill`) uses the copy of the skill
+folder in each image. Before it, run `./live-test/run.py bench images gate <product>` for each
+product of the batch. After a change of the skill files, the checks `aid skill <tree>` of the gate
+fail until a new build of the image (`./live-test/run.py bench images build <product>`).
 
 ### A release batch
 
