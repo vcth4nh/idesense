@@ -51,6 +51,19 @@ object QualifiedNameUtil {
         try { Class.forName("org.rust.lang.core.psi.ext.RsNamedElement") } catch (_: ClassNotFoundException) { null }
     }
 
+    // The Rust declarations that are local to a function or are a generic parameter. RsQualifiedNameProvider
+    // names none of them, and RsGenericParameter covers the type, the lifetime and the const parameters.
+    private val rsLocalDeclarationClasses: List<Class<*>> by lazy {
+        listOf(
+            "org.rust.lang.core.psi.RsPatBinding",
+            "org.rust.lang.core.psi.RsSelfParameter",
+            "org.rust.lang.core.psi.ext.RsGenericParameter",
+            "org.rust.lang.core.psi.RsLabelDecl",
+            "org.rust.lang.core.psi.RsMacroBinding",
+            "org.rust.lang.core.psi.RsFormatMacroArg",
+        ).mapNotNull { try { Class.forName(it) } catch (_: ClassNotFoundException) { null } }
+    }
+
     /**
      * Returns the qualified name of [element] using the IDE's QualifiedNameProvider extension point.
      * A declaration with a name identifier, a class, a file and a Kotlin type alias go to the providers
@@ -61,7 +74,8 @@ object QualifiedNameUtil {
      *  - PyCharm's PyQualifiedNameOwner: a variable at module level or in a class body (PyTargetExpression),
      *    which PyQualifiedNameProvider does not name
      *  - Go: builds package.Function / package.Receiver.Method via reflection on GoFile + GoMethodDeclaration
-     *  - Rust: walks PSI ancestors joining names with ::
+     *  - Rust: walks PSI ancestors joining names with ::, but not for a declaration that is local to a
+     *    function or is a generic parameter
      *
      * Must be called inside a read action.
      *
@@ -198,6 +212,9 @@ object QualifiedNameUtil {
         // The name of a file element is its file name ("pathutil.rs"), so no module path can be
         // built from it. Only the provider knows the path of a module file (#187).
         if (element is PsiFile) return null
+        // A `let` binding, a parameter, a generic parameter, a label or a macro binding gets no name, as
+        // in Copy Reference. The names of its parents (crate::outer::x) make no Rust path (#176).
+        if (rsLocalDeclarationClasses.any { it.isInstance(element) }) return null
         val namedElementClass = rsNamedElementClass ?: return null
         if (!namedElementClass.isInstance(element)) return null
         return try {

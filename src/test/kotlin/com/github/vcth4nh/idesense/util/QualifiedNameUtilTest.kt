@@ -5,6 +5,7 @@ import com.github.vcth4nh.idesense.testutil.JAVA_PROJECT_DESCRIPTOR
 import com.github.vcth4nh.idesense.tools.models.TypeHierarchyResult
 import com.github.vcth4nh.idesense.tools.navigation.TypeHierarchyTool
 import com.intellij.ide.actions.QualifiedNameProvider
+import com.intellij.lang.Language
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.fileTypes.PlainTextLanguage
 import com.intellij.openapi.project.Project
@@ -27,6 +28,8 @@ import kotlinx.serialization.json.put
 import org.jetbrains.kotlin.psi.KtClassOrObject
 import org.jetbrains.kotlin.psi.KtNamedDeclaration
 import org.jetbrains.kotlin.psi.KtObjectDeclaration
+import org.rust.lang.core.psi.RsPatBinding
+import org.rust.lang.core.psi.ext.RsNamedElement
 
 /**
  * Overrides [getProjectDescriptor] so the test runtime brings a mock JDK onto the classpath.
@@ -531,6 +534,35 @@ class QualifiedNameUtilTest : BasePlatformTestCase() {
         assertEquals("enums.Channel.ALPHA", QualifiedNameUtil.getQualifiedName(alpha))
     }
 
+    fun testARustLetBindingHasNoQualifiedName() {
+        // #176: RsQualifiedNameProvider names no RsPatBinding, so the Rust fallback built a name from the
+        // names of the parents (crate::outer::x), which is no Rust path. Copy Reference gives no name.
+        val outer = rustDeclaration<RsNamedElement>("outer", parent = null)
+        val body = mockk<PsiElement>(relaxed = true) { every { parent } returns outer }
+        val binding = rustDeclaration<RsPatBinding>("x", parent = body)
+        leaveOneProviderThatNames()
+
+        assertNull(QualifiedNameUtil.getQualifiedName(binding))
+    }
+
+    fun testARustItemThatNoProviderNamesGetsTheNameOfTheRustFallback() {
+        // An element that is no local declaration keeps the name of the Rust fallback.
+        val module = rustDeclaration<RsNamedElement>("quirks", parent = null)
+        val item = rustDeclaration<RsNamedElement>("IntCoercer", parent = module)
+        leaveOneProviderThatNames()
+
+        assertEquals("crate::quirks::IntCoercer", QualifiedNameUtil.getQualifiedName(item))
+    }
+
+    /** A Rust declaration with a name identifier. */
+    private inline fun <reified T : RsNamedElement> rustDeclaration(name: String, parent: PsiElement?): T =
+        mockk<T>(null, true, PsiNameIdentifierOwner::class).also {
+            every { it.name } returns name
+            every { (it as PsiNameIdentifierOwner).nameIdentifier } returns mockk(relaxed = true)
+            every { it.parent } returns parent
+            every { it.language } returns mockk<Language> { every { id } returns "Rust" }
+        }
+
     /** A Python declaration with a name identifier, as a PyFunction, a PyClass and a PyTargetExpression have. */
     private fun pythonDeclaration(name: String, qualifiedName: String?, parent: PsiElement?): PsiNameIdentifierOwner =
         mockk<PsiNameIdentifierOwner>(null, true, PyQualifiedNameOwner::class).also {
@@ -551,7 +583,9 @@ class QualifiedNameUtilTest : BasePlatformTestCase() {
         ExtensionTestUtil.maskExtensions(QualifiedNameProvider.EP_NAME, listOf(provider), testRootDisposable)
     }
 
-    fun testPythonInstanceAttributeViaPyQualifiedNameOwnerFallback() {
+    fun testPythonClassAttributeViaPyQualifiedNameOwnerFallback() {
+        // The scope owner of a class attribute is its class, so PyTargetExpression.getQualifiedName gives
+        // <module>.<Class>.<name>. An instance attribute (self.text) gets null: its scope owner is the method.
         // Skip if Python plugin not in the test platform — guard with a runtime class lookup.
         val pyTargetExpression = try {
             Class.forName("com.jetbrains.python.psi.PyTargetExpression")
@@ -563,8 +597,7 @@ class QualifiedNameUtilTest : BasePlatformTestCase() {
             "template.py",
             """
             class Template:
-                def __init__(self, text):
-                    self.text = text
+                text = ""
             """.trimIndent()
         )
 
@@ -573,7 +606,7 @@ class QualifiedNameUtilTest : BasePlatformTestCase() {
             com.intellij.psi.util.PsiTreeUtil.findChildrenOfType(file, pyTargetExpression as Class<com.intellij.psi.PsiElement>)
                 .firstOrNull { (it as Any).javaClass.getMethod("getName").invoke(it) == "text" }
         }
-        assertNotNull("Should locate self.text PyTargetExpression", targetExpr)
+        assertNotNull("Should locate the class attribute text", targetExpr)
 
         val result = ReadAction.compute<String?, Throwable> {
             QualifiedNameUtil.getQualifiedName(targetExpr!!)
