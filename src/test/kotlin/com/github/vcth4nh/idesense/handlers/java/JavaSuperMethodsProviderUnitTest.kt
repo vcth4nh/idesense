@@ -2,6 +2,7 @@ package com.github.vcth4nh.idesense.handlers.java
 
 import com.intellij.lang.Language
 import com.intellij.lang.java.JavaLanguage
+import com.intellij.psi.PsiClass
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiMethod
 import com.intellij.psi.search.SearchScope
@@ -37,5 +38,31 @@ class JavaSuperMethodsProviderUnitTest : TestCase() {
         every { superMethod.navigationElement } returns declaration
 
         assertSame(declaration, JavaSuperMethodsProvider().baseDeclarationOf(superMethod))
+    }
+
+    // #442: the qualified name of a method of a local class is its bare name.
+    fun testTheMethodsOfTwoLocalClassesGetTwoKeys() {
+        fun local(): PsiMethod {
+            val cls = mockk<PsiClass>()
+            every { cls.qualifiedName } returns null
+            every { cls.name } returns "L"
+            val method = mockk<PsiMethod>()
+            every { method.containingClass } returns cls
+            every { method.name } returns "m"
+            return method
+        }
+        val provider = JavaSuperMethodsProvider()
+        assertFalse(provider.superMethodKey(local(), "m") == provider.superMethodKey(local(), "m"))
+    }
+
+    fun testAMethodOfAClassWithAQualifiedNameKeepsItsQualifiedName() {
+        val cls = mockk<PsiClass>()
+        every { cls.qualifiedName } returns "p.C"
+        val method = mockk<PsiMethod>()
+        every { method.containingClass } returns cls
+        every { method.name } returns "m"
+        val provider = JavaSuperMethodsProvider()
+        assertEquals("p.C#m", provider.superMethodKey(method, "p.C#m"))
+        assertEquals("p.C.m", provider.superMethodKey(method, null))
     }
 }

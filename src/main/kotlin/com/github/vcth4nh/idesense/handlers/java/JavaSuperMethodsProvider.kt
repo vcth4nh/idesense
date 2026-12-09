@@ -143,19 +143,35 @@ class JavaSuperMethodsProvider : SuperMethodsProvider {
     /**
      * The walk of [buildHierarchy] and [findBaseDeclarations]: the super methods of [method], all
      * levels, depth first (a super method, then its super methods). A super method with the key of
-     * an earlier method (its qualified name, else its class and its name) is skipped, together with
-     * its super methods.
+     * an earlier method ([superMethodKey]: its qualified name, else its class and its name; for a
+     * method of a class with no qualified name of its own, always its class and identity) is
+     * skipped, together with its super methods. The methods of two local classes stay two entries,
+     * also with one name.
      */
     private fun walkSuperMethods(method: PsiMethod, visited: MutableSet<String> = mutableSetOf()): List<PsiMethod> {
         val out = mutableListOf<PsiMethod>()
         for (superMethod in method.findSuperMethods()) {
-            val key = QualifiedNameUtil.getQualifiedName(superMethod)
-                ?: "${superMethod.containingClass?.qualifiedName}.${superMethod.name}"
-            if (!visited.add(key)) continue
+            if (!visited.add(superMethodKey(superMethod, QualifiedNameUtil.getQualifiedName(superMethod)))) continue
             out.add(superMethod)
             out.addAll(walkSuperMethods(superMethod, visited))
         }
         return out
+    }
+
+    /**
+     * The key of [superMethod] in [walkSuperMethods], with [qualifiedName] the qualified name of
+     * [superMethod]. The key is [qualifiedName], else the class and the name of the method, so one
+     * method that two paths reach, or two PSI forms of one library method, get one key. A method of
+     * a class with no qualified name of its own (a local or an anonymous class) gets the class and
+     * the identity of the method instead: the qualified name of such a method is its bare name, and
+     * the methods of two local classes with one name would get one key.
+     */
+    internal fun superMethodKey(superMethod: PsiMethod, qualifiedName: String?): String {
+        val containingClass = superMethod.containingClass
+        if (containingClass?.qualifiedName == null) {
+            return "${containingClass?.name}.${superMethod.name}@${System.identityHashCode(superMethod)}"
+        }
+        return qualifiedName ?: "${containingClass.qualifiedName}.${superMethod.name}"
     }
 
     private fun getRelativePath(project: Project, file: VirtualFile): String =
