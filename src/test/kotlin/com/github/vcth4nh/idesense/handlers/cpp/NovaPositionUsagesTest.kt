@@ -6,7 +6,6 @@ import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.testFramework.PsiTestUtil
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import java.nio.file.Files
-import java.nio.file.Path
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
@@ -14,7 +13,8 @@ import kotlinx.serialization.json.put
 
 class NovaPositionUsagesTest : BasePlatformTestCase() {
     fun testScopeAndUnlocatedHitsDoNotConsumeTheSummaryLimit() {
-        val root = Files.createTempDirectory(Path.of(project.basePath!!), "usage-test")
+        // The light project is shared between test classes, and its base folder can be gone.
+        val root = Files.createTempDirectory("usage-test")
         val inside = Files.writeString(root.resolve("Target.txt"), "target\none\ntwo\n")
         val outside = Files.createTempFile("usage-outside", ".txt")
         val fs = LocalFileSystem.getInstance()
