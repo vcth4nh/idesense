@@ -1,6 +1,7 @@
 package com.github.vcth4nh.idesense.handlers.cpp
 
 import com.github.vcth4nh.idesense.constants.UsageMatch
+import com.github.vcth4nh.idesense.exceptions.ToolAnalysisException
 import com.github.vcth4nh.idesense.handlers.BuiltInSearchScope
 import com.github.vcth4nh.idesense.handlers.BuiltInSearchScopeResolver
 import com.github.vcth4nh.idesense.handlers.PositionUsages
@@ -64,7 +65,7 @@ internal class NovaPositionUsages : PositionUsagesProvider {
             val matches = readAction {
                 candidates.jsonArray.map { item ->
                     val target = NovaDefinitionProvider.definition(project, item.jsonObject.getValue("target").jsonObject)
-                        ?: error("The C/C++ declaration changed while resolving its location.")
+                        ?: throw ToolAnalysisException("The C/C++ declaration changed while resolving its location.")
                     SymbolMatch(target.name, target.qualifiedName, target.kind, target.file, target.line, target.column,
                         item.jsonObject["signature"]?.jsonPrimitive?.contentOrNull)
                 }
@@ -96,7 +97,9 @@ internal class NovaPositionUsages : PositionUsagesProvider {
             var unknownScope = 0
             while (true) {
                 val batch = readAction {
-                    check(tracker.modificationCount == stamp) { "The project changed during Find Usages. Run the search again." }
+                    if (tracker.modificationCount != stamp) {
+                        throw ToolAnalysisException("The project changed during Find Usages. Run the search again.")
+                    }
                     select(project, scope, page.usages)
                 }
                 collected.addAll(batch.usages)

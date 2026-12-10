@@ -1,5 +1,6 @@
 package com.github.vcth4nh.idesense.handlers.cpp
 
+import com.github.vcth4nh.idesense.exceptions.ToolAnalysisException
 import com.github.vcth4nh.idesense.handlers.DefinitionProvider
 import com.github.vcth4nh.idesense.tools.models.DefinitionResult
 import com.github.vcth4nh.idesense.util.LinePreview
@@ -22,7 +23,8 @@ internal class NovaDefinitionProvider : DefinitionProvider {
         val data = NovaBackend.request(project, "definition", file, offset)
         return readAction {
             (data["targets"] as JsonArray).map { target ->
-                definition(project, target.jsonObject) ?: error("The C/C++ declaration changed while resolving its location.")
+                definition(project, target.jsonObject)
+                    ?: throw ToolAnalysisException("The C/C++ declaration changed while resolving its location.")
             }
         }
     }

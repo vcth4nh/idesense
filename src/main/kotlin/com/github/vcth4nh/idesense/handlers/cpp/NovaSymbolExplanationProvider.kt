@@ -1,5 +1,6 @@
 package com.github.vcth4nh.idesense.handlers.cpp
 
+import com.github.vcth4nh.idesense.exceptions.ToolAnalysisException
 import com.github.vcth4nh.idesense.handlers.BuiltInSearchScope
 import com.github.vcth4nh.idesense.handlers.SymbolExplanation
 import com.github.vcth4nh.idesense.handlers.SymbolExplanationProvider
@@ -47,7 +48,7 @@ internal class NovaSymbolExplanationProvider : SymbolExplanationProvider {
             return readAction {
                 val matches = candidates.jsonArray.map {
                     val target = NovaDefinitionProvider.definition(project, it.jsonObject)
-                        ?: error("The C/C++ declaration changed while resolving its location.")
+                        ?: throw ToolAnalysisException("The C/C++ declaration changed while resolving its location.")
                     SymbolMatch(target.name, target.qualifiedName, target.kind, target.file, target.line, target.column)
                 }
                 SymbolExplanation(ExplainSymbolResult(candidates = matches, message = "Multiple declaration targets at this position."))

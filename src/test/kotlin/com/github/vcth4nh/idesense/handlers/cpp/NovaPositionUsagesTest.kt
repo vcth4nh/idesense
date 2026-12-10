@@ -1,8 +1,10 @@
 package com.github.vcth4nh.idesense.handlers.cpp
 
+import com.github.vcth4nh.idesense.exceptions.ToolAnalysisException
 import com.github.vcth4nh.idesense.handlers.BuiltInSearchScope
 import com.github.vcth4nh.idesense.tools.SemanticPosition
 import com.intellij.openapi.vfs.LocalFileSystem
+import com.intellij.psi.util.PsiModificationTracker
 import com.intellij.testFramework.PsiTestUtil
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import java.nio.file.Files
@@ -56,5 +58,24 @@ class NovaPositionUsagesTest : BasePlatformTestCase() {
             Files.deleteIfExists(root)
             Files.deleteIfExists(outside)
         }
+    }
+
+    // A change of the project during the search is a reason to retry, not a plugin bug.
+    fun testStaleStampGivesToolError() {
+        val file = myFixture.addFileToProject("Target.txt", "target\n").virtualFile
+        val raw = buildJsonObject {
+            put("symbol", "target")
+            put("usages", buildJsonArray {})
+            put("bases", buildJsonArray {})
+            put("overrides", buildJsonArray {})
+        }
+        val stale = PsiModificationTracker.getInstance(project).modificationCount - 1
+        val error = runCatching {
+            runBlocking {
+                NovaPositionUsages.complete(project, SemanticPosition(file, 0), BuiltInSearchScope.PROJECT_FILES, raw, stamp = stale)
+            }
+        }.exceptionOrNull()
+        assertTrue("Expected ToolAnalysisException, got $error", error is ToolAnalysisException)
+        assertEquals("The project changed during Find Usages. Run the search again.", error!!.message)
     }
 }

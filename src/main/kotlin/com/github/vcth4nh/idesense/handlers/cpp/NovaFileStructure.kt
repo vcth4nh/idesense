@@ -35,8 +35,8 @@ internal class NovaFileStructure : DeferredStructureProvider {
             val listener = ModelListener { ready.complete(Unit) }
             model.addModelListener(listener)
             try {
-                check(withTimeoutOrNull(30_000L) { ready.await() } != null) {
-                    "CLion did not return the C/C++ file outline within 30 seconds."
+                if (withTimeoutOrNull(30_000L) { ready.await() } == null) {
+                    throw ToolAnalysisException("CLion did not return the C/C++ file outline within 30 seconds.")
                 }
             } finally {
                 model.removeModelListener(listener)

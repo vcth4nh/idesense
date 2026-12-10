@@ -30,8 +30,9 @@ import kotlinx.serialization.json.put
 internal object NovaBackend {
     suspend fun request(project: Project, operation: String, file: VirtualFile, offset: Int, options: JsonObject? = null): JsonObject {
         val request = readAction {
-            val document = requireNotNull(FileDocumentManager.getInstance().getDocument(file))
-            require(offset in 0..document.textLength) { "The source position has changed." }
+            val document = FileDocumentManager.getInstance().getDocument(file)
+                ?: throw ToolAnalysisException("Could not read the text of ${file.name}.")
+            if (offset !in 0..document.textLength) throw ToolAnalysisException("The source position has changed.")
             val line = document.getLineNumber(offset)
             buildJsonObject {
                 put("operation", operation)
