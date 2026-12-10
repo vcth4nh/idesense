@@ -56,6 +56,8 @@ class FindFileTool : AbstractMcpTool() {
 
     override val name = ToolNames.FIND_FILE
 
+    override val readOnly = true
+
     override val description = """
         Find files by name using the IDE's file index — the fastest way to locate a file when you
         know its name. Use this over a text search or ide_find_symbol for file-by-name lookups.

@@ -2,6 +2,7 @@ package com.github.vcth4nh.idesense.tools
 
 import com.github.vcth4nh.idesense.handlers.LanguageServices
 import com.github.vcth4nh.idesense.server.McpServerService
+import com.github.vcth4nh.idesense.server.models.ToolAnnotations
 import com.github.vcth4nh.idesense.server.models.ToolDefinition
 import com.github.vcth4nh.idesense.settings.McpSettings
 import com.github.vcth4nh.idesense.tools.intelligence.ExplainSymbolTool
@@ -136,7 +137,8 @@ class ToolRegistry {
                 ToolDefinition(
                     name = tool.name,
                     description = tool.description,
-                    inputSchema = tool.inputSchema
+                    inputSchema = tool.inputSchema,
+                    annotations = if (tool.readOnly) ToolAnnotations(readOnlyHint = true) else null
                 )
             }
     }

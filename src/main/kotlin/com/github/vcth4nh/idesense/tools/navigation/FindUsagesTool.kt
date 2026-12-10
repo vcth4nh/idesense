@@ -84,6 +84,8 @@ class FindUsagesTool : AbstractMcpTool() {
 
     override val name = ToolNames.FIND_USAGES
 
+    override val readOnly = true
+
     override val description = """
         Find references to a symbol in the chosen scope — semantic, not text. Prefer this over
         a text search for usages: it resolves through imports, aliases, overrides, and generics

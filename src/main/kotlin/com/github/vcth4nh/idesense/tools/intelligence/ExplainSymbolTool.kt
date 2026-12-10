@@ -142,6 +142,8 @@ class ExplainSymbolTool : AbstractMcpTool() {
 
     override val name = ToolNames.EXPLAIN_SYMBOL
 
+    override val readOnly = true
+
     override val description = """
         Explain a symbol in one round-trip: declaration + signature + quick documentation +
         supers + implementations + usage summary, fused from the IDE's navigation and

@@ -121,6 +121,20 @@ class McpModelsUnitTest : TestCase() {
         assertNotNull(deserialized.inputSchema)
     }
 
+    // A tool that is not read-only gets no annotations key, also when the defaults are encoded (#449).
+    fun testToolDefinitionHasAnnotationsOnlyForAReadOnlyTool() {
+        val schema = buildJsonObject { put("type", "object") }
+
+        val readOnly = json.encodeToString(ToolDefinition("t", "d", schema, ToolAnnotations(readOnlyHint = true)))
+        val notReadOnly = json.encodeToString(ToolDefinition("t", "d", schema))
+
+        assertEquals(
+            """{"name":"t","description":"d","inputSchema":{"type":"object"},"annotations":{"readOnlyHint":true}}""",
+            readOnly
+        )
+        assertEquals("""{"name":"t","description":"d","inputSchema":{"type":"object"}}""", notReadOnly)
+    }
+
     // ServerInfo tests
 
     fun testServerInfoSerialization() {
