@@ -309,6 +309,7 @@ data class FindSymbolResult(
     val stale: Boolean = false
 )
 
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class SymbolMatch(
     val name: String,
@@ -318,6 +319,8 @@ data class SymbolMatch(
     // A compiled class (#316) or a backend search result can have a file but no source position.
     val line: Int?,
     val column: Int?,
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val signature: String? = null,
 ) {
     /** A file can contain several same-name declarations even when the IDE has no position for them. */
     internal fun searchKey(): String {

@@ -14,6 +14,10 @@
     <extensions defaultExtensionNs="com.github.vcth4nh.idesense">
         <closedFileDiagnosticsProvider language="C++"
             implementationClass="com.github.vcth4nh.idesense.handlers.cpp.NovaFileDiagnostics"/>
+        <symbolExplanationProvider language="C++" implementationClass="com.github.vcth4nh.idesense.handlers.cpp.NovaSymbolExplanationProvider"/>
+        <definitionProvider language="C++" implementationClass="com.github.vcth4nh.idesense.handlers.cpp.NovaDefinitionProvider"/>
+        <positionUsagesProvider language="C++"
+            implementationClass="com.github.vcth4nh.idesense.handlers.cpp.NovaPositionUsages"/>
         <deferredStructureProvider language="C++"
             implementationClass="com.github.vcth4nh.idesense.handlers.cpp.NovaFileStructure"/>
         <searchItemProvider language="C++"

@@ -2,12 +2,17 @@ package com.github.vcth4nh.idesense.tools.navigation
 
 import com.github.vcth4nh.idesense.constants.ErrorMessages
 import com.github.vcth4nh.idesense.constants.ToolNames
-import com.github.vcth4nh.idesense.server.models.ToolCallResult
-import com.github.vcth4nh.idesense.tools.AbstractMcpTool
-import com.github.vcth4nh.idesense.tools.models.DefinitionResult
-import com.github.vcth4nh.idesense.tools.schema.SchemaBuilder
+import com.github.vcth4nh.idesense.handlers.DefinitionProvider
 import com.github.vcth4nh.idesense.handlers.LanguageServices
 import com.github.vcth4nh.idesense.handlers.SymbolDataConverter
+import com.github.vcth4nh.idesense.server.models.ToolCallResult
+import com.github.vcth4nh.idesense.tools.AbstractMcpTool
+import com.github.vcth4nh.idesense.tools.SemanticPosition
+import com.github.vcth4nh.idesense.tools.SymbolAnchor
+import com.github.vcth4nh.idesense.tools.models.DefinitionResult
+import com.github.vcth4nh.idesense.tools.models.SymbolCandidatesResult
+import com.github.vcth4nh.idesense.tools.models.SymbolMatch
+import com.github.vcth4nh.idesense.tools.schema.SchemaBuilder
 import com.github.vcth4nh.idesense.util.LinePreview
 import com.github.vcth4nh.idesense.util.PsiUtils
 import com.github.vcth4nh.idesense.util.QualifiedNameUtil
@@ -15,6 +20,7 @@ import com.intellij.openapi.project.Project
 import com.intellij.psi.PsiDirectory
 import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiElement
+import com.intellij.psi.PsiManager
 import com.intellij.psi.PsiNamedElement
 import com.intellij.psi.search.GlobalSearchScope
 import kotlinx.serialization.json.JsonObject
@@ -89,8 +95,10 @@ class FindDefinitionTool : AbstractMcpTool() {
 
         Returns: file path, 1-based line/column of the declaration, code preview, symbol name, kind,
         and qualified name when available (otherwise an enclosing-scope path).
+        When CLion offers several C/C++ targets, returns candidates with their source positions.
 
-        Gotchas: requires smart mode. Works for any language whose JetBrains plugin provides Go to Declaration/reference resolution (Java, Kotlin, Python, JS/TS, Go, PHP, Rust in live coverage), and library sources (jar://…).
+        Gotchas: requires smart mode. Works for Java, Kotlin, Python, JS/TS, Go, PHP, Rust and
+        C/C++ in CLion Nova, and for library sources (jar://…).
     """.trimIndent()
 
     override val inputSchema: JsonObject = SchemaBuilder.tool()
@@ -101,6 +109,27 @@ class FindDefinitionTool : AbstractMcpTool() {
 
     override suspend fun doExecute(project: Project, arguments: JsonObject): ToolCallResult {
         requireSmartMode(project)
+
+        val anchor = SymbolAnchor.parse(arguments)
+        if (anchor is SymbolAnchor.ByPosition) {
+            val native = suspendingReadAction {
+                val position = SemanticPosition.from(project, anchor) ?: return@suspendingReadAction null
+                val language = PsiManager.getInstance(project).findFile(position.file)?.language ?: return@suspendingReadAction null
+                DefinitionProvider.EP.forLanguage(language)?.let { it to position }
+            }
+            if (native != null) {
+                val (provider, position) = native
+                val targets = provider.find(project, position.file, position.offset)
+                return when (targets.size) {
+                    0 -> createErrorResult(ErrorMessages.SYMBOL_NOT_RESOLVED)
+                    1 -> createJsonResult(targets.single())
+                    else -> createJsonResult(SymbolCandidatesResult(
+                        candidates = targets.map { SymbolMatch(it.name, it.qualifiedName, it.kind, it.file, it.line, it.column) },
+                        message = "Multiple declaration targets at this position.",
+                    ))
+                }
+            }
+        }
 
         return suspendingReadAction {
             val element = resolveElementFromArguments(project, arguments, allowLibraryFilesForPosition = true).getOrElse {

@@ -1,0 +1,3 @@
+{"id":"definition-C-field-width","result":{"column":9,"enclosingScope":null,"file":"rectangle.c","kind":"FIELD","line":3,"name":"width","qualifiedName":"Rectangle::width"}}
+{"id":"definition-Square.area-call","result":{"column":9,"enclosingScope":null,"file":"square.cpp","kind":"METHOD","line":6,"name":"area","qualifiedName":"Square::area"}}
+{"id":"definition-header-overload","result":{"column":6,"enclosingScope":null,"file":"overloads.cpp","kind":"FUNCTION","line":8,"name":"scale_value","qualifiedName":"scale_value"}}

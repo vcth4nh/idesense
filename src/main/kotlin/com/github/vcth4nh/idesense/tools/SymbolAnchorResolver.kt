@@ -22,7 +22,7 @@ import com.intellij.psi.search.GlobalSearchScope
 /** Outcome of [SymbolAnchorResolver.resolve]. */
 internal sealed interface SymbolResolution {
     data class Resolved(val element: PsiElement) : SymbolResolution
-    data class SearchLocation(val symbol: String, val language: String) : SymbolResolution {
+    data class SearchLocation(val symbol: String, val language: String, val position: SemanticPosition?) : SymbolResolution {
         val message = "This tool cannot analyze the $language declaration of '$symbol' from its search location."
     }
 
@@ -121,15 +121,19 @@ internal object SymbolAnchorResolver {
 
             when (matches.size) {
                 0 -> SymbolResolution.NotFound
-                1 -> declaration(matches.single().element, symbol)
+                1 -> matches.single().let { declaration(it.element, symbol, it.data) }
                 else -> ambiguous(matches, searchWasCut = popup.candidates.size >= MAX_EXACT_MATCHES)
             }
         }
     }
 
-    private fun declaration(element: PsiElement, symbol: String): SymbolResolution {
-        if (SearchItemProvider.forItem(element)?.shortName(element) != null) {
-            return SymbolResolution.SearchLocation(symbol, element.containingFile.language.displayName)
+    private fun declaration(element: PsiElement, symbol: String, matched: SymbolMatch? = null): SymbolResolution {
+        val provider = SearchItemProvider.forItem(element)
+        if (provider?.shortName(element) != null) {
+            val match = matched ?: provider.match(element)
+            val source = element.containingFile
+            val position = source.virtualFile?.let { SemanticPosition.from(it, match?.line, match?.column) }
+            return SymbolResolution.SearchLocation(symbol, source.language.displayName, position)
         }
         return SymbolResolution.Resolved(element)
     }

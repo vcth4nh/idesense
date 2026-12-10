@@ -46,6 +46,19 @@ Symbol also share a navigation-item cache (`RdNavItemsCacheInstance`, CL-263.831
 runs one popup search at a time per Nova project and keeps its model alive until it has read the
 preview ranges.
 
+For position-based C/C++ analysis, `NovaBackend` sends the file and UTF-16 coordinates through
+the project's RD solution. CLion loads `IdeSense.Nova.dll` from the plugin's `dotnet` directory
+(`ReSharperProcess.getDotNetPluginsXmlDescriptor`, CL-262.8665.321). `NovaHost` obtains the
+ReSharper document and runs the request in a committed, cancellable PSI read. A unique name
+from Go to Symbol enters the same path at its search-preview position.
+
+`NovaDefinition` uses `CppDeclarationSearch`, the navigation request behind Ctrl+B. `NovaUsages`
+uses `SearchDeclaredElementUsagesRequest`, the request built by CLion's
+`CppFindUsagesContextSearch`. `NovaExplanation` renders Quick Documentation with
+`IQuickDocService` and obtains bases and implementations from `CppContextSearchUtil`.
+These services are in `JetBrains.ReSharper.Feature.Services.dll` and
+`JetBrains.ReSharper.Feature.Services.Cpp.dll` in CL-262.8665.321.
+
 For closed C/C++ files,
 `NovaFileDiagnostics` calls `RadInspection.runBackendSession` with the file's project model ID,
 as CLion's `CLionAnalysisToolset.get_file_problems` does (`intellij.clion.mcp.nova.jar`, same build).

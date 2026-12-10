@@ -162,6 +162,24 @@ intellijPlatform {
     }
 }
 
+// CLion loads backend components from the installed plugin's dotnet directory.
+val novaProject = layout.projectDirectory.dir("src/dotnet/IdeSense.Nova")
+val novaOutput = layout.buildDirectory.dir("nova")
+val buildNovaBackend = tasks.register<Exec>("buildNovaBackend") {
+    inputs.files(fileTree(novaProject) { include("*.cs", "*.csproj") })
+    outputs.file(novaOutput.map { it.file("IdeSense.Nova.dll") })
+    commandLine(
+        providers.environmentVariable("DOTNET_HOST_PATH").getOrElse("dotnet"),
+        "build", novaProject.file("IdeSense.Nova.csproj").asFile,
+        "--configuration", "Release",
+        "--output", novaOutput.get().asFile,
+    )
+}
+tasks.prepareSandbox {
+    dependsOn(buildNovaBackend)
+    from(novaOutput.map { it.file("IdeSense.Nova.dll") }) { into("${rootProject.name}/dotnet") }
+}
+
 // Configure Gradle Changelog Plugin - read more: https://github.com/JetBrains/gradle-changelog-plugin
 changelog {
     groups.empty()

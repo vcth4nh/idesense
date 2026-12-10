@@ -15,6 +15,14 @@ fails when this file is stale.
 | line:col | probe id | tool | source |
 |---|---|---|---|
 | — | diagnostics-broken-errors | diagnostics | — |
+| 2:5 | explain-missing_value | explain_symbol | `int missing_value(void) {` |
+
+## overloads.hpp
+
+| line:col | probe id | tool | source |
+|---|---|---|---|
+| 8:14 | definition-header-overload | find_definition | `return scale_value(2L);` |
+| 12:9 | usage-scale_value-overload-chooser | find_usages | `using ::scale_value;` |
 
 ## rectangle.c
 
@@ -22,17 +30,29 @@ fails when this file is stale.
 |---|---|---|---|
 | — | file-structure-rectangle | file_structure | — |
 | — | file-structure-rectangle-alphabetical | file_structure | — |
+| 3:9 | usage-Rectangle.width | find_usages | `int width;` |
+| 7:5 | explain-rectangle_area | explain_symbol | `int rectangle_area(struct Rectangle rectangle) {` |
+| 8:23 | definition-C-field-width | find_definition | `return rectangle.width * rectangle.height;` |
 
 ## square.cpp
 
 | line:col | probe id | tool | source |
 |---|---|---|---|
 | — | file-structure-square | file_structure | — |
+| 15:26 | definition-Square.area-call | find_definition | `return Square(side).area();` |
+
+## virtual.cpp
+
+| line:col | probe id | tool | source |
+|---|---|---|---|
+| 3:17 | usage-Base.value-virtual | find_usages | `virtual int value() const { return 1; }` |
+| 6:9 | usage-Child.value-virtual | find_usages | `int value() const override { return 2; }` |
 
 ## Query-only probes (no file anchor)
 
 | probe id | tool | params |
 |---|---|---|
+| explain-Square.area-bysymbol | explain_symbol | `{"symbol":"Square::area"}` |
 | find-class-Rectangle-lang-cpp | find_class | `{"language":"C++","query":"Rectangle"}` |
 | find-class-Square | find_class | `{"query":"Square"}` |
 | find-file-rectangle | find_file | `{"query":"rectangle.c"}` |
@@ -40,3 +60,4 @@ fails when this file is stale.
 | find-symbol-Square.area-qualified | find_symbol | `{"query":"Square::area"}` |
 | find-symbol-rectangle_area | find_symbol | `{"query":"rectangle_area"}` |
 | usage-Square-bysymbol | find_usages | `{"scope":"project_files","symbol":"Square"}` |
+| usage-Square.area-bysymbol | find_usages | `{"scope":"project_files","symbol":"Square::area"}` |

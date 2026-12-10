@@ -1,0 +1,3 @@
+{"id":"explain-Square.area-bysymbol","tool":"ide_explain_symbol","params":{"symbol":"Square::area"}}
+{"id":"explain-missing_value","tool":"ide_explain_symbol","params":{"column":5,"file":"broken.c","includeDiagnostics":true,"line":2}}
+{"id":"explain-rectangle_area","tool":"ide_explain_symbol","params":{"column":5,"file":"rectangle.c","line":7}}

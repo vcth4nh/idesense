@@ -15,7 +15,8 @@ test, dev builds, dependencies, CI, issues, pull requests and release.
 
 Each version is in the file that this list names. Do not copy a version into a doc.
 
-- **Language**: Kotlin on the JVM toolchain of `jvmToolchain` in `build.gradle.kts`.
+- The IntelliJ plugin uses Kotlin with the JVM toolchain in `build.gradle.kts`. The CLion Nova
+  backend uses C# with the language version in `IdeSense.Nova.csproj`.
 - **Build**: Gradle with the Kotlin DSL. The wrapper version is in
   `gradle/wrapper/gradle-wrapper.properties` and in `gradleVersion` of `gradle.properties`.
 - **Libraries and Gradle plugins**: `gradle/libs.versions.toml`.
@@ -27,6 +28,11 @@ Each version is in the file that this list names. Do not copy a version into a d
   `SUPPORTED_PROTOCOL_VERSIONS` of `McpConstants.kt`.
 
 ## Build and run
+
+Packaging the plugin also builds its CLion Nova backend. Install the .NET SDK and put `dotnet`
+on `PATH`, or set `DOTNET_HOST_PATH` to the executable. Gradle restores the compile-time ReSharper
+assemblies listed in `src/dotnet/IdeSense.Nova/IdeSense.Nova.csproj`. CLion supplies these assemblies
+at runtime.
 
 ```bash
 ./gradlew buildPlugin                        # plugin zip: build/distributions/idesense-<version>.zip

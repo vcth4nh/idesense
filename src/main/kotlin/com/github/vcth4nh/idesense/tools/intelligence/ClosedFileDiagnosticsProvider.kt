@@ -7,6 +7,9 @@ import com.intellij.psi.PsiFile
 
 /** Diagnostics from a language backend whose highlights are absent from the platform batch pass. */
 fun interface ClosedFileDiagnosticsProvider {
+    /** Some language engines also report problems outside the editor's HighlightInfo collection. */
+    val includeOpenFiles: Boolean get() = false
+
     suspend fun analyze(file: PsiFile, document: Document): List<CodeSmellInfo>
 
     companion object {

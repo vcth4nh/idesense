@@ -9,12 +9,14 @@ import com.github.vcth4nh.idesense.exceptions.SearchTargetInvalidatedException
 import com.github.vcth4nh.idesense.handlers.BuiltInSearchScope
 import com.github.vcth4nh.idesense.handlers.BuiltInSearchScopeResolver
 import com.github.vcth4nh.idesense.handlers.FindUsagesHandlerSearch
+import com.github.vcth4nh.idesense.handlers.PositionUsagesProvider
 import com.github.vcth4nh.idesense.handlers.UsageHit
 import com.github.vcth4nh.idesense.server.PaginationService
 import com.github.vcth4nh.idesense.server.McpErrors
 import com.github.vcth4nh.idesense.server.ProjectResolver
 import com.github.vcth4nh.idesense.server.models.ToolCallResult
 import com.github.vcth4nh.idesense.tools.AbstractMcpTool
+import com.github.vcth4nh.idesense.tools.SemanticPosition
 import com.github.vcth4nh.idesense.tools.SymbolAnchor
 import com.github.vcth4nh.idesense.tools.SymbolAnchorResolver
 import com.github.vcth4nh.idesense.tools.SymbolResolution
@@ -155,6 +157,13 @@ class FindUsagesTool : AbstractMcpTool() {
         // search also covers (#171), the base methods that it does not search and the usages
         // that it leaves out, first page only.
         val handlerNotes = mutableListOf<String>()
+        var backendSearch: Pair<PositionUsagesProvider, SemanticPosition>? = null
+        fun selectBackend(position: SemanticPosition?): Boolean {
+            if (position == null) return false
+            val provider = PositionUsagesProvider.forPosition(project, position) ?: return false
+            backendSearch = provider to position
+            return true
+        }
         val cursorToken = suspendingReadAction {
             // The platform runs this block again after it cancels an attempt for a write action,
             // so each attempt starts with empty lists.
@@ -169,12 +178,16 @@ class FindUsagesTool : AbstractMcpTool() {
                             message = "Ambiguous symbol '${anchor.symbol}': ${resolution.matchCount}. Pass a qualified name or a file/line/column position.",
                         )
                     )
-                    is SymbolResolution.SearchLocation -> return@suspendingReadAction null to createErrorResult(resolution.message)
+                    is SymbolResolution.SearchLocation -> {
+                        if (selectBackend(resolution.position)) return@suspendingReadAction null to null
+                        return@suspendingReadAction null to createErrorResult(resolution.message)
+                    }
                     SymbolResolution.NotFound -> return@suspendingReadAction null to createErrorResult(
                         "Symbol not found in project files: '${anchor.symbol}'. Try a qualified name, or ide_find_symbol with fuzzySearch=true."
                     )
                 }
                 is SymbolAnchor.ByPosition -> {
+                    if (selectBackend(SemanticPosition.from(project, anchor))) return@suspendingReadAction null to null
                     val element = resolveElementFromArguments(project, arguments, allowLibraryFilesForPosition = true).getOrElse {
                         return@suspendingReadAction null to createErrorResult(it.message ?: ErrorMessages.COULD_NOT_RESOLVE_SYMBOL)
                     }
@@ -297,30 +310,19 @@ class FindUsagesTool : AbstractMcpTool() {
                 }
             }
 
-            val serializedResults = usagesList.map { usage ->
-                PaginationService.SerializedResult(
-                    key = "${usage.file}:${usage.line}:${usage.column}",
-                    data = json.encodeToJsonElement(usage)
-                )
-            }
-
-            val paginationService = ApplicationManager.getApplication().getService(PaginationService::class.java)
-            val token = paginationService.createCursor(
-                toolName = name,
-                results = serializedResults,
-                seenKeys = serializedResults.map { it.key }.toSet(),
-                searchExtender = searchExtender,
-                psiModCount = PsiModificationTracker.getInstance(project).modificationCount,
-                projectBasePath = ProjectResolver.normalizePath(project.basePath ?: "")
-            )
-
-            token to null
+            createUsageCursor(project, usagesList, searchExtender) to null
         }
 
-        val (token, errorResult) = cursorToken
+        val (psiToken, errorResult) = cursorToken
         if (errorResult != null) return errorResult
+        val token = backendSearch?.let { (provider, position) ->
+            val result = provider.find(project, position, scope)
+            result.ambiguity?.let { return createJsonResult(it) }
+            handlerNotes.addAll(result.notes)
+            createUsageCursor(project, result.usages, null)
+        } ?: requireNotNull(psiToken)
 
-        return buildPaginatedResult<UsageLocation, FindUsagesResult>(getPageFromCache(token!!, pageSize, project)) { items, page ->
+        return buildPaginatedResult<UsageLocation, FindUsagesResult>(getPageFromCache(token, pageSize, project)) { items, page ->
             FindUsagesResult(
                 usages = items,
                 truncated = page.hasMore,
@@ -429,4 +431,20 @@ class FindUsagesTool : AbstractMcpTool() {
 
         return newResults.toList()
     }
+
+    private fun createUsageCursor(
+        project: Project,
+        usages: List<UsageLocation>,
+        extender: (suspend (Set<String>, Int) -> List<PaginationService.SerializedResult>)?,
+    ): String {
+        val results = usages.map { usage ->
+            PaginationService.SerializedResult("${usage.file}:${usage.line}:${usage.column}", json.encodeToJsonElement(usage))
+        }
+        return ApplicationManager.getApplication().getService(PaginationService::class.java).createCursor(
+            toolName = name, results = results, seenKeys = results.map { it.key }.toSet(), searchExtender = extender,
+            psiModCount = PsiModificationTracker.getInstance(project).modificationCount,
+            projectBasePath = ProjectResolver.normalizePath(project.basePath ?: ""),
+        )
+    }
+
 }

@@ -29,19 +29,32 @@ Every supported IDE lists these tools. Code navigation depends on the language o
 
 ### C/C++ in CLion Nova
 
-Class and symbol search and file diagnostics have been tested with CMake projects in CLion Nova
-2026.2 and 2026.3.1. Use `ide_find_class` for types and `ide_find_symbol` for functions, fields
-and other declarations.
-Both accept `language: "C/C++"` (or `"C++"`) for C and C++ together. They return the source
-position from CLion's search preview when available. `ide_find_file` searches by filename.
+Search, navigation, usage lookup, symbol explanations and file diagnostics have been tested with
+CMake projects in CLion Nova 2026.2 and 2026.3.1. Use `ide_find_class` for types and
+`ide_find_symbol` for functions, fields and other declarations. Both accept `language: "C/C++"`
+(or `"C++"`) for C and C++ together. They return the source
+position from CLion's search preview when available. Name anchors use those same search results.
+If CLion lists only one overload by name, pass a position at the call to resolve the overload you
+want. `ide_find_file` searches by filename.
 
 `ide_diagnostics` reports C/C++ errors and warnings for files in the project model, including
 closed files. Quick fixes require an open file. In CLion 2026.3, `ide_file_structure` returns the
 C/C++ Structure view, including nested members and declaration lines. CLion 2026.2 lacks the
 file-specific model this tool needs.
 
-Reference lookup, symbol explanations, type and call hierarchies, data flow and symbol rename
-are unavailable through IdeSense for Nova C/C++ code. [CLion plugin SDK](https://plugins.jetbrains.com/docs/intellij/clion.html#migrating-to-nova)
+`ide_find_definition` follows Ctrl+B from a C/C++ reference, including a call to an overloaded
+function. When the project contains multiple definitions, it returns their source locations in
+`candidates`. `ide_find_usages` accepts a source position or a symbol name such as `Square::area`.
+A C++ `using` declaration can import several overloads. When CLion offers a choice, each
+candidate includes its signature and a position you can pass back to search for that overload.
+For virtual methods, the results distinguish calls through base methods from calls to the
+requested method. `ide_explain_symbol` returns the declaration, signature, Quick Documentation
+(including Doxygen), related declarations and a project usage summary. If the position has several
+definition targets, choose one of the returned candidates. Set `includeDiagnostics` to include
+problems within the declaration.
+
+The dedicated implementation, super-method, type-hierarchy, call-hierarchy, data-flow and
+symbol-rename tools are unavailable for Nova C/C++ code. [CLion plugin SDK](https://plugins.jetbrains.com/docs/intellij/clion.html#migrating-to-nova)
 
 ### Extended Tools (Language-Aware)
 
@@ -54,7 +67,7 @@ These tools give results for the languages in the table. The plugin always lists
 | `ide_data_flow` | Trace where a value can come from or where it goes | IntelliJ IDEA: Java, Kotlin, Groovy, SQL; PhpStorm: PHP, SQL; PyCharm, WebStorm, GoLand, RustRover: SQL |
 | `ide_find_implementations` | Find interface implementations | Java, Kotlin, Python, JS/TS, Go, PHP, Rust |
 | `ide_find_super_methods` | Find overridden methods | Java, Kotlin, Python, JS/TS, PHP, Go, Rust |
-| `ide_file_structure` | Hierarchical file structure | Java, Kotlin, Python, JS/TS, Go, PHP, Rust, Markdown |
+| `ide_file_structure` | Hierarchical file structure | Java, Kotlin, Python, JS/TS, Go, PHP, Rust, Markdown, C/C++ in CLion Nova 2026.3 |
 
 ---
 
@@ -1179,7 +1192,7 @@ These tools give results for a language when the IDE has its plugin:
 - **Go** - GoLand, IntelliJ Ultimate with Go plugin
 - **PHP** - PhpStorm, IntelliJ Ultimate with PHP plugin
 - **Rust** - RustRover, IntelliJ Ultimate with Rust plugin, CLion
-- **C/C++** - symbol search and, from CLion Nova 2026.3, file structure
+- **C/C++** - file structure in CLion Nova 2026.3
 - **Markdown** - heading outlines in file structure for IDEs with the bundled Markdown plugin
 
 `ide_data_flow` gives results only for the languages that have the data-flow analysis of the IDE (see [ide_data_flow](#ide_data_flow)).

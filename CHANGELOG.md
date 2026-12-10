@@ -9,8 +9,10 @@ The changelog of the older project, from before the rebrand to IdeSense, is in
 
 ### Added
 - C and C++ support in CLion Nova. `ide_find_class` and `ide_find_symbol` return declarations
-  from CLion's search index. `ide_diagnostics` reports C/C++ problems in closed project files.
-  In CLion 2026.3, `ide_file_structure` returns C/C++ outlines with declaration lines.
+  from CLion's search index. `ide_find_definition` resolves references and overloaded calls,
+  `ide_find_usages` returns semantic references, and `ide_explain_symbol` includes Quick
+  Documentation and a project usage summary. `ide_diagnostics` reports C/C++ problems in closed
+  project files. In CLion 2026.3, `ide_file_structure` returns C/C++ outlines with declaration lines.
 
 ### Fixed
 - `ide_find_super_methods` gives each super method in a chain of Java local classes. Before, it

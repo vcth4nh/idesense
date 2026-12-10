@@ -11,9 +11,11 @@ import com.intellij.codeInsight.daemon.impl.HighlightInfo
 import com.intellij.codeInsight.daemon.impl.HighlightInfoType
 import com.intellij.lang.annotation.HighlightSeverity
 import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.editor.Document
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.util.TextRange
 import com.intellij.openapi.vfs.LocalFileSystem
+import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiManager
 import com.intellij.testFramework.IndexingTestUtil
 import com.intellij.testFramework.PsiTestUtil
@@ -55,6 +57,38 @@ class GetDiagnosticsToolBehaviorTest : BasePlatformTestCase() {
         })
         assertTrue("Expected the platform batch diagnostic", problems.any { it.message.contains("MissingType") })
         assertFalse(FileEditorManager.getInstance(project).isFileOpen(file.virtualFile))
+    }
+
+    fun testOpenFileIncludesBackendDiagnosticsAlongsideEditorHighlights() = runBlocking {
+        val file = createProjectFile("Native.java", "class Native {}")
+        ApplicationManager.getApplication().invokeAndWait {
+            FileEditorManager.getInstance(project).openFile(file.virtualFile, true)
+        }
+        val service = DiagnosticsAnalysisService.getInstance(project)
+        val originalRunner = service.openFileAnalysisOverride
+        val provider = object : ClosedFileDiagnosticsProvider {
+            override val includeOpenFiles = true
+
+            override suspend fun analyze(file: PsiFile, document: Document) =
+                listOf("Shared problem", "Backend problem").map { message ->
+                    CodeSmellInfo(document, message, TextRange(6, 12), HighlightSeverity.ERROR)
+                }
+        }
+        ClosedFileDiagnosticsProvider.EP.addExplicitExtension(file.language, provider, testRootDisposable)
+        try {
+            service.openFileAnalysisOverride = {
+                listOf("Shared problem", "Editor problem").map { message ->
+                    HighlightInfo.newHighlightInfo(HighlightInfoType.ERROR)
+                        .range(6, 12).descriptionAndTooltip(message).createUnconditionally()
+                }
+            }
+            val result = GetDiagnosticsTool().execute(project, buildJsonObject { put("file", "src/Native.java") })
+            val messages = decodeDiagnostics(result).problems.orEmpty().map { it.message }.sorted()
+            assertEquals(listOf("Backend problem", "Editor problem", "Shared problem"), messages)
+            assertTrue(FileEditorManager.getInstance(project).isFileOpen(file.virtualFile))
+        } finally {
+            service.openFileAnalysisOverride = originalRunner
+        }
     }
 
     fun testReturnsFreshFileProblemsWithoutOpeningEditor() = runBlocking {

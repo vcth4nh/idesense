@@ -89,7 +89,7 @@ Perfect for AI-assisted development workflows where accuracy and safety matter.
 
 The plugin provides **20 MCP tools** — 15 enabled by default, 5 opt-in (toggle any tool in <kbd>Settings</kbd> > <kbd>Tools</kbd> > <kbd>IdeSense</kbd>). The matrix below shows per-language support and test status; for parameters, examples, and return shapes, see **[USAGE.md](docs/USAGE.md)**.
 
-For C/C++ in **CLion Nova**, use `ide_find_class`, `ide_find_symbol`, `ide_find_file` and `ide_diagnostics`. `ide_file_structure` also returns C/C++ outlines in CLion 2026.3. Reference lookup and hierarchy tools require language support that Nova does not expose to IdeSense. [CLion tool availability](docs/USAGE.md#cc-in-clion-nova)
+In **CLion Nova**, IdeSense can navigate from a C/C++ reference to its declaration, find usages and explain a symbol. It also searches files and symbols, reports diagnostics, and returns C/C++ file outlines in CLion 2026.3. [CLion tool availability](docs/USAGE.md#cc-in-clion-nova)
 
 **Legend:**
 - **✅** supported & tested

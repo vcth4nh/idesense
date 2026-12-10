@@ -116,7 +116,7 @@ pins first — appending to a pinned file drifts its blessed row.
 
 | Language | File | Hosts |
 |---|---|---|
-| cpp | rectangle.c, square.cpp, broken.c | C struct and free function, C++ class with an inline method and a caller, undeclared identifier for diagnostics |
+| cpp | rectangle.c, square.cpp, overloads.hpp, overloads.cpp, virtual.cpp, broken.c | C struct and field references, inline C++ method, out-of-line overloads, virtual calls through both base and derived references, an undeclared identifier |
 | java | Normal.java | Shape/Circle/Rectangle/Square hierarchy, Drawable, ShapeCollection, Normal |
 | java | Quirks.java | Quirks (overloads incl. parse ×2, dispatch), Coercer, CoerceMode enum, Coerce interface |
 | java | Modern.java | record Point, sealed Animal + Cat/Dog |

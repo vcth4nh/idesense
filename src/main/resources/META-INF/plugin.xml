@@ -76,6 +76,15 @@
             <with attribute="implementationClass"
                   implements="com.github.vcth4nh.idesense.handlers.SearchItemProvider"/>
         </extensionPoint>
+        <extensionPoint name="symbolExplanationProvider" beanClass="com.intellij.lang.LanguageExtensionPoint" dynamic="true">
+            <with attribute="implementationClass" implements="com.github.vcth4nh.idesense.handlers.SymbolExplanationProvider"/>
+        </extensionPoint>
+        <extensionPoint name="definitionProvider" beanClass="com.intellij.lang.LanguageExtensionPoint" dynamic="true">
+            <with attribute="implementationClass" implements="com.github.vcth4nh.idesense.handlers.DefinitionProvider"/>
+        </extensionPoint>
+        <extensionPoint name="positionUsagesProvider" beanClass="com.intellij.lang.LanguageExtensionPoint" dynamic="true">
+            <with attribute="implementationClass" implements="com.github.vcth4nh.idesense.handlers.PositionUsagesProvider"/>
+        </extensionPoint>
         <extensionPoint name="deferredStructureProvider" beanClass="com.intellij.lang.LanguageExtensionPoint" dynamic="true">
             <with attribute="implementationClass" implements="com.github.vcth4nh.idesense.tools.navigation.structure.DeferredStructureProvider"/>
         </extensionPoint>

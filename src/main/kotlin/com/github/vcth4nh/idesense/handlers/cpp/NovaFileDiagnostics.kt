@@ -24,6 +24,8 @@ import com.jetbrains.rider.projectView.workspace.getProjectModelEntities
  * session for a closed file (intellij.clion.mcp.nova.jar, CL-262.8665.321).
  */
 class NovaFileDiagnostics : ClosedFileDiagnosticsProvider {
+    override val includeOpenFiles = true
+
     override suspend fun analyze(file: PsiFile, document: Document): List<CodeSmellInfo> {
         val project = file.project
         val id = readAction {

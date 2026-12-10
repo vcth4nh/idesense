@@ -22,6 +22,8 @@ Find semantic references to a symbol (not text search). Anchor by `symbol` (name
 - `<n> composite literal keys that name a struct field with the same name as this type are not in the list.` (Go, for a type: the key refers to the field. A key of an embedded field stays.)
 - `<n> references to this class through $this, self or static inside the class are not in the list.` (PHP, for a class.)
 
+For C++ virtual methods in CLion Nova, calls through a base method or an override carry the corresponding `BASE` or `OVERRIDE` mark.
+
 **Base declarations**: a Go, Java, JavaScript, Kotlin, PHP, Python, Rust or TypeScript member can override or implement a base declaration. Then the result is the union of the usages of the member and the usages of each base declaration. The search collects the usages of the member itself before the usages of the base declarations. For a PHP method, the search of each base method also covers the other methods that override or implement that base method. For a PHP method, the result also holds the usages of each method that overrides or implements it, after the usages of the base declarations; the declarations of these methods are not in the result (`ide_find_implementations` lists them). `match` marks a usage that is not sure:
 - no `match`: the usage refers to the symbol itself.
 - `BASE`: the usage refers to a base declaration, or to another declaration that overrides or implements a base declaration. It is a call on a value of the base type, which can run this symbol or another implementation, or a call on a value of another type that implements the base declaration.
@@ -31,7 +33,8 @@ Find semantic references to a symbol (not text search). Anchor by `symbol` (name
 `usageType` values: `METHOD_CALL`, `FIELD_ACCESS`, `IMPORT`, `PARAMETER`, `VARIABLE`, `REFERENCE`, `COMMENT` (a usage inside a comment or a doc comment, in every language). Paginated (see Pagination in SKILL.md).
 
 ### ide_find_definition
-Go to where a symbol is defined.
+Go to where a symbol is defined. In CLion Nova, a C/C++ reference with several definition
+targets returns `{ candidates, message }`. Each candidate identifies a source location.
 
 **Returns**: `{ file, line, column, name, kind, preview, qualifiedName?, enclosingScope? }`
 
