@@ -13,7 +13,9 @@ The folder has two sets of questions:
 - **The first set.** Each question is about one symbol of the product caddy or beets. The set
   makers of the harness made these questions.
 - **The wide set.** It has one product for each of eight languages, and eight kinds of question.
-  It has one question for each language and kind. A maker chose each target by hand and derived
+  It has 64 questions, 8 for each language. The products of Java, Kotlin and PHP have more
+  questions about a data flow (the kinds `origins` and `taint`), so the kinds do not have the same
+  count ([METHOD.md](../../METHOD.md), section 5.1). A maker chose each target by hand and derived
   its key. A second method checked the key. A blind answer is an answer of an agent that gets
   only the question text and the checkout of the product. A referee read the source and decided
   each line where a blind answer and the key differ. The referee is a second agent of a
@@ -185,7 +187,9 @@ planted tree have the paths and the line numbers of the checkout at the pin.
 ## A changed question or key
 
 A maintainer can change a key or the text of a question, in a commit that a maintainer reviews.
-The question keeps its name. A batch is a set of runs of the benchmark by the maintainers. The
+The question keeps its name. A maintainer can also replace a question with a new question that has
+a new name. Then a summary of an earlier batch can name a question that is no longer in this
+folder. A batch is a set of runs of the benchmark by the maintainers. The
 summaries of the batches are in `live-test/bench/ledger/`. To compare a score with a batch of the
 maintainers, use the question and key files of the same commit.
 

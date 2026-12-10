@@ -722,7 +722,8 @@ The rules of the review are in [METHOD.md](../METHOD.md), section 6.1. These are
 
      `<the model of the plan>` is the model that the plans of the wide set name
      ([`plans/wide-control.json`](plans/wide-control.json)). Then do steps 1 to 5 for that batch.
-     No report and no ledger summary uses that batch.
+     No report and no ledger summary uses that batch. The exception is the batch of the three runs
+     of a replacement question ([METHOD.md](../METHOD.md), section 5.6): the ledger keeps its summary.
    - **A new target.** A new target is a new question with a new name (see "A new question"). The
      commit that adds it also removes the old question, its key and its verdict file. Each plan
      that names the old question gets the new name, in the order that the `rule` of the plan
@@ -765,7 +766,10 @@ Its maker writes the question and the key in the tracked form
 ([questions/README.md](questions/README.md)), with the proof of [METHOD.md](../METHOD.md),
 section 3.5. Then steps 5 to 7 apply. Before step 7, the question gets the blind answer of step 4
 of that proof: the command of step 5 of "After a batch of the wide set", then steps 1 to 5 there
-for its batch. `check -data` does not check such a key.
+for its batch. `check -data` does not check such a key. A question that replaces another question
+gets three such runs (`-n 1` to `-n 3`) and needs the results of "A replacement question" in
+[METHOD.md](../METHOD.md), section 5.6. The commit that adds it removes the old question and
+changes the plans as for "A new target" (step 5 of "After a batch of the wide set").
 
 ## Tests
 

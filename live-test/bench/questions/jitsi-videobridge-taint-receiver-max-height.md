@@ -1,6 +1,6 @@
-The repository at {root} is a checkout of the project lychee. Work only with this checkout.
+The repository at {root} is a checkout of the project jitsi-videobridge. Work only with this checkout.
 
-Which other functions or methods of this repository can run during a call of the constructor of `DownloadedFile`, which downloads a file from a URL into a temporary local file?
+An endpoint sends the bridge a message with the maximum video height that it wants to receive from the sources of the other endpoints. In which calls of this repository can such a height be logged, at any log level?
 
 Conventions:
 - Only code that is in this repository is part of the answer. Code of a dependency outside this repository is not. Test code, example code and generated files are not, unless the task names them. Code that only tests use is test code.
@@ -10,6 +10,6 @@ Conventions:
 - A value is still the same value after a copy, a conversion or a change of its form, and as a part of a larger value. A value that the code computes from other values comes from each of them. It is not the same value after the code only compares it, selects by it, counts it or makes a hash of it. A value that the code puts into a field, a collection, a cache, a file or a database comes out at each read of the same place. A value that a client or another service sends back is a new input.
 - Give each line one time.
 
-Answer with the declaration line of each such function or method: the line that holds its name. For a function with no name, give the line where it starts.
+Answer with the line of each call where the value leaves the code of this repository in this way: a call of a function that is no code of this repository, on the line that holds its name.
 
 Answer with JSON only: {"sites": ["<path relative to the repository root>:<line number>", ...]}
