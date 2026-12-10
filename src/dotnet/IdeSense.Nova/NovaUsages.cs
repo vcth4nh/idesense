@@ -80,7 +80,10 @@ public class NovaUsages(DataContexts contexts, CppDeclaredElementLangInfoProvide
             var hierarchy = CppMethodInheritanceInfo.GetCached(method);
             if (hierarchy != null)
                 foreach (var parent in hierarchy.GetAllVirtualBases(skipImplicit: true, skipAliases: true))
-                    bases.Add(CppLinkageEntityFactory.FromResolveEntity(parent.Method.Entity));
+                {
+                    var baseEntity = CppLinkageEntityFactory.FromResolveEntity(parent.Method.Entity);
+                    if (baseEntity != null) bases.Add(baseEntity);
+                }
             var identity = CppLinkageEntityFactory.FromResolveEntity(declarator);
             if (identity != null)
             {
