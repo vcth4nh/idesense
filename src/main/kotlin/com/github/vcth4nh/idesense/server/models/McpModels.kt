@@ -8,11 +8,20 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonClassDiscriminator
 import kotlinx.serialization.json.JsonObject
 
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class ToolDefinition(
     val name: String,
     val description: String,
-    val inputSchema: JsonObject
+    val inputSchema: JsonObject,
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val annotations: ToolAnnotations? = null
+)
+
+/** The tool annotations of MCP (`ToolAnnotations`). This server gives only `readOnlyHint` (#449). */
+@Serializable
+data class ToolAnnotations(
+    val readOnlyHint: Boolean
 )
 
 @OptIn(ExperimentalSerializationApi::class)

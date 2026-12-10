@@ -70,6 +70,20 @@ class JsonRpcHandlerTest : BasePlatformTestCase() {
         assertNotNull("Result should contain tools array", result["tools"])
     }
 
+    // A client can run the calls of a read-only tool at the same time (#449). A tool that is not
+    // read-only gets no annotations key, not "annotations": null.
+    fun testToolsListGivesReadOnlyHintOnlyToReadOnlyTools() = runBlocking {
+        val req = """{"jsonrpc":"2.0","id":3,"method":"tools/list"}"""
+        val tools = Json.parseToJsonElement(handler.handleRequest(req)!!).jsonObject["result"]!!
+            .jsonObject["tools"]!!.jsonArray.associate { it.jsonObject["name"]!!.jsonPrimitive.content to it.jsonObject }
+
+        assertEquals("""{"readOnlyHint":true}""", tools.getValue(ToolNames.FIND_USAGES)["annotations"]?.toString())
+        assertFalse(
+            "${ToolNames.SYNC_FILES} must have no annotations key: ${tools.getValue(ToolNames.SYNC_FILES)}",
+            tools.getValue(ToolNames.SYNC_FILES).containsKey("annotations")
+        )
+    }
+
     // Single-project BasePlatformTestCase: ProjectResolver picks the only open project.
     fun testToolCallWithUnknownKeyReturnsInvalidArguments() = runBlocking {
         val req = """{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"ide_find_class","arguments":{"query":"Foo","maxResult":5}}}"""

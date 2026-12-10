@@ -41,6 +41,8 @@ class CallHierarchyTool : AbstractMcpTool() {
 
     override val name = "ide_call_hierarchy"
 
+    override val readOnly = true
+
     override val description = """
         Build a call hierarchy tree for a method/function — who calls it (callers) or what it calls
         (callees). Use over ide_find_usages when you need the full call chain as a tree rather than

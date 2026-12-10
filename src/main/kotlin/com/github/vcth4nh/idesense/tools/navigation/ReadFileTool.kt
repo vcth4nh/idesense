@@ -20,6 +20,8 @@ class ReadFileTool : AbstractMcpTool() {
 
     override val name = ToolNames.READ_FILE
 
+    override val readOnly = true
+
     override val description = """
         Read file content by path or qualified name. Prefer this over shell `cat` for library/jar
         sources — it transparently decompresses and decompiles jars (jar:// URLs, qualified names).
