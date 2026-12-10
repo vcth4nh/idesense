@@ -13,11 +13,11 @@ class FindClassToolUnitTest : TestCase() {
         val first = SymbolMatch("B", "p.Outer.A.B", "CLASS", file, null, null)
         val second = SymbolMatch("B", "p.Outer.C.B", "CLASS", file, null, null)
 
-        assertEquals(listOf(first, second), listOf(first, second).distinctBy { FindClassTool.matchKey(it) })
+        assertEquals(listOf(first, second), listOf(first, second).distinctBy { it.searchKey() })
     }
 
     fun testAMatchWithAPositionKeepsItsKey() {
-        assertEquals("src/A.kt:3:7:A", FindClassTool.matchKey(SymbolMatch("A", "p.A", "CLASS", "src/A.kt", 3, 7)))
-        assertEquals("src/B.java:12:14:B", FindClassTool.matchKey(SymbolMatch("B", null, "INTERFACE", "src/B.java", 12, 14)))
+        assertEquals("src/A.kt:3:7:A", SymbolMatch("A", "p.A", "CLASS", "src/A.kt", 3, 7).searchKey())
+        assertEquals("src/B.java:12:14:B", SymbolMatch("B", null, "INTERFACE", "src/B.java", 12, 14).searchKey())
     }
 }

@@ -1,5 +1,6 @@
 package com.github.vcth4nh.idesense.handlers
 
+import com.github.vcth4nh.idesense.tools.models.SymbolMatch
 import com.intellij.psi.PsiElement
 
 /**
@@ -49,14 +50,7 @@ data class CallElementData(
 /**
  * Result data for symbol search.
  */
-data class SymbolData(
-    val name: String,
-    val qualifiedName: String?,
-    val kind: String,
-    val file: String,
-    val line: Int,
-    val column: Int,
-)
+typealias SymbolData = SymbolMatch
 
 /**
  * Result data for super methods search.

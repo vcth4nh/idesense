@@ -1,0 +1,46 @@
+package com.github.vcth4nh.idesense.handlers.cpp
+
+import com.github.vcth4nh.idesense.tools.navigation.structure.DeferredStructureProvider
+import com.intellij.ide.structureView.ModelListener
+import com.intellij.ide.structureView.StructureViewModel
+import com.intellij.ide.structureView.TreeBasedStructureViewBuilder
+import com.intellij.openapi.application.EDT
+import com.intellij.openapi.util.Disposer
+import com.intellij.psi.PsiElement
+import com.jetbrains.rdclient.fileStructure.ProtocolFileStructureFakePsiElement
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+
+internal class NovaFileStructure : DeferredStructureProvider {
+    // CL-263.8311.200: DocumentKeyedProtocolStructureViewModel.requestStructure schedules a
+    // request on the EDT. Both adopt (matching document ID) and showEmpty notify model listeners.
+    override suspend fun <T> withModel(
+        builder: TreeBasedStructureViewBuilder,
+        read: suspend (StructureViewModel) -> T,
+    ): T = withContext(Dispatchers.EDT) {
+        val model = builder.createStructureViewModel(null)
+        try {
+            if (model.javaClass.name == "com.jetbrains.rdclient.fileStructure.DocumentKeyedProtocolStructureViewModel") {
+                val ready = CompletableDeferred<Unit>()
+                val listener = ModelListener { ready.complete(Unit) }
+                model.addModelListener(listener)
+                try {
+                    check(withTimeoutOrNull(30_000L) { ready.await() } != null) {
+                        "CLion did not return the C/C++ file outline within 30 seconds."
+                    }
+                } finally {
+                    model.removeModelListener(listener)
+                }
+            }
+            withContext(Dispatchers.Default) { read(model) }
+        } finally {
+            Disposer.dispose(model)
+        }
+    }
+
+    // The fake PSI reports textOffset 0. Its declaration range identifies the name in the file.
+    override fun navigationOffset(element: PsiElement): Int? =
+        (element as? ProtocolFileStructureFakePsiElement)?.declarationRange?.startOffset
+}

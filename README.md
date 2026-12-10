@@ -7,7 +7,7 @@ A JetBrains IDE plugin that exposes an **MCP (Model Context Protocol) server**, 
 [!["Buy Me A Coffee"](https://www.buymeacoffee.com/assets/img/custom_images/orange_img.png)](https://www.buymeacoffee.com/vcth4nh)
 
 <!-- Plugin description -->
-**IdeSense** is an MCP server for JetBrains IDEs (IntelliJ IDEA, PyCharm, WebStorm, GoLand, PhpStorm, RustRover, and more) that gives AI coding assistants the IDE's own code-analysis engines — indexing, navigation, cross-references, diagnostics — through the [Model Context Protocol (MCP)](https://modelcontextprotocol.io), with no human-in-the-IDE interaction required. A minimal set of index-backed refactorings (rename, move file) is retained.
+**IdeSense** is an MCP server for JetBrains IDEs (IntelliJ IDEA, PyCharm, WebStorm, GoLand, PhpStorm, RustRover, CLion, and more) that gives AI coding assistants the IDE's own code-analysis engines — indexing, navigation, cross-references, diagnostics — through the [Model Context Protocol (MCP)](https://modelcontextprotocol.io), with no human-in-the-IDE interaction required. A minimal set of index-backed refactorings (rename, move file) is retained.
 
 ### Features
 
@@ -19,6 +19,7 @@ Advanced tools work across multiple languages based on available plugins:
 - **Go** - GoLand, IntelliJ IDEA Ultimate with Go plugin
 - **PHP** - PhpStorm, IntelliJ Ultimate with PHP plugin
 - **Rust** - RustRover, IntelliJ IDEA Ultimate with Rust plugin, CLion
+- **C & C++** - class and symbol search, diagnostics and file outlines in CLion Nova (outlines require 2026.3)
 - **Markdown** - heading outlines in file structure for IDEs with the bundled Markdown plugin
 
 **Universal Tools (All Supported JetBrains IDEs)**
@@ -87,6 +88,8 @@ Perfect for AI-assisted development workflows where accuracy and safety matter.
 ## Available Tools
 
 The plugin provides **20 MCP tools** — 15 enabled by default, 5 opt-in (toggle any tool in <kbd>Settings</kbd> > <kbd>Tools</kbd> > <kbd>IdeSense</kbd>). The matrix below shows per-language support and test status; for parameters, examples, and return shapes, see **[USAGE.md](docs/USAGE.md)**.
+
+For C/C++ in **CLion Nova**, use `ide_find_class`, `ide_find_symbol`, `ide_find_file` and `ide_diagnostics`. `ide_file_structure` also returns C/C++ outlines in CLion 2026.3. Reference lookup and hierarchy tools require language support that Nova does not expose to IdeSense. [CLion tool availability](docs/USAGE.md#cc-in-clion-nova)
 
 **Legend:**
 - **✅** supported & tested
@@ -157,11 +160,11 @@ The plugin provides **20 MCP tools** — 15 enabled by default, 5 opt-in (toggle
 - GoLand
 - PhpStorm
 - RustRover
+- CLion (Nova, C/C++ fixture)
 
 **Not tested:**
 - Android Studio
 - RubyMine
-- CLion
 - DataGrip
 - DataSpell
 

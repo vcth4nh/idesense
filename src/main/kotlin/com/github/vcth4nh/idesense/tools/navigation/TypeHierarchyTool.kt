@@ -105,6 +105,7 @@ class TypeHierarchyTool : AbstractMcpTool() {
                             message = "Ambiguous symbol '$className': ${resolution.matchCount}. Pass a qualified name or a file/line/column position.",
                         )
                     )
+                    is SymbolResolution.SearchLocation -> return@suspendingReadAction createErrorResult(resolution.message)
                     SymbolResolution.NotFound -> return@suspendingReadAction createErrorResult(
                         "Class '$className' not found in project '${project.name}'. Verify the fully qualified name is correct and the class is part of this project."
                     )

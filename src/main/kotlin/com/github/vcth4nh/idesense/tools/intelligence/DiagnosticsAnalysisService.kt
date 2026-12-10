@@ -241,9 +241,10 @@ class DiagnosticsAnalysisService(private val project: Project) {
         maxProblems: Int,
         timeoutMs: Long
     ): FileAnalysisResult? {
+        val backend = ClosedFileDiagnosticsProvider.EP.forLanguage(fileContext.psiFile.language)
         val codeSmells = withTimeoutOrNull(timeoutMs) {
             val overrideRunner = closedFileAnalysisOverride
-            if (overrideRunner != null) {
+            val batch = if (overrideRunner != null) {
                 overrideRunner(
                     ClosedFileAnalysisRequest(
                         filePath = fileContext.filePath,
@@ -262,9 +263,10 @@ class DiagnosticsAnalysisService(private val project: Project) {
                     )
                 }
             }
+            if (backend == null) batch else backend.analyze(fileContext.psiFile, fileContext.document) + batch
         } ?: return null
 
-        val closedFileMessage = if (severity == "errors") {
+        val closedFileMessage = if (severity == "errors" || backend != null) {
             null
         } else {
             "Closed-file diagnostics use public batch analysis; weak warnings are only available when the file is open in an editor."

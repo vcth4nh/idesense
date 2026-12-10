@@ -1,0 +1,1 @@
+{"id":"usage-Square-bysymbol","result":{"candidates":[{"column":7,"file":"square.cpp","kind":"CLASS","line":2,"name":"Square","qualifiedName":"Square"},{"column":14,"file":"square.cpp","kind":"CONSTRUCTOR","line":4,"name":"Square","qualifiedName":"Square::Square"}],"message":"Ambiguous symbol 'Square': 2 matches. Pass a qualified name or a file/line/column position."}}

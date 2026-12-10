@@ -5,6 +5,7 @@ import com.github.vcth4nh.idesense.server.models.ToolCallResult
 import com.github.vcth4nh.idesense.tools.AbstractMcpTool
 import com.github.vcth4nh.idesense.tools.models.FileStructureResult
 import com.github.vcth4nh.idesense.tools.models.StructureNode
+import com.github.vcth4nh.idesense.tools.navigation.structure.DeferredStructureProvider
 import com.github.vcth4nh.idesense.tools.navigation.structure.UniversalModifiers
 import com.github.vcth4nh.idesense.tools.schema.SchemaBuilder
 import com.github.vcth4nh.idesense.util.TreeFormatter
@@ -17,6 +18,7 @@ import com.intellij.ide.util.treeView.AbstractTreeNode
 import com.intellij.ide.util.treeView.smartTree.Group
 import com.intellij.ide.util.treeView.smartTree.ProvidingTreeModel
 import com.intellij.ide.util.treeView.smartTree.SmartTreeStructure
+import com.intellij.ide.util.treeView.smartTree.Sorter
 import com.intellij.ide.util.treeView.smartTree.TreeAction
 import com.intellij.lang.LanguageStructureViewBuilder
 import com.intellij.navigation.ItemPresentation
@@ -56,7 +58,7 @@ class FileStructureTool : AbstractMcpTool() {
         Supports per-language category filters (show) and visibility sort; see property descriptions
         for per-language filter names.
 
-        Gotchas: the languages are Java, Kotlin, Python, JS/TS, Go, PHP, Rust. Other file types
+        Gotchas: the languages are Java, Kotlin, Python, JS/TS, Go, PHP, Rust and C/C++ (CLion 2026.3). Other file types
         return an error if the IDE has no structure view for them. The tree holds at most $MAX_NODES
         nodes, read level by level: the upper levels are complete, and the limit cuts the deepest
         levels first. When the limit cuts the tree, the result has truncated=true, and each node
@@ -83,8 +85,8 @@ class FileStructureTool : AbstractMcpTool() {
         .enumProperty(
             "sort",
             "Optional sort order. Default: declaration order. 'visibility' groups public/exported " +
-                "members before non-public. No-op for Python and JS/TS.",
-            listOf("visibility"),
+                "members before non-public. No-op for Python and JS/TS. 'alphabetical' sorts C/C++ declarations by name.",
+            listOf("visibility", "alphabetical"),
         )
         .build()
 
@@ -101,34 +103,61 @@ class FileStructureTool : AbstractMcpTool() {
         // types and the initializers, and the Rust view throws IndexNotReadyException (#174).
         requireSmartMode(project)
 
-        return suspendingReadAction {
+        val request = suspendingReadAction {
             val psiFile = getPsiFile(project, file)
-                ?: return@suspendingReadAction createErrorResult(fileNotFoundMessage(project, file))
-
+                ?: return@suspendingReadAction Completed(createErrorResult(fileNotFoundMessage(project, file)))
             val builder = LanguageStructureViewBuilder.getInstance().getStructureViewBuilder(psiFile)
-                ?: return@suspendingReadAction createErrorResult(
+                ?: return@suspendingReadAction Completed(createErrorResult(
                     "No structure view available for language '${psiFile.language.id}'."
-                )
-
-            val outline = extractStructure(builder, psiFile, project, showOverride, sortOrder) {
-                walk(it, project, psiFile, MAX_NODES)
+                ))
+            val provider = DeferredStructureProvider.EP.forLanguage(psiFile.language)
+            if (provider != null && builder is TreeBasedStructureViewBuilder) {
+                Deferred(psiFile, psiFile.modificationStamp, builder, provider)
+            } else {
+                val outline = extractStructure(builder, psiFile, project, showOverride, sortOrder) {
+                    walk(it, project, psiFile, MAX_NODES)
+                }
+                Completed(formatOutline(file, psiFile, outline))
             }
-
-            if (outline == null || outline.nodes.isEmpty()) {
-                return@suspendingReadAction createSuccessResult(
-                    "File is empty or has no parseable structure.\n\n" +
-                        "File: ${psiFile.name}\n" +
-                        "Language: ${psiFile.language.id}"
-                )
-            }
-
-            createJsonResult(FileStructureResult(
-                file = file,
-                language = displayLanguageName(psiFile.language.id),
-                structure = TreeFormatter.format(outline.nodes, psiFile.name, outline.topLevelCut),
-                truncated = outline.truncated,
-            ))
         }
+        return when (request) {
+            is Completed -> request.result
+            is Deferred -> request.provider.withModel(request.builder) { model ->
+                suspendingReadAction {
+                    val psiFile = request.file
+                    if (!psiFile.isValid || psiFile.modificationStamp != request.stamp || getPsiFile(project, file) != psiFile) {
+                        return@suspendingReadAction createErrorResult("'$file' changed while its outline was loading. Retry the request.")
+                    }
+                    val outline = readModel(model, psiFile, project, showOverride, sortOrder) {
+                        walk(it, project, psiFile, MAX_NODES, request.provider)
+                    }
+                    formatOutline(file, psiFile, outline)
+                }
+            }
+        }
+    }
+
+    private sealed interface StructureRequest
+    private class Completed(val result: ToolCallResult) : StructureRequest
+    private class Deferred(
+        val file: PsiFile, val stamp: Long, val builder: TreeBasedStructureViewBuilder, val provider: DeferredStructureProvider,
+    ) : StructureRequest
+
+    private fun formatOutline(file: String, psiFile: PsiFile, outline: Outline?): ToolCallResult {
+        val language = displayLanguageName(psiFile.language.id)
+        if (outline == null || outline.nodes.isEmpty()) {
+            return createSuccessResult(
+                "File is empty or has no parseable structure.\n\n" +
+                    "File: ${psiFile.name}\n" +
+                    "Language: ${if (psiFile.language.id == "C++") language else psiFile.language.id}"
+            )
+        }
+        return createJsonResult(FileStructureResult(
+            file = file,
+            language = language,
+            structure = TreeFormatter.format(outline.nodes, psiFile.name, outline.topLevelCut),
+            truncated = outline.truncated,
+        ))
     }
 
     /**
@@ -144,10 +173,6 @@ class FileStructureTool : AbstractMcpTool() {
         sortOrder: String?,
         walkRoot: (AbstractTreeNode<*>) -> T,
     ): T? {
-        // Canonicalize JS/TS dialect ids ("ECMAScript 6", "JSX Harmony", "TypeScript JSX")
-        // through `displayLanguageName` so the MATCHERS / DEFAULTS lookup hits a single key.
-        val canonicalKey = displayLanguageName(psiFile.language.id).lowercase()
-
         if (builder !is TreeBasedStructureViewBuilder) {
             // Fallback: full StructureView (rare). No filter support here.
             val view = builder.createStructureView(/* fileEditor = */ null, project)
@@ -160,16 +185,31 @@ class FileStructureTool : AbstractMcpTool() {
 
         val model = builder.createStructureViewModel(/* editor = */ null)
         try {
-            val effectiveShow = showOverride ?: DEFAULTS[canonicalKey] ?: emptySet()
-            val activeIdeNames = computeActiveIdeNames(model, canonicalKey, effectiveShow, sortOrder)
-            val owner = ShowBasedActionsOwner(activeIdeNames)
-            val wrappedModel = TreeModelWrapper(model, owner)
-            val structure = SmartTreeStructure(project, wrappedModel)
-            val root = structure.rootElement as? AbstractTreeNode<*> ?: return null
-            return walkRoot(root)
+            return readModel(model, psiFile, project, showOverride, sortOrder, walkRoot)
         } finally {
             Disposer.dispose(model)
         }
+    }
+
+    private fun <T> readModel(
+        model: StructureViewModel,
+        psiFile: PsiFile,
+        project: Project,
+        showOverride: Set<String>?,
+        sortOrder: String?,
+        walkRoot: (AbstractTreeNode<*>) -> T,
+    ): T? {
+        // Canonicalize JS/TS dialect ids ("ECMAScript 6", "JSX Harmony", "TypeScript JSX")
+        // through `displayLanguageName` so the MATCHERS / DEFAULTS lookup hits a single key.
+        val canonicalKey = displayLanguageName(psiFile.language.id).lowercase()
+
+        val effectiveShow = showOverride ?: DEFAULTS[canonicalKey] ?: emptySet()
+        val activeIdeNames = computeActiveIdeNames(model, canonicalKey, effectiveShow, sortOrder)
+        val owner = ShowBasedActionsOwner(activeIdeNames)
+        val wrappedModel = TreeModelWrapper(model, owner)
+        val structure = SmartTreeStructure(project, wrappedModel)
+        val root = structure.rootElement as? AbstractTreeNode<*> ?: return null
+        return walkRoot(root)
     }
 
     /**
@@ -218,7 +258,9 @@ class FileStructureTool : AbstractMcpTool() {
                 if (shouldBeActive) active.add(ideName)
             }
         }
-        if (sort != null) {
+        if (sort == "alphabetical" && languageId == "c/c++") {
+            active.add(Sorter.ALPHA_SORTER.name)
+        } else if (sort != null) {
             val patterns = SORTER_PATTERNS[sort]
             if (patterns != null) {
                 for (sorter in model.sorters) {
@@ -271,7 +313,10 @@ class FileStructureTool : AbstractMcpTool() {
          * [StructureNode.childrenCut]. No recursion: a tree can have no end (#177). The walk checks
          * for a cancel before each `children` call and for each node that it reads.
          */
-        internal fun walk(root: AbstractTreeNode<*>, project: Project, psiFile: PsiFile, maxNodes: Int): Outline {
+        internal fun walk(
+            root: AbstractTreeNode<*>, project: Project, psiFile: PsiFile, maxNodes: Int,
+            provider: DeferredStructureProvider? = null,
+        ): Outline {
             val top = Kept(root, node = null)
             val kept = mutableListOf<Kept>()
             val queue = ArrayDeque<Kept>().apply { add(top) }
@@ -279,7 +324,7 @@ class FileStructureTool : AbstractMcpTool() {
                 val parent = queue.removeFirst()
                 ProgressManager.checkCanceled()
                 for (child in parent.treeNode.children) {
-                    val shown = shownOf(child, project, psiFile) ?: continue
+                    val shown = shownOf(child, project, psiFile, provider) ?: continue
                     if (kept.size >= maxNodes) {
                         parent.childrenCut = true
                         break
@@ -312,7 +357,9 @@ class FileStructureTool : AbstractMcpTool() {
         private class Shown(val value: Any?, val presentation: ItemPresentation, val name: String, val line: Int)
 
         /** What the outline shows of [treeNode], or null for a node that the outline leaves out. */
-        private fun shownOf(treeNode: AbstractTreeNode<*>, project: Project, psiFile: PsiFile): Shown? {
+        private fun shownOf(
+            treeNode: AbstractTreeNode<*>, project: Project, psiFile: PsiFile, provider: DeferredStructureProvider?,
+        ): Shown? {
             ProgressManager.checkCanceled()
             val (value, presentation, element) = when (val v = treeNode.value) {
                 is StructureViewTreeElement -> Triple(v.value, v.presentation, v.value as? PsiElement)
@@ -320,7 +367,7 @@ class FileStructureTool : AbstractMcpTool() {
                 else -> return null
             }
             // The line comes before the text: the text of some structure elements depends on whether the AST of the file is loaded, and the old walk read the line first.
-            val line = element?.let { lineOf(project, it, psiFile) } ?: 1
+            val line = element?.let { lineOf(project, it, psiFile, provider) } ?: 1
             val name = nodeName(presentation.presentableText, value) ?: return null
             return Shown(value, presentation, name, line)
         }
@@ -381,11 +428,13 @@ class FileStructureTool : AbstractMcpTool() {
          * When the navigation element is not in [psiFile], for example the source of a compiled
          * class, the line is the line of [psi] itself.
          */
-        internal fun lineOf(project: Project, psi: PsiElement, psiFile: PsiFile): Int {
+        internal fun lineOf(
+            project: Project, psi: PsiElement, psiFile: PsiFile, provider: DeferredStructureProvider? = null,
+        ): Int {
             val target = psi.navigationElement.takeIf { it.containingFile?.viewProvider == psiFile.viewProvider } ?: psi
             val containingFile = target.containingFile ?: return 1
             val document = PsiDocumentManager.getInstance(project).getDocument(containingFile) ?: return 1
-            val offset = target.textOffset
+            val offset = provider?.navigationOffset(target) ?: target.textOffset
             if (offset < 0 || offset > document.textLength) return 1
             return document.getLineNumber(offset) + 1
         }

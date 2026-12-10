@@ -34,6 +34,10 @@
 
     <resource-bundle>messages.McpBundle</resource-bundle>
 
+    <content>
+        <module name="idesense.clion.nova"/>
+    </content>
+
     <!-- Declare Kotlin K1/K2 plugin mode compatibility -->
     <extensions defaultExtensionNs="org.jetbrains.kotlin">
         <supportsKotlinPluginMode supportsK2="true"/>
@@ -68,6 +72,18 @@
 
     <!-- Extension Points -->
     <extensionPoints>
+        <extensionPoint name="searchItemProvider" beanClass="com.intellij.lang.LanguageExtensionPoint">
+            <with attribute="implementationClass"
+                  implements="com.github.vcth4nh.idesense.handlers.SearchItemProvider"/>
+        </extensionPoint>
+        <extensionPoint name="deferredStructureProvider" beanClass="com.intellij.lang.LanguageExtensionPoint" dynamic="true">
+            <with attribute="implementationClass" implements="com.github.vcth4nh.idesense.tools.navigation.structure.DeferredStructureProvider"/>
+        </extensionPoint>
+        <extensionPoint name="closedFileDiagnosticsProvider"
+                        beanClass="com.intellij.lang.LanguageExtensionPoint">
+            <with attribute="implementationClass"
+                  implements="com.github.vcth4nh.idesense.tools.intelligence.ClosedFileDiagnosticsProvider"/>
+        </extensionPoint>
         <extensionPoint name="mcpTool"
                         interface="com.github.vcth4nh.idesense.tools.McpTool"
                         dynamic="true"/>

@@ -196,6 +196,7 @@ class ExplainSymbolTool : AbstractMcpTool() {
                                 "Pass a qualified name or a file/line/column position.",
                         )
                     )
+                    is SymbolResolution.SearchLocation -> return@suspendingReadAction null to createErrorResult(resolution.message)
                     SymbolResolution.NotFound -> return@suspendingReadAction null to createErrorResult(
                         "Symbol not found in project files: '${anchor.symbol}'. Try a qualified name, or ide_find_symbol with fuzzySearch=true."
                     )

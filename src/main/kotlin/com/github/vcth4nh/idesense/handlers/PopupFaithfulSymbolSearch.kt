@@ -91,8 +91,9 @@ internal object PopupFaithfulSymbolSearch {
         project: Project,
         pattern: String,
         scope: GlobalSearchScope,
-        limit: Int
-    ): PopupSearchResult = search(project, pattern, scope, limit, exactNameIgnoreCase = null)
+        limit: Int,
+        disposable: Disposable
+    ): PopupSearchResult = search(project, pattern, scope, limit, exactNameIgnoreCase = null, disposable)
 
     /**
      * The items whose name is exactly the local pattern of [pattern] (the text after the last
@@ -107,8 +108,9 @@ internal object PopupFaithfulSymbolSearch {
         pattern: String,
         scope: GlobalSearchScope,
         limit: Int,
-        ignoreCase: Boolean
-    ): PopupSearchResult = search(project, pattern, scope, limit, exactNameIgnoreCase = ignoreCase)
+        ignoreCase: Boolean,
+        disposable: Disposable
+    ): PopupSearchResult = search(project, pattern, scope, limit, exactNameIgnoreCase = ignoreCase, disposable)
 
     /** [exactNameIgnoreCase] is null for the fuzzy search of the popup. */
     private fun search(
@@ -116,47 +118,44 @@ internal object PopupFaithfulSymbolSearch {
         pattern: String,
         scope: GlobalSearchScope,
         limit: Int,
-        exactNameIgnoreCase: Boolean?
+        exactNameIgnoreCase: Boolean?,
+        disposable: Disposable
     ): PopupSearchResult {
-        val disposable = Disposer.newDisposable("PopupFaithfulSymbolSearch")
-        try {
-            val exactNameModel = exactNameIgnoreCase?.let { ExactNameSymbolModel(project, disposable) }
-            val model = exactNameModel ?: GotoSymbolModel2(project, disposable)
-            val context = resolveSearchContext(project)
-            val provider = ChooseByNameModelEx.getItemProvider(model, context)
-            val viewModel = HeadlessChooseByNameViewModel(project, model, limit)
-            val transformedPattern = viewModel.transformPattern(pattern)
-            val localPattern = buildLocalPattern(model, transformedPattern)
-            val isQualifiedQuery = hasQualifiedSeparator(model, transformedPattern)
-            val idFilter = IdFilter.getProjectIdFilter(project, scope.isSearchInLibraries)
-            @Suppress("DEPRECATION")
-            val parameters = FindSymbolParameters(pattern, localPattern, scope, idFilter)
-            exactNameModel?.localPattern = localPattern
-            val collector = PopupCandidateCollector(
-                limit,
-                exactNameIgnoreCase?.let { exactNameFilter(localPattern, it, SymbolDataConverter::nameOf) }
-            )
-            val indicator = ProgressIndicatorBase()
+        val exactNameModel = exactNameIgnoreCase?.let { ExactNameSymbolModel(project, disposable) }
+        val model = exactNameModel ?: GotoSymbolModel2(project, disposable)
+        if (model is Disposable) Disposer.register(disposable, model)
+        val context = resolveSearchContext(project)
+        val provider = ChooseByNameModelEx.getItemProvider(model, context)
+        val viewModel = HeadlessChooseByNameViewModel(project, model, limit)
+        val transformedPattern = viewModel.transformPattern(pattern)
+        val localPattern = buildLocalPattern(model, transformedPattern)
+        val isQualifiedQuery = hasQualifiedSeparator(model, transformedPattern)
+        val idFilter = IdFilter.getProjectIdFilter(project, scope.isSearchInLibraries)
+        @Suppress("DEPRECATION")
+        val parameters = FindSymbolParameters(pattern, localPattern, scope, idFilter)
+        exactNameModel?.localPattern = localPattern
+        val collector = PopupCandidateCollector(
+            limit,
+            exactNameIgnoreCase?.let { exactNameFilter(localPattern, it, SymbolDataConverter::nameOf) }
+        )
+        val indicator = ProgressIndicatorBase()
 
-            if (provider is ChooseByNameInScopeItemProvider) {
-                provider.filterElementsWithWeights(viewModel, parameters, indicator) { found ->
-                    val item = found.item as? NavigationItem ?: return@filterElementsWithWeights true
-                    collector.offer(item)
-                }
-            } else {
-                provider.filterElements(viewModel, pattern, scope.isSearchInLibraries, indicator) { item ->
-                    val navigationItem = item as? NavigationItem ?: return@filterElements true
-                    collector.offer(navigationItem)
-                }
+        if (provider is ChooseByNameInScopeItemProvider) {
+            provider.filterElementsWithWeights(viewModel, parameters, indicator) { found ->
+                val item = found.item as? NavigationItem ?: return@filterElementsWithWeights true
+                collector.offer(item)
             }
-
-            return PopupSearchResult(
-                candidates = collector.items.map { PopupSearchCandidate(item = it, fullName = model.getFullName(it)) },
-                isQualifiedQuery = isQualifiedQuery
-            )
-        } finally {
-            Disposer.dispose(disposable)
+        } else {
+            provider.filterElements(viewModel, pattern, scope.isSearchInLibraries, indicator) { item ->
+                val navigationItem = item as? NavigationItem ?: return@filterElements true
+                collector.offer(navigationItem)
+            }
         }
+
+        return PopupSearchResult(
+            candidates = collector.items.map { PopupSearchCandidate(item = it, fullName = model.getFullName(it)) },
+            isQualifiedQuery = isQualifiedQuery
+        )
     }
 
     private fun resolveSearchContext(project: Project): PsiElement? = runCatching {

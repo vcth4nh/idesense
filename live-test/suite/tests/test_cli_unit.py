@@ -868,12 +868,13 @@ class MainSuiteTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, folder)
         self.machine = fake_machine(self, folder)  # the IDEs of the host change no output of a test
 
-    def main(self, *argv, product_result=(3, 0, 0)):
-        self.languages, self.product_calls, self.language_paths = [], [], []
+    def main(self, *argv, product_result=(3, 0, 0), fixture_languages=("go",)):
+        self.languages, self.product_calls, self.language_paths, self.language_urls = [], [], [], []
 
         def run_language(lang, *a, **kw):
             self.languages.append(lang)
             self.language_paths.append(a[:2])
+            self.language_urls.append(a[2])
             return (5, 0)
 
         def run_products(root, prods, named, tool_filter, bless, **kw):
@@ -883,7 +884,7 @@ class MainSuiteTest(unittest.TestCase):
         printed, errors = io.StringIO(), io.StringIO()
         try:
             with mock.patch.object(sys, "argv", ["run.py", *argv]), \
-                 mock.patch.object(run, "discover_languages", lambda root, only: [only or "go"]), \
+                 mock.patch.object(run, "discover_languages", lambda root, only: [only] if only else list(fixture_languages)), \
                  mock.patch.object(run, "run_language", run_language), \
                  mock.patch.object(run, "run_products", run_products), \
                  mock.patch.object(products, "load_products", lambda path: [self.A, self.B]), \
@@ -891,6 +892,13 @@ class MainSuiteTest(unittest.TestCase):
                 return run.main()
         finally:
             self.printed, self.errors = printed.getvalue().splitlines(), errors.getvalue()
+
+    def test_clion_fixture_runs_on_request_without_a_seventh_fleet_ide(self):
+        self.assertEqual(0, self.main(fixture_languages=("cpp", "go")))
+        self.assertEqual(["go"], self.languages)
+        self.assertEqual(0, self.main("--language", "cpp"))
+        self.assertEqual(["cpp"], self.languages)
+        self.assertEqual(["http://127.0.0.1:29177/mcp/streamable-http"], self.language_urls)
 
     def test_plain_command_runs_the_fixtures_and_no_product(self):
         self.assertEqual(0, self.main())

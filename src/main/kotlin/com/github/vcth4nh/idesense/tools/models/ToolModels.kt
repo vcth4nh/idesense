@@ -315,11 +315,16 @@ data class SymbolMatch(
     val qualifiedName: String?,
     val kind: String,
     val file: String,
-    // Null for a class of ide_find_class with no position, for example a compiled class that the IDE
-    // cannot match to the decompiled text of its class file (#316).
+    // A compiled class (#316) or a backend search result can have a file but no source position.
     val line: Int?,
     val column: Int?,
-)
+) {
+    /** A file can contain several same-name declarations even when the IDE has no position for them. */
+    internal fun searchKey(): String {
+        val key = "$file:$line:$column:$name"
+        return if (line == null) "$key:$qualifiedName" else key
+    }
+}
 
 /**
  * Success-shaped reply of ide_type_hierarchy (className), ide_call_hierarchy and

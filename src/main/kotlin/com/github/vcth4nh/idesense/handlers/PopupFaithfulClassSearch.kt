@@ -7,6 +7,7 @@ import com.intellij.ide.util.gotoByName.ChooseByNamePopup
 import com.intellij.ide.util.gotoByName.ChooseByNameViewModel
 import com.intellij.ide.util.gotoByName.GotoClassModel2
 import com.intellij.navigation.NavigationItem
+import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.diagnostic.logger
 import com.intellij.openapi.fileEditor.FileEditorManager
@@ -47,45 +48,42 @@ internal object PopupFaithfulClassSearch {
         project: Project,
         pattern: String,
         scope: GlobalSearchScope,
-        limit: Int
+        limit: Int,
+        disposable: Disposable
     ): PopupClassSearchResult {
-        val disposable = Disposer.newDisposable("PopupFaithfulClassSearch")
-        try {
-            val model = GotoClassModel2(project)
-            val context = resolveSearchContext(project)
-            val provider = ChooseByNameModelEx.getItemProvider(model, context)
-            val viewModel = HeadlessChooseByNameViewModel(project, model, limit)
-            val transformedPattern = viewModel.transformPattern(pattern)
-            val localPattern = buildLocalPattern(model, transformedPattern)
-            val isQualifiedQuery = hasQualifiedSeparator(model, transformedPattern)
-            val idFilter = IdFilter.getProjectIdFilter(project, scope.isSearchInLibraries)
-            @Suppress("DEPRECATION")
-            val parameters = FindSymbolParameters(pattern, localPattern, scope, idFilter)
-            val candidates = mutableListOf<PopupClassSearchCandidate>()
-            val indicator = ProgressIndicatorBase()
+        val model = GotoClassModel2(project)
+        if (model is Disposable) Disposer.register(disposable, model)
+        val context = resolveSearchContext(project)
+        val provider = ChooseByNameModelEx.getItemProvider(model, context)
+        val viewModel = HeadlessChooseByNameViewModel(project, model, limit)
+        val transformedPattern = viewModel.transformPattern(pattern)
+        val localPattern = buildLocalPattern(model, transformedPattern)
+        val isQualifiedQuery = hasQualifiedSeparator(model, transformedPattern)
+        val idFilter = IdFilter.getProjectIdFilter(project, scope.isSearchInLibraries)
+        @Suppress("DEPRECATION")
+        val parameters = FindSymbolParameters(pattern, localPattern, scope, idFilter)
+        val candidates = mutableListOf<PopupClassSearchCandidate>()
+        val indicator = ProgressIndicatorBase()
 
-            if (provider is ChooseByNameInScopeItemProvider) {
-                provider.filterElementsWithWeights(viewModel, parameters, indicator) { found ->
-                    val item = found.item as? NavigationItem ?: return@filterElementsWithWeights true
-                    candidates.add(PopupClassSearchCandidate(item = item, fullName = model.getFullName(item)))
-                    candidates.size < limit
-                }
-            } else {
-                provider.filterElements(viewModel, pattern, scope.isSearchInLibraries, indicator) { item ->
-                    val navigationItem = item as? NavigationItem ?: return@filterElements true
-                    candidates.add(PopupClassSearchCandidate(item = navigationItem, fullName = model.getFullName(navigationItem)))
-                    candidates.size < limit
-                }
+        if (provider is ChooseByNameInScopeItemProvider) {
+            provider.filterElementsWithWeights(viewModel, parameters, indicator) { found ->
+                val item = found.item as? NavigationItem ?: return@filterElementsWithWeights true
+                candidates.add(PopupClassSearchCandidate(item = item, fullName = model.getFullName(item)))
+                candidates.size < limit
             }
-
-            return PopupClassSearchResult(
-                candidates = candidates,
-                isQualifiedQuery = isQualifiedQuery,
-                localPattern = localPattern
-            )
-        } finally {
-            Disposer.dispose(disposable)
+        } else {
+            provider.filterElements(viewModel, pattern, scope.isSearchInLibraries, indicator) { item ->
+                val navigationItem = item as? NavigationItem ?: return@filterElements true
+                candidates.add(PopupClassSearchCandidate(item = navigationItem, fullName = model.getFullName(navigationItem)))
+                candidates.size < limit
+            }
         }
+
+        return PopupClassSearchResult(
+            candidates = candidates,
+            isQualifiedQuery = isQualifiedQuery,
+            localPattern = localPattern
+        )
     }
 
     private fun resolveSearchContext(project: Project): PsiElement? = runCatching {

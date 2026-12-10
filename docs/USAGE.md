@@ -8,7 +8,7 @@ Tools are organized into categories based on IDE compatibility:
 
 ### Universal Tools (All Supported JetBrains IDEs)
 
-These tools work in every supported JetBrains IDE:
+Every supported IDE lists these tools. Code navigation depends on the language of the target file.
 
 | Tool | Description | Default |
 |------|-------------|---------|
@@ -26,6 +26,22 @@ These tools work in every supported JetBrains IDE:
 | `ide_move_file` | Move file to new directory with IDE-aware move semantics | Disabled |
 | `ide_install_plugin` | Install a locally built plugin `.zip` into this IDE (dev loop) | Disabled |
 | `ide_restart` | Restart this IDE (pair with `ide_install_plugin`) | Disabled |
+
+### C/C++ in CLion Nova
+
+Class and symbol search and file diagnostics have been tested with CMake projects in CLion Nova
+2026.2 and 2026.3.1. Use `ide_find_class` for types and `ide_find_symbol` for functions, fields
+and other declarations.
+Both accept `language: "C/C++"` (or `"C++"`) for C and C++ together. They return the source
+position from CLion's search preview when available. `ide_find_file` searches by filename.
+
+`ide_diagnostics` reports C/C++ errors and warnings for files in the project model, including
+closed files. Quick fixes require an open file. In CLion 2026.3, `ide_file_structure` returns the
+C/C++ Structure view, including nested members and declaration lines. CLion 2026.2 lacks the
+file-specific model this tool needs.
+
+Reference lookup, symbol explanations, type and call hierarchies, data flow and symbol rename
+are unavailable through IdeSense for Nova C/C++ code. [CLion plugin SDK](https://plugins.jetbrains.com/docs/intellij/clion.html#migrating-to-nova)
 
 ### Extended Tools (Language-Aware)
 
@@ -1163,6 +1179,7 @@ These tools give results for a language when the IDE has its plugin:
 - **Go** - GoLand, IntelliJ Ultimate with Go plugin
 - **PHP** - PhpStorm, IntelliJ Ultimate with PHP plugin
 - **Rust** - RustRover, IntelliJ Ultimate with Rust plugin, CLion
+- **C/C++** - symbol search and, from CLion Nova 2026.3, file structure
 - **Markdown** - heading outlines in file structure for IDEs with the bundled Markdown plugin
 
 `ide_data_flow` gives results only for the languages that have the data-flow analysis of the IDE (see [ide_data_flow](#ide_data_flow)).
@@ -1717,7 +1734,7 @@ The list is open, and other values can occur.
 
 Get the hierarchical structure of a source file, similar to the IDE's Structure view (<kbd>Cmd+7</kbd> / <kbd>Alt+7</kbd>).
 
-**Languages:** Java, Kotlin, Python, JavaScript, TypeScript, Go, PHP, Rust, Markdown.
+**Languages:** Java, Kotlin, Python, JavaScript, TypeScript, Go, PHP, Rust, Markdown, and C/C++ in CLion Nova 2026.3.
 
 **Use when:**
 - Getting an overview of a file's classes, methods, fields, or Markdown heading outline
@@ -1730,7 +1747,7 @@ Get the hierarchical structure of a source file, similar to the IDE's Structure 
 |-----------|------|----------|-------------|
 | `file` | string | Yes | Path to the file relative to project root |
 | `show` | array of strings | No | Optional list of filter category names to show. Omit to use language defaults. Per-language values (* = on by default): python: `fields`*, `inherited`; java: `anonymous_classes`, `fields`*, `inherited`, `lambdas`, `non_public`*; kotlin: `inherited`, `non_public`*, `properties`*; javascript/typescript: `fields`*, `inherited`, `inherited_from_object`*; php: `anonymous_classes`, `inherited`, `lambdas`, `constants`*, `includes`*, `private_members`*, `properties`*, `protected_members`*; go: `package_structure`*, `private_members`*; rust: `macro_expanded`*. |
-| `sort` | string | No | Optional sort order. One of `"visibility"` (groups public/exported before non-public). Default: declaration order. No-op for Python and JS/TS. |
+| `sort` | string | No | Defaults to declaration order. `"visibility"` groups public or exported declarations before non-public declarations in languages with this option. `"alphabetical"` sorts C/C++ declarations by name. |
 
 **Example Request:**
 

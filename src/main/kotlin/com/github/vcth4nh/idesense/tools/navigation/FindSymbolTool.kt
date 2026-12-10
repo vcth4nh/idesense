@@ -5,6 +5,8 @@ import com.github.vcth4nh.idesense.constants.ToolNames
 import com.github.vcth4nh.idesense.handlers.BuiltInSearchScope
 import com.github.vcth4nh.idesense.handlers.BuiltInSearchScopeResolver
 import com.github.vcth4nh.idesense.handlers.PopupFaithfulSymbolSearch
+import com.github.vcth4nh.idesense.handlers.PopupSearchKind
+import com.github.vcth4nh.idesense.handlers.withPopupSearch
 import com.github.vcth4nh.idesense.handlers.SameNameSymbolOrder
 import com.github.vcth4nh.idesense.handlers.SymbolData
 import com.github.vcth4nh.idesense.handlers.SymbolDataConverter
@@ -112,7 +114,7 @@ class FindSymbolTool : AbstractMcpTool() {
         val token = suspendingReadAction {
             val searchScope = BuiltInSearchScopeResolver.resolveGlobalScope(project, scope)
             val nativeLanguageFilter = languageFilter?.takeIf { it.isNotBlank() }?.let { setOf(it) }
-            val symbols = searchAndConvertSymbols(
+            val matches = searchAndConvertSymbols(
                 project = project,
                 pattern = query,
                 scope = searchScope,
@@ -120,8 +122,6 @@ class FindSymbolTool : AbstractMcpTool() {
                 languageFilter = nativeLanguageFilter,
                 fuzzySearch = fuzzySearch
             )
-
-            val matches = symbols.map { it.toSymbolMatch() }
 
             val searchExtender: suspend (Set<String>, Int) -> List<PaginationService.SerializedResult> = { seenKeys, limit ->
                 suspendingReadAction {
@@ -131,7 +131,7 @@ class FindSymbolTool : AbstractMcpTool() {
 
             val serializedResults = matches.map { sym ->
                 PaginationService.SerializedResult(
-                    key = sym.paginationKey(),
+                    key = sym.searchKey(),
                     data = json.encodeToJsonElement(sym)
                 )
             }
@@ -192,24 +192,27 @@ class FindSymbolTool : AbstractMcpTool() {
         var popupLimit = limit
         val popupLimitCap = maxOf(limit * 8, limit + 200)
         while (true) {
-            val popupResults = try {
-                if (fuzzySearch) PopupFaithfulSymbolSearch.search(project, pattern, scope, popupLimit)
-                else PopupFaithfulSymbolSearch.searchExactName(project, pattern, scope, popupLimit, ignoreCase = true)
-            } catch (e: ProcessCanceledException) {
-                throw e
-            } catch (e: Exception) {
-                LOG.warn(
-                    "Symbol search failed: pattern='$pattern' scope=${scope.javaClass.simpleName} popupLimit=$popupLimit",
-                    e
-                )
-                throw e
+            val (results, candidateCount) = withPopupSearch(project, PopupSearchKind.SYMBOL) { disposable ->
+                val popupResults = try {
+                    if (fuzzySearch) PopupFaithfulSymbolSearch.search(project, pattern, scope, popupLimit, disposable)
+                    else PopupFaithfulSymbolSearch.searchExactName(project, pattern, scope, popupLimit, ignoreCase = true, disposable = disposable)
+                } catch (e: ProcessCanceledException) {
+                    throw e
+                } catch (e: Exception) {
+                    LOG.warn(
+                        "Symbol search failed: pattern='$pattern' scope=${scope.javaClass.simpleName} popupLimit=$popupLimit",
+                        e
+                    )
+                    throw e
+                }
+                val results = popupResults.candidates
+                    .mapNotNull { SymbolDataConverter.convert(it.item, project, scope, languageFilter) }
+                    .distinctBy { it.searchKey() }
+                    .let { SameNameSymbolOrder.sort(it) { symbol -> symbol } }
+                results to popupResults.candidates.size
             }
-            val results = popupResults.candidates
-                .mapNotNull { SymbolDataConverter.convert(it.item, project, scope, languageFilter) }
-                .distinctBy { "${it.file}:${it.line}:${it.column}:${it.name}" }
-                .let { SameNameSymbolOrder.sort(it) { symbol -> symbol } }
             if (results.size >= limit ||
-                popupResults.candidates.size < popupLimit ||
+                candidateCount < popupLimit ||
                 popupLimit >= popupLimitCap
             ) {
                 return results.take(limit)
@@ -234,7 +237,7 @@ class FindSymbolTool : AbstractMcpTool() {
     ): List<PaginationService.SerializedResult> {
         val searchScope = BuiltInSearchScopeResolver.resolveGlobalScope(project, scope)
         val nativeLanguageFilter = languageFilter?.takeIf { it.isNotBlank() }?.let { setOf(it) }
-        val symbols = searchAndConvertSymbols(
+        val matches = searchAndConvertSymbols(
             project = project,
             pattern = query,
             scope = searchScope,
@@ -243,27 +246,16 @@ class FindSymbolTool : AbstractMcpTool() {
             fuzzySearch = fuzzySearch
         )
 
-        return symbols.asSequence()
-            .map { it.toSymbolMatch() }
-            .filter { sym -> sym.paginationKey() !in seenKeys }
+        return matches.asSequence()
+            .filter { sym -> sym.searchKey() !in seenKeys }
             .take(limit)
             .map { sym ->
                 PaginationService.SerializedResult(
-                    key = sym.paginationKey(),
+                    key = sym.searchKey(),
                     data = json.encodeToJsonElement(sym)
                 )
             }
             .toList()
     }
 
-    private fun SymbolData.toSymbolMatch(): SymbolMatch = SymbolMatch(
-        name = name,
-        qualifiedName = qualifiedName,
-        kind = kind,
-        file = file,
-        line = line,
-        column = column,
-    )
-
-    private fun SymbolMatch.paginationKey(): String = "$file:$line:$column:$name"
 }

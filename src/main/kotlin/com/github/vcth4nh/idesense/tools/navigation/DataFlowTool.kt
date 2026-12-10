@@ -336,6 +336,7 @@ class DataFlowTool : AbstractMcpTool() {
                     )
                 )
             )
+            is SymbolResolution.SearchLocation -> return Outcome.Failed(createErrorResult(resolution.message))
             SymbolResolution.NotFound -> return Outcome.Failed(
                 createErrorResult("Symbol not found in project files: '$symbol'. Try a qualified name, or ide_find_symbol with fuzzySearch=true.")
             )

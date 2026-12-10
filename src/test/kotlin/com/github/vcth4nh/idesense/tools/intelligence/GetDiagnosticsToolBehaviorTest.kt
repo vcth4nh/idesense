@@ -38,6 +38,25 @@ class GetDiagnosticsToolBehaviorTest : BasePlatformTestCase() {
         encodeDefaults = true
     }
 
+    fun testClosedFileIncludesBackendAndBatchDiagnostics() = runBlocking {
+        val file = createProjectFile("Mixed.java", "class Mixed { MissingType value; }")
+        val provider = ClosedFileDiagnosticsProvider { _, document ->
+            listOf(CodeSmellInfo(document, "Backend diagnostic", TextRange(6, 11), HighlightSeverity.ERROR))
+        }
+        ClosedFileDiagnosticsProvider.EP.addExplicitExtension(file.language, provider, testRootDisposable)
+
+        val result = GetDiagnosticsTool().execute(project, buildJsonObject {
+            put("file", "src/Mixed.java")
+            put("severity", "errors")
+        })
+        val problems = decodeDiagnostics(result).problems.orEmpty()
+        assertTrue("Expected the backend diagnostic at its range", problems.any {
+            it.message == "Backend diagnostic" && it.column == 7 && it.endColumn == 11
+        })
+        assertTrue("Expected the platform batch diagnostic", problems.any { it.message.contains("MissingType") })
+        assertFalse(FileEditorManager.getInstance(project).isFileOpen(file.virtualFile))
+    }
+
     fun testReturnsFreshFileProblemsWithoutOpeningEditor() = runBlocking {
         val brokenFile = createProjectFile(
             "Broken.java",

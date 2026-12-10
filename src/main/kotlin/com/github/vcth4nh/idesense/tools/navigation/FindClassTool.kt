@@ -5,6 +5,10 @@ import com.github.vcth4nh.idesense.constants.ToolNames
 import com.github.vcth4nh.idesense.handlers.BuiltInSearchScope
 import com.github.vcth4nh.idesense.handlers.BuiltInSearchScopeResolver
 import com.github.vcth4nh.idesense.handlers.PopupFaithfulClassSearch
+import com.github.vcth4nh.idesense.handlers.PopupSearchKind
+import com.github.vcth4nh.idesense.handlers.withPopupSearch
+import com.github.vcth4nh.idesense.handlers.SearchItemProvider
+import com.github.vcth4nh.idesense.handlers.matchesSearchLanguage
 import com.github.vcth4nh.idesense.handlers.SymbolDataConverter
 import com.github.vcth4nh.idesense.server.PaginationService
 import com.github.vcth4nh.idesense.server.ProjectResolver
@@ -43,16 +47,6 @@ class FindClassTool : AbstractMcpTool() {
         private val LOG = logger<FindClassTool>()
         private const val DEFAULT_PAGE_SIZE = 25
         private const val MAX_PAGE_SIZE = PaginationService.MAX_PAGE_SIZE
-
-        /**
-         * The key of [match] for the dedup and for the seen keys of the pagination. A match with no
-         * position also has its qualified name in the key: two nested classes with the same name in
-         * one class file have the same file and no line (#316).
-         */
-        internal fun matchKey(match: SymbolMatch): String {
-            val key = "${match.file}:${match.line}:${match.column}:${match.name}"
-            return if (match.line == null) "$key:${match.qualifiedName}" else key
-        }
     }
 
     override val name = ToolNames.FIND_CLASS
@@ -134,7 +128,7 @@ class FindClassTool : AbstractMcpTool() {
 
             val serializedResults = classes.map { cls ->
                 PaginationService.SerializedResult(
-                    key = matchKey(cls),
+                    key = cls.searchKey(),
                     data = json.encodeToJsonElement(cls)
                 )
             }
@@ -183,11 +177,11 @@ class FindClassTool : AbstractMcpTool() {
         val classes = searchAndConvertClasses(project, query, searchScope, limit + seenKeys.size, languageFilter, fuzzySearch)
 
         return classes.asSequence()
-            .filter { cls -> matchKey(cls) !in seenKeys }
+            .filter { cls -> cls.searchKey() !in seenKeys }
             .take(limit)
             .map { cls ->
                 PaginationService.SerializedResult(
-                    key = matchKey(cls),
+                    key = cls.searchKey(),
                     data = json.encodeToJsonElement(cls)
                 )
             }
@@ -220,23 +214,26 @@ class FindClassTool : AbstractMcpTool() {
         var popupLimit = limit
         val popupLimitCap = maxOf(limit * 8, limit + 200)
         while (true) {
-            val popupResults = try {
-                PopupFaithfulClassSearch.search(project, pattern, scope, popupLimit)
-            } catch (e: ProcessCanceledException) {
-                throw e
-            } catch (e: Exception) {
-                LOG.warn(
-                    "Class search failed: pattern='$pattern' scope=${scope.javaClass.simpleName} popupLimit=$popupLimit",
-                    e
-                )
-                throw e
+            val (results, candidateCount) = withPopupSearch(project, PopupSearchKind.CLASS) { disposable ->
+                val popupResults = try {
+                    PopupFaithfulClassSearch.search(project, pattern, scope, popupLimit, disposable)
+                } catch (e: ProcessCanceledException) {
+                    throw e
+                } catch (e: Exception) {
+                    LOG.warn(
+                        "Class search failed: pattern='$pattern' scope=${scope.javaClass.simpleName} popupLimit=$popupLimit",
+                        e
+                    )
+                    throw e
+                }
+                val results = popupResults.candidates
+                    .mapNotNull { convertToSymbolMatch(it.item, project, scope, languageFilter) }
+                    .filter { fuzzySearch || it.name.equals(popupResults.localPattern, ignoreCase = true) }
+                    .distinctBy { it.searchKey() }
+                results to popupResults.candidates.size
             }
-            val results = popupResults.candidates
-                .mapNotNull { convertToSymbolMatch(it.item, project, scope, languageFilter) }
-                .filter { fuzzySearch || it.name.equals(popupResults.localPattern, ignoreCase = true) }
-                .distinctBy { matchKey(it) }
             if (results.size >= limit ||
-                popupResults.candidates.size < popupLimit ||
+                candidateCount < popupLimit ||
                 popupLimit >= popupLimitCap
             ) {
                 return results.take(limit)
@@ -254,13 +251,11 @@ class FindClassTool : AbstractMcpTool() {
         val targetElement = element.navigationElement ?: element
 
         // Language filter (before expensive lookups)
-        if (languageFilter != null) {
-            val language = getLanguageName(targetElement)
-            if (!language.equals(languageFilter, ignoreCase = true)) return null
-        }
+        if (languageFilter != null && !matchesSearchLanguage(targetElement, languageFilter)) return null
 
         val file = targetElement.containingFile?.virtualFile ?: return null
         if (!scope.contains(file)) return null
+        SearchItemProvider.forItem(element)?.match(element)?.let { return it }
         val relativePath = ProjectUtils.getToolFilePath(project, file)
 
         // The name, the kind and the qualified name of a Rust type that a macro call makes come from the type (#188).
@@ -313,19 +308,4 @@ class FindClassTool : AbstractMcpTool() {
     private fun determineKind(element: PsiElement): String {
         return LanguageServices.getKind(element)
     }
-
-    private fun getLanguageName(element: PsiElement): String {
-        return when (element.language.id) {
-            "JAVA" -> "Java"
-            "kotlin" -> "Kotlin"
-            "Python" -> "Python"
-            "JavaScript", "ECMAScript 6", "JSX Harmony" -> "JavaScript"
-            "TypeScript", "TypeScript JSX" -> "TypeScript"
-            "go" -> "Go"
-            "PHP" -> "PHP"
-            "Rust" -> "Rust"
-            else -> element.language.displayName
-        }
-    }
-
 }

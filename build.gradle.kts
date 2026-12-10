@@ -55,6 +55,9 @@ dependencies {
         exclude(group = "org.slf4j")
     }
 
+    // CLion supplies these classes at runtime, behind the optional Nova module.
+    compileOnly(libs.bundles.clion.nova) { isTransitive = false }
+
     // Testing
     testImplementation(libs.junit)
     testImplementation(libs.opentest4j)
