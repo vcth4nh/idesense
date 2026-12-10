@@ -7,25 +7,23 @@ import com.intellij.openapi.util.Disposer
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.Lock
 
-internal enum class PopupSearchKind { CLASS, SYMBOL }
-
-/** Present in IDEs whose contributors share one backend session per popup kind. */
-internal interface PopupSearchLocks {
-    fun lock(kind: PopupSearchKind): Lock
+/** Present in IDEs whose navigation contributors share a backend cache between popups. */
+internal interface PopupSearchLock {
+    val lock: Lock
 }
 
 /** The popup model and its items stay alive until the caller has read their navigation ranges. */
-internal fun <T> withPopupSearch(project: Project, kind: PopupSearchKind, readItems: (Disposable) -> T): T {
+internal fun <T> withPopupSearch(project: Project, readItems: (Disposable) -> T): T {
     fun search(): T {
-        val disposable = Disposer.newDisposable("IdeSense Go to $kind")
+        val disposable = Disposer.newDisposable("IdeSense navigation search")
         try {
             return readItems(disposable)
         } finally {
             Disposer.dispose(disposable)
         }
     }
-    val locks = project.getService(PopupSearchLocks::class.java) ?: return search()
+    val lock = project.getService(PopupSearchLock::class.java)?.lock ?: return search()
     return ProgressIndicatorUtils.computeWithLockAndCheckingCanceled<T, Throwable>(
-        locks.lock(kind), 50, TimeUnit.MILLISECONDS, ::search
+        lock, 50, TimeUnit.MILLISECONDS, ::search
     )
 }

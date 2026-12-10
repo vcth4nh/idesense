@@ -8,8 +8,8 @@
         <module name="intellij.rd.platform"/>
     </dependencies>
     <extensions defaultExtensionNs="com.intellij">
-        <projectService serviceInterface="com.github.vcth4nh.idesense.handlers.PopupSearchLocks"
-            serviceImplementation="com.github.vcth4nh.idesense.handlers.cpp.NovaPopupSearchLocks"/>
+        <projectService serviceInterface="com.github.vcth4nh.idesense.handlers.PopupSearchLock"
+            serviceImplementation="com.github.vcth4nh.idesense.handlers.cpp.NovaPopupSearchLock"/>
     </extensions>
     <extensions defaultExtensionNs="com.github.vcth4nh.idesense">
         <closedFileDiagnosticsProvider language="C++"

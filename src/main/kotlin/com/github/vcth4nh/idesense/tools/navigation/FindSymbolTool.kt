@@ -5,7 +5,6 @@ import com.github.vcth4nh.idesense.constants.ToolNames
 import com.github.vcth4nh.idesense.handlers.BuiltInSearchScope
 import com.github.vcth4nh.idesense.handlers.BuiltInSearchScopeResolver
 import com.github.vcth4nh.idesense.handlers.PopupFaithfulSymbolSearch
-import com.github.vcth4nh.idesense.handlers.PopupSearchKind
 import com.github.vcth4nh.idesense.handlers.withPopupSearch
 import com.github.vcth4nh.idesense.handlers.SameNameSymbolOrder
 import com.github.vcth4nh.idesense.handlers.SymbolData
@@ -192,7 +191,7 @@ class FindSymbolTool : AbstractMcpTool() {
         var popupLimit = limit
         val popupLimitCap = maxOf(limit * 8, limit + 200)
         while (true) {
-            val (results, candidateCount) = withPopupSearch(project, PopupSearchKind.SYMBOL) { disposable ->
+            val (results, candidateCount) = withPopupSearch(project) { disposable ->
                 val popupResults = try {
                     if (fuzzySearch) PopupFaithfulSymbolSearch.search(project, pattern, scope, popupLimit, disposable)
                     else PopupFaithfulSymbolSearch.searchExactName(project, pattern, scope, popupLimit, ignoreCase = true, disposable = disposable)

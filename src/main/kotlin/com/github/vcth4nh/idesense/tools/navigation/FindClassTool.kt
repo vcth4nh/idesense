@@ -5,7 +5,6 @@ import com.github.vcth4nh.idesense.constants.ToolNames
 import com.github.vcth4nh.idesense.handlers.BuiltInSearchScope
 import com.github.vcth4nh.idesense.handlers.BuiltInSearchScopeResolver
 import com.github.vcth4nh.idesense.handlers.PopupFaithfulClassSearch
-import com.github.vcth4nh.idesense.handlers.PopupSearchKind
 import com.github.vcth4nh.idesense.handlers.withPopupSearch
 import com.github.vcth4nh.idesense.handlers.SearchItemProvider
 import com.github.vcth4nh.idesense.handlers.matchesSearchLanguage
@@ -214,7 +213,7 @@ class FindClassTool : AbstractMcpTool() {
         var popupLimit = limit
         val popupLimitCap = maxOf(limit * 8, limit + 200)
         while (true) {
-            val (results, candidateCount) = withPopupSearch(project, PopupSearchKind.CLASS) { disposable ->
+            val (results, candidateCount) = withPopupSearch(project) { disposable ->
                 val popupResults = try {
                     PopupFaithfulClassSearch.search(project, pattern, scope, popupLimit, disposable)
                 } catch (e: ProcessCanceledException) {

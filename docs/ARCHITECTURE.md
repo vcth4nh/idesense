@@ -41,8 +41,10 @@ icon from `SearchItemData` and asks the backend for the declaration range used b
 preview (`RiderPreviewPrimaryUsageFinder`, `intellij.rider.rdclient.dotnet.jar`, CL-262.8665.321).
 An unavailable preview leaves the line and column null. Nova shares a session between searches of
 the same kind. In that jar, `RdDotnetGotoSession.requestNamesBlockingAndCacheGotoResults` cancels
-an overlapping request and returns an empty list for the cancelled search. IdeSense runs one search
-of each kind at a time per project and keeps its model alive until it has read the preview ranges.
+an overlapping request and returns an empty list for the cancelled search. Go to Class and Go to
+Symbol also share a navigation-item cache (`RdNavItemsCacheInstance`, CL-263.8311.200). IdeSense
+runs one popup search at a time per Nova project and keeps its model alive until it has read the
+preview ranges.
 
 For closed C/C++ files,
 `NovaFileDiagnostics` calls `RadInspection.runBackendSession` with the file's project model ID,

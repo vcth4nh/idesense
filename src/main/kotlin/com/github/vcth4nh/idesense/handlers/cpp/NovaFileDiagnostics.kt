@@ -11,6 +11,7 @@ import com.intellij.openapi.util.TextRange
 import com.intellij.platform.backend.workspace.WorkspaceModel
 import com.intellij.psi.PsiFile
 import com.jetbrains.rd.util.lifetime.Lifetime
+import com.jetbrains.rdclient.client.frontendProjectSession
 import com.jetbrains.rdclient.requests.FrontendAsyncRequestExecutor
 import com.jetbrains.rider.model.DaemonKind
 import com.jetbrains.rider.model.IssueGroup
@@ -30,7 +31,7 @@ class NovaFileDiagnostics : ClosedFileDiagnosticsProvider {
                 .firstOrNull()?.getId(project)
         } ?: throw InvalidParamsException("CLion has no C/C++ project model entry for '${file.name}'. Diagnostics are unavailable for this file.")
 
-        FrontendAsyncRequestExecutor.getInstance(project).awaitSpeculativeRequests()
+        FrontendAsyncRequestExecutor.getInstance(project.frontendProjectSession.appSession).awaitSpeculativeRequests()
         val issues = Lifetime.using { lifetime ->
             RadInspection.runBackendSession(lifetime, project, id, IssueGroup.All, DaemonKind.VisibleDocument)
         }

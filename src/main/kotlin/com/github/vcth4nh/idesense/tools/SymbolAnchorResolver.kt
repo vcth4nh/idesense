@@ -3,7 +3,6 @@ package com.github.vcth4nh.idesense.tools
 import com.github.vcth4nh.idesense.handlers.BuiltInSearchScope
 import com.github.vcth4nh.idesense.handlers.BuiltInSearchScopeResolver
 import com.github.vcth4nh.idesense.handlers.PopupFaithfulSymbolSearch
-import com.github.vcth4nh.idesense.handlers.PopupSearchKind
 import com.github.vcth4nh.idesense.handlers.withPopupSearch
 import com.github.vcth4nh.idesense.handlers.PopupSearchResult
 import com.github.vcth4nh.idesense.handlers.SameNameSymbolOrder
@@ -107,7 +106,7 @@ internal object SymbolAnchorResolver {
             return declaration(exact, symbol)
         }
 
-        return withPopupSearch(project, PopupSearchKind.SYMBOL) { disposable ->
+        return withPopupSearch(project) { disposable ->
             val popup = exactCaseFirst { ignoreCase ->
                 PopupFaithfulSymbolSearch.searchExactName(project, symbol, scope, MAX_EXACT_MATCHES, ignoreCase, disposable)
             }
