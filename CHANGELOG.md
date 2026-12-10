@@ -9,9 +9,10 @@ The changelog of the older project, from before the rebrand to IdeSense, is in
 
 ### Added
 - The `tools/list` response gives each read-only tool the MCP annotation `readOnlyHint: true`. A
-  client such as Claude Code can then run several calls of these tools at the same time. All tools
-  are read-only except `ide_refactor_rename`, `ide_move_file`, `ide_sync_files`,
-  `ide_install_plugin` and `ide_restart`; these tools have no annotation (#449).
+  client such as Claude Code can then run several calls of these tools at the same time, and it
+  can repeat a call that had no answer when the connection closed. All tools are read-only except
+  `ide_refactor_rename`, `ide_move_file`, `ide_sync_files`, `ide_install_plugin` and
+  `ide_restart`; these tools have no annotation (#449).
 
 ### Fixed
 - `ide_call_hierarchy` expands a shared caller or callee in each branch where it

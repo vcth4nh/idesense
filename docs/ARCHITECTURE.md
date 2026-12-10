@@ -329,8 +329,8 @@ no resources. `JsonRpcHandler` answers the JSON-RPC methods `initialize`,
 `notifications/initialized`, `ping`, `tools/list` and `tools/call` (`JsonRpcMethods`).
 In `tools/list`, a tool with `McpTool.readOnly` gets `"annotations": {"readOnlyHint": true}`, and
 another tool gets no `annotations` key. A client can then run several calls of the read-only tools
-at the same time. So a tool gets `readOnly` only when two of its calls at the same time are safe
-(#449).
+at the same time, and it can send a call a second time when the connection closed before the
+answer. So a tool gets `readOnly` only when two of its calls at the same time are safe (#449).
 
 **Server Infrastructure:**
 - Custom embedded **Ktor CIO** HTTP server (not IntelliJ's built-in server)

@@ -103,8 +103,8 @@ interface McpTool {
     /**
      * True when the tool writes no file and changes no state of the project or of the IDE that a
      * later call depends on. Then `tools/list` gives the tool the annotation `readOnlyHint`, and a
-     * client can run its calls at the same time as other read-only calls (#449). The default is
-     * false, so that a new tool is not read-only by accident.
+     * client can run its calls at the same time as other read-only calls, or send a call a second
+     * time (#449). The default is false, so that a new tool is not read-only by accident.
      */
     val readOnly: Boolean get() = false
 
