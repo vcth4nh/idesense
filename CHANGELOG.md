@@ -15,9 +15,9 @@ The changelog of the older project, from before the rebrand to IdeSense, is in
   `ide_restart`; these tools have no annotation (#449).
 
 ### Fixed
-- `ide_call_hierarchy` and `ide_type_hierarchy` give the result of the IDE at a position that no
-  method or no class encloses. Before, they gave the text of a `ClassCastException`. At the name of
-  a field, `ide_call_hierarchy` gives the tree of the field. At the name of a class, it gives the
+- `ide_call_hierarchy` at a position that no method encloses, and `ide_type_hierarchy` at a
+  position outside each class, no longer give the text of a `ClassCastException`. At the name of a
+  field, `ide_call_hierarchy` gives the tree of the field. At the name of a class, it gives the
   same result as the `symbol` of the class: for a Java class that declares no constructor, the tree
   of the default constructor (IntelliJ IDEA 2026.1 and later). Where the IDE builds no hierarchy,
   the error names the class and asks for a constructor or a method, for a position and for a
