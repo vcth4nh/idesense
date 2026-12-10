@@ -40,7 +40,7 @@ want. `ide_find_file` searches by filename.
 `ide_diagnostics` reports C/C++ errors and warnings for files in the project model, including
 closed files. Quick fixes require an open file. In CLion 2026.3, `ide_file_structure` returns the
 C/C++ Structure view, including nested members and declaration lines. CLion 2026.2 lacks the
-file-specific model this tool needs.
+file-specific model this tool needs, so there the tool returns an error for a C/C++ file.
 
 `ide_find_definition` follows Ctrl+B from a C/C++ reference, including a call to an overloaded
 function. When the project contains multiple definitions, it returns their source locations in
