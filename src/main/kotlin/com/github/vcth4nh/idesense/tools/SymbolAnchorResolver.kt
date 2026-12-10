@@ -1,5 +1,6 @@
 package com.github.vcth4nh.idesense.tools
 
+import com.github.vcth4nh.idesense.constants.ErrorMessages
 import com.github.vcth4nh.idesense.handlers.BuiltInSearchScope
 import com.github.vcth4nh.idesense.handlers.BuiltInSearchScopeResolver
 import com.github.vcth4nh.idesense.handlers.PopupFaithfulSymbolSearch
@@ -11,11 +12,13 @@ import com.github.vcth4nh.idesense.tools.models.SymbolMatch
 import com.github.vcth4nh.idesense.tools.navigation.hierarchy.ClassLikePsi
 import com.github.vcth4nh.idesense.util.ClassResolver
 import com.intellij.navigation.NavigationItem
+import com.intellij.openapi.progress.ProcessCanceledException
 import com.intellij.openapi.project.Project
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFileSystemItem
 import com.intellij.psi.PsiNamedElement
 import com.intellij.psi.search.GlobalSearchScope
+import java.lang.reflect.InvocationTargetException
 
 /** Outcome of [SymbolAnchorResolver.resolve]. */
 internal sealed interface SymbolResolution {
@@ -37,9 +40,18 @@ internal sealed interface SymbolResolution {
                 else -> "$totalMatches matches"
             }
 
-        /** True when two or more candidates have the same qualified name, so the name selects none of them (#448). */
-        val hasSameQualifiedNames: Boolean
-            get() = candidates.mapNotNull { it.qualifiedName }.let { it.size != it.toSet().size }
+        /**
+         * The first qualified name of a candidate that selects no single candidate: two or more
+         * candidates have it, or it is [symbol], the text that gave this list (#448). Null when the
+         * name of each candidate selects it.
+         */
+        fun nameThatSelectsNoCandidate(symbol: String): String? {
+            val names = candidates.mapNotNull { it.qualifiedName }
+            return names.firstOrNull { name -> name == symbol || names.count { it == name } > 1 }
+        }
+
+        /** The message of a tool for this list, which the tool got for [symbol]. */
+        fun message(symbol: String): String = ErrorMessages.ambiguousSymbol(symbol, matchCount, nameThatSelectsNoCandidate(symbol))
     }
     data object NotFound : SymbolResolution
 }
@@ -61,8 +73,8 @@ internal sealed interface SymbolResolution {
  *   overloads as candidates instead of the provider's first element.
  * - The Java provider returns a field before it looks at the methods with the same name (#448). A
  *   name without a parameter list returns the field and these methods as candidates.
- * - A name with a parameter list never resolves to a field: it selects one of these methods by
- *   the rule of the provider, or finds nothing (#448).
+ * - A name with a parameter list never resolves to a field: the resolver runs the method branch
+ *   of the provider without the field, so it selects a method or finds nothing (#448).
  */
 internal object SymbolAnchorResolver {
     internal const val MAX_CANDIDATES = 10
@@ -118,7 +130,9 @@ internal object SymbolAnchorResolver {
 
         val exact = ClassResolver.findClassByName(project, symbol)
         if (exact != null && exact !is PsiFileSystemItem) {
-            if ('(' in symbol && isMember(exact) && !ClassLikePsi.isMethodLike(exact)) return methodWithParameterList(exact, symbol)
+            if ('(' in symbol && isMember(exact) && !ClassLikePsi.isMethodLike(exact)) {
+                javaMethodByParameterList(project, symbol)?.let { return it }
+            }
             sameNameDeclarations(exact, symbol, project, scope)?.let { return it }
             return SymbolResolution.Resolved(exact)
         }
@@ -182,17 +196,36 @@ internal object SymbolAnchorResolver {
     }
 
     /**
-     * A name with a parameter list names a method, but the provider returned [hit], which is no
-     * method. The Java provider returns a field with the name of the member before it compares the
-     * parameter list (#448). Select among the methods with that name as the provider does in a
-     * class with no such field: the first method whose parameter list equals the text from the `(`.
+     * A name with a parameter list names a method, but the Java provider returns a field with the
+     * member name before it looks at the methods (#448). This runs the method branch of
+     * `JavaQualifiedNameProvider.qualifiedNameToElement` without the field: the class of the text
+     * before the `#` (`JavaPsiFacade.findClass` in all scope), then the first method of
+     * `findMethodsByName(member, false)` whose parameter list equals the text from the `(`. The
+     * result is the navigation element of the method, as [ClassResolver.findClassByName] gives it:
+     * the record component for the accessor of a record, the Kotlin function for a method of a
+     * light class. No such method gives `NotFound`. Null when the lookup cannot run: no `#` before
+     * the `(`, no Java PSI, or no class with that name.
      */
-    private fun methodWithParameterList(hit: PsiElement, symbol: String): SymbolResolution {
-        val parameterList = symbol.substring(symbol.indexOf('('))
-        val method = methodLikeSiblings(hit).firstOrNull { javaParameterList(it) == parameterList }
-        return method?.let { SymbolResolution.Resolved(it) } ?: SymbolResolution.NotFound
+    private fun javaMethodByParameterList(project: Project, symbol: String): SymbolResolution? {
+        val hash = symbol.indexOf('#')
+        val open = symbol.indexOf('(', hash)
+        if (hash < 0 || open < 0) return null
+        val facade = javaPsiFacadeClass ?: return null
+        val psiClass = psiClassClass ?: return null
+        return reflectively {
+            val instance = facade.getMethod("getInstance", Project::class.java).invoke(null, project)
+            val owner = facade.getMethod("findClass", String::class.java, GlobalSearchScope::class.java)
+                .invoke(instance, symbol.substring(0, hash), GlobalSearchScope.allScope(project)) ?: return null
+            val methods = psiClass.getMethod("findMethodsByName", String::class.java, Boolean::class.javaPrimitiveType)
+                .invoke(owner, symbol.substring(hash + 1, open), false) as Array<*>
+            val parameterList = symbol.substring(open)
+            val method = methods.filterIsInstance<PsiElement>().firstOrNull { javaParameterList(it) == parameterList }
+            method?.let { SymbolResolution.Resolved(it.navigationElement) } ?: SymbolResolution.NotFound
+        }
     }
 
+    private val javaPsiFacadeClass: Class<*>? by lazy { loadClass("com.intellij.psi.JavaPsiFacade") }
+    private val psiClassClass: Class<*>? by lazy { loadClass("com.intellij.psi.PsiClass") }
     private val psiMethodClass: Class<*>? by lazy { loadClass("com.intellij.psi.PsiMethod") }
     private val psiParameterListClass: Class<*>? by lazy { loadClass("com.intellij.psi.PsiParameterList") }
     private val psiVariableClass: Class<*>? by lazy { loadClass("com.intellij.psi.PsiVariable") }
@@ -210,12 +243,22 @@ internal object SymbolAnchorResolver {
         val parameterList = psiParameterListClass ?: return null
         val variable = psiVariableClass ?: return null
         val type = psiTypeClass ?: return null
-        return runCatching {
+        return reflectively {
             val parameters = parameterList.getMethod("getParameters").invoke(method.getMethod("getParameterList").invoke(element)) as Array<*>
             parameters.joinToString(", ", "(", ")") { parameter ->
                 type.getMethod("getCanonicalText").invoke(variable.getMethod("getType").invoke(parameter)) as String
             }
-        }.getOrNull()
+        }
+    }
+
+    /** The result of a reflective [call], or null when the call fails. A cancellation still ends the read action. */
+    private inline fun <T> reflectively(call: () -> T): T? = try {
+        call()
+    } catch (e: InvocationTargetException) {
+        (e.cause as? ProcessCanceledException)?.let { throw it }
+        null
+    } catch (_: ReflectiveOperationException) {
+        null
     }
 
     private fun ambiguous(matches: List<Match>, searchWasCut: Boolean = false): SymbolResolution.Ambiguous =

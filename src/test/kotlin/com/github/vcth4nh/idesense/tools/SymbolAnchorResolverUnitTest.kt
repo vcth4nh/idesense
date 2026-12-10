@@ -32,14 +32,41 @@ class SymbolAnchorResolverUnitTest : TestCase() {
         assertEquals("200 or more matches, the first 10 are listed", ambiguous.matchCount)
     }
 
-    // A field and a method can have the same printed name: then only the position selects one (#448).
-    fun testCandidatesWithTheSameQualifiedNameAreMarked() {
-        val field = SymbolMatch(name = "key", qualifiedName = "demo.Verifier#key", kind = "FIELD", file = "demo/Verifier.java", line = 3, column = 12)
+    private val field = SymbolMatch(name = "key", qualifiedName = "demo.Pair#key", kind = "FIELD", file = "demo/Pair.java", line = 3, column = 12)
+
+    // A field and a method can have the same printed name: that name selects neither (#448).
+    fun testANameOfTwoCandidatesSelectsNoCandidate() {
         val method = field.copy(kind = "METHOD", line = 4)
 
-        assertTrue(SymbolResolution.Ambiguous(listOf(field, method)).hasSameQualifiedNames)
-        assertFalse(SymbolResolution.Ambiguous(candidates(2)).hasSameQualifiedNames)
-        assertFalse(SymbolResolution.Ambiguous(listOf(field.copy(qualifiedName = null), method.copy(qualifiedName = null))).hasSameQualifiedNames)
+        assertEquals("demo.Pair#key", SymbolResolution.Ambiguous(listOf(field, method)).nameThatSelectsNoCandidate("demo.Pair.key"))
+    }
+
+    // The name of the field is the text that gave the list, so it gives the list again (#448).
+    fun testTheNameOfTheTextSelectsNoCandidate() {
+        val overload = field.copy(qualifiedName = "demo.Pair#key(int)", kind = "METHOD", line = 4)
+
+        assertEquals("demo.Pair#key", SymbolResolution.Ambiguous(listOf(overload, field)).nameThatSelectsNoCandidate("demo.Pair#key"))
+    }
+
+    fun testOtherNamesEachSelectTheirCandidate() {
+        assertNull(SymbolResolution.Ambiguous(candidates(2)).nameThatSelectsNoCandidate("Provision"))
+        assertNull(SymbolResolution.Ambiguous(listOf(field.copy(qualifiedName = null), field.copy(qualifiedName = null))).nameThatSelectsNoCandidate("key"))
+    }
+
+    fun testTheMessageNamesTheNameThatSelectsNoCandidate() {
+        val method = field.copy(kind = "METHOD", line = 4)
+
+        assertEquals(
+            "Ambiguous symbol 'demo.Pair.key': 2 matches. Pass the qualifiedName of one candidate, or its file/line/column position. " +
+                "The qualifiedName 'demo.Pair#key' does not select one candidate: pass the position of the chosen candidate, " +
+                "or for a Java or Kotlin method its name with the Java parameter types " +
+                "(e.g. demo.Quirks#parse(java.lang.String, int); a method with no parameters ends with ()).",
+            SymbolResolution.Ambiguous(listOf(field, method)).message("demo.Pair.key"),
+        )
+        assertEquals(
+            "Ambiguous symbol 'Provision': 2 matches. Pass the qualifiedName of one candidate, or its file/line/column position.",
+            SymbolResolution.Ambiguous(candidates(2)).message("Provision"),
+        )
     }
 
     private fun popupResult(vararg names: String) = PopupSearchResult(

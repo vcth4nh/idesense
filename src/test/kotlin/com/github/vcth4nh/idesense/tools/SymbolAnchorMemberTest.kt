@@ -77,8 +77,41 @@ class SymbolAnchorMemberTest : BasePlatformTestCase() {
                 fun go() {}
             }
         """.trimIndent())
+        myFixture.addFileToProject("demo/KPair.kt", """
+            package demo
+            class KPair {
+                var key: String = ""
+                fun key(k: String): KPair { key = k; return this }
+                fun key(n: Int): KPair = this
+            }
+        """.trimIndent())
+        myFixture.addFileToProject("demo/User.java", """
+            package demo;
+            public record User(String name) {}
+        """.trimIndent())
+        myFixture.addFileToProject("demo/Tools.java", """
+            package demo;
+            class Saw { void cut() {} }
+            class Knife { void cut() {} }
+        """.trimIndent())
         IndexingTestUtil.waitUntilIndexesAreReady(project)
     }
+
+    /** The message of the candidates result of ide_explain_symbol for [symbol]. */
+    private fun messageOf(symbol: String): String = runBlocking {
+        val result = ExplainSymbolTool().execute(project, buildJsonObject { put("symbol", symbol) })
+        val body = json.decodeFromString<ExplainSymbolResult>((result.content.single() as ContentBlock.Text).text)
+        assertNotNull("A candidates result: ${body.message}", body.candidates)
+        body.message!!
+    }
+
+    private fun ambiguousMessage(symbol: String, matches: Int) =
+        "Ambiguous symbol '$symbol': $matches matches. Pass the qualifiedName of one candidate, or its file/line/column position."
+
+    private fun noSelectionSentence(qualifiedName: String) =
+        " The qualifiedName '$qualifiedName' does not select one candidate: pass the position of the chosen candidate, " +
+            "or for a Java or Kotlin method its name with the Java parameter types " +
+            "(e.g. demo.Quirks#parse(java.lang.String, int); a method with no parameters ends with ())."
 
     /** The result of the resolver as text: the kind, the printed qualified name and the line of each element. */
     private fun resolve(symbol: String): String = ReadAction.compute<String, Throwable> {
@@ -149,18 +182,28 @@ class SymbolAnchorMemberTest : BasePlatformTestCase() {
     }
 
     // The candidates have the same qualifiedName, so the message names the position (#448).
-    fun testCandidatesWithTheSameQualifiedNamePointToThePosition() = runBlocking {
-        val result = ExplainSymbolTool().execute(project, buildJsonObject { put("symbol", "demo.Verifier#key") })
-        val body = json.decodeFromString<ExplainSymbolResult>((result.content.single() as ContentBlock.Text).text)
-
-        assertEquals(2, body.candidates?.size)
+    fun testCandidatesWithTheSameQualifiedNamePointToThePosition() {
         assertEquals(
             "Ambiguous symbol 'demo.Verifier#key': 2 matches. Pass the qualifiedName of one candidate, or its " +
-                "file/line/column position. Two or more candidates have the same qualifiedName: pass the position of " +
-                "such a candidate, or for a Java method its name with the parameter types " +
-                "(e.g. demo.Quirks#parse(java.lang.String, int)).",
-            body.message,
+                "file/line/column position. The qualifiedName 'demo.Verifier#key' does not select one candidate: " +
+                "pass the position of the chosen candidate, or for a Java or Kotlin method its name with the Java " +
+                "parameter types (e.g. demo.Quirks#parse(java.lang.String, int); a method with no parameters ends with ()).",
+            messageOf("demo.Verifier#key"),
         )
+    }
+
+    // The field prints as the text of the call, which gives this list again (#448).
+    fun testACandidateWhoseNameIsTheTextPointsToThePosition() {
+        assertEquals(ambiguousMessage("demo.Pair#key", 3) + noSelectionSentence("demo.Pair#key"), messageOf("demo.Pair#key"))
+    }
+
+    fun testADottedNameWithCandidatesOfOneNamePointsToThePosition() {
+        assertEquals(ambiguousMessage("demo.Verifier.key", 2) + noSelectionSentence("demo.Verifier#key"), messageOf("demo.Verifier.key"))
+    }
+
+    // Each candidate has its own name, which selects it.
+    fun testCandidatesWithOtherNamesGetNoPositionSentence() {
+        assertEquals(ambiguousMessage("cut", 2), messageOf("cut"))
     }
 
     // (f) The usages of the method are the calls, not the reads and writes of the field (#448).
@@ -182,10 +225,34 @@ class SymbolAnchorMemberTest : BasePlatformTestCase() {
         )
     }
 
-    // A Kotlin function has no Java parameter list to compare, so the name selects no declaration.
-    // It never selects the property.
-    fun testKotlinNameWithAParameterListDoesNotSelectTheProperty() {
-        assertEquals("NotFound", resolve("demo.KVerifier#key(java.lang.String)"))
+    // The function prints as `demo.KVerifier#key`, which also names the property: the message
+    // names the position.
+    fun testKotlinCandidateWhoseNameIsTheTextPointsToThePosition() {
+        assertEquals(ambiguousMessage("demo.KVerifier#key", 2) + noSelectionSentence("demo.KVerifier#key"), messageOf("demo.KVerifier#key"))
+    }
+
+    // The light class of a Kotlin class has a Java method for the function, with the parameter
+    // list `(java.lang.String)`.
+    fun testKotlinNameWithAParameterListSelectsTheFunction() {
+        assertEquals("Resolved FUNCTION demo.KVerifier#key line 4", resolve("demo.KVerifier#key(java.lang.String)"))
+    }
+
+    // The tools print overloaded Kotlin functions with the Java parameter list. Each printed name
+    // selects its function, also next to a property with the same name.
+    fun testEachPrintedNameOfAKotlinOverloadSelectsItsFunction() {
+        assertEquals(
+            "Ambiguous [FUNCTION demo.KPair#key(int) line 5, FUNCTION demo.KPair#key(java.lang.String) line 4, PROPERTY demo.KPair#getKey line 3]",
+            resolve("demo.KPair#key"),
+        )
+        assertEquals("Resolved FUNCTION demo.KPair#key(java.lang.String) line 4", resolve("demo.KPair#key(java.lang.String)"))
+        assertEquals("Resolved FUNCTION demo.KPair#key(int) line 5", resolve("demo.KPair#key(int)"))
+    }
+
+    // The accessor of a record component is a light method that leads to the component. Both
+    // names give the component, as before #448.
+    fun testARecordAccessorNameGivesTheRecordComponent() {
+        assertEquals("Resolved RECORD_COMPONENT demo.User#name line 2", resolve("demo.User#name()"))
+        assertEquals("Resolved RECORD_COMPONENT demo.User#name line 2", resolve("demo.User#name"))
     }
 
     // The default constructor of a Kotlin class with no constructor in the source leads to the class.

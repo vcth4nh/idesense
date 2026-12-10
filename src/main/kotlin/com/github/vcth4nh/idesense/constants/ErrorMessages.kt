@@ -34,12 +34,13 @@ object ErrorMessages {
         }
         return "$message Try a qualified name, or ${ToolNames.FIND_SYMBOL} with fuzzySearch=true."
     }
-    /** [sameQualifiedNames]: two or more candidates have the same qualifiedName (#448). */
-    fun ambiguousSymbol(symbol: String, matchCount: String, sameQualifiedNames: Boolean): String {
+    /** [nameThatSelectsNoCandidate]: a qualifiedName of the candidates that gives this list again (#448). */
+    fun ambiguousSymbol(symbol: String, matchCount: String, nameThatSelectsNoCandidate: String?): String {
         val message = "Ambiguous symbol '$symbol': $matchCount. Pass the qualifiedName of one candidate, or its file/line/column position."
-        if (!sameQualifiedNames) return message
-        return "$message Two or more candidates have the same qualifiedName: pass the position of such a candidate, " +
-            "or for a Java method its name with the parameter types (e.g. demo.Quirks#parse(java.lang.String, int))."
+        if (nameThatSelectsNoCandidate == null) return message
+        return "$message The qualifiedName '$nameThatSelectsNoCandidate' does not select one candidate: pass the position " +
+            "of the chosen candidate, or for a Java or Kotlin method its name with the Java parameter types " +
+            "(e.g. demo.Quirks#parse(java.lang.String, int); a method with no parameters ends with ())."
     }
     const val SYMBOL_AND_POSITION_EXCLUSIVE =
         "Cannot specify both language+symbol and file+line+column. Use one or the other."
