@@ -509,14 +509,30 @@ roots from the Cargo layout, the `tests/` and `benches/` folders of a crate
 
 ### A class as the anchor of a call hierarchy
 
-The call hierarchy providers of Java, Kotlin, Python and Rust accept a class: the anchor is its
-constructor. The providers of JavaScript, TypeScript, Go and PHP fail on a class (GoLand:
-`GoTypeSpecImpl` cannot be cast to `GoNamedSignatureOwner`). For a `symbol` that resolves to a
-class-like element (`ClassLikePsi.isClassLike`), `CallHierarchyTool` replaces the failure of the
-walker with an error that names the class and asks for a method. The check looks at the input, not
-at the cause of the failure. The message of the walker goes to the log at INFO.
+The walker builds no hierarchy when `getTarget` of the provider gives no target: the IDE action is
+then disabled (`BrowseHierarchyActionBase.isEnabled`, `lib/intellij.platform.lang.impl.jar`), and
+`createHierarchyBrowser` of several providers casts its argument to the type of a target. For a
+class, `getTarget` gives (bytecode of the 263 builds):
 
-Related issues: #218, #223 and #225 (Go call hierarchy), #224 (Python property), #185 (Rust subtypes).
+- Java: the default constructor of a class that declares no constructor
+  (`LightDefaultConstructor.create`; build 253 has no such branch), and a record itself. No target
+  for another class.
+- Kotlin: the class, unless it is an interface (`getCallHierarchyElement`).
+- Python: the class.
+- Rust: a struct (`RsFieldsOwner`). No target for an enum or a trait.
+- JavaScript, TypeScript, Go and PHP: no target.
+
+A position on the name of a declaration that no method encloses gives the provider that declaration
+(`PsiUtils.resolveTargetElement`), as the editor does with `TargetElementUtil` and
+`ELEMENT_NAME_ACCEPTED` (#443). When the anchor is a class-like element
+(`ClassLikePsi.isClassLike`), `CallHierarchyTool` replaces the failure of the walker with an error
+that names the class and asks for a constructor or a method. The check looks at the input, not at
+the cause of the failure. The message of the walker goes to the log at INFO. Another anchor with no
+target gets the "no method" error. `ide_type_hierarchy` gives its "no class" error for a position
+with no target, for example on a `package` or `import` line.
+
+Related issues: #218, #223 and #225 (Go call hierarchy), #224 (Python property), #185 (Rust subtypes),
+#443 (a position on a class or field name).
 
 ## Data Flow
 
@@ -926,8 +942,8 @@ Each entry gives the contract, the consequence for the code, and the class that 
   `SuperMethodsProvider` implementations (#210), and for the reflective getters of
   `UniversalModifiers`. The block can run more than one time, so the
   state that it fills starts empty in each run (`FindUsagesTool` clears its warnings and notes).
-  Broad catches remain in `BrowserBackedResolver.resolve`, `HierarchyTreeWalker.resolveTarget`,
-  `RustTypeHierarchyImpl`, `ClassResolver` and `QualifiedNameUtil`.
+  Broad catches remain in `BrowserBackedResolver.resolve`, `RustTypeHierarchyImpl`, `ClassResolver`
+  and `QualifiedNameUtil`.
 - **Dumb mode can start after a dumb mode check.** A check of `DumbService.isDumb` holds only for
   that moment. A search in a later plain read action can run in dumb mode: the platform
   `IndexNotReadyException` then gives an empty result (platform code catches it, for example

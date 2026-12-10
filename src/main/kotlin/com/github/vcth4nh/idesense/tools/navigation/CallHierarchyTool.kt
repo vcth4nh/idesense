@@ -50,9 +50,10 @@ class CallHierarchyTool : AbstractMcpTool() {
         Build a call hierarchy tree for a method/function — who calls it (callers) or what it calls
         (callees). Use over ide_find_usages when you need the full call chain as a tree rather than
         a flat reference list. Anchor on a symbol name or qualified name (symbol), or on the
-        declaration position (file + line + column). A class name anchors on its constructor where
-        the IDE's provider supports that (Java, Kotlin, Python, Rust); elsewhere the error names the
-        class — pass a method/function name instead.
+        declaration position (file + line + column). A class name (symbol or position) anchors on
+        its constructor where the IDE's provider supports that (Java: a class that declares no
+        constructor; Kotlin, Python, Rust); elsewhere the error names the class — pass a constructor
+        or method/function name instead.
 
         Each node gives a name, file position and, when available, a qualified name. The walk
         stops at maxDepth (default $DEFAULT_DEPTH). To continue a branch at this depth, call again at the
