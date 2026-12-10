@@ -43,15 +43,15 @@ The IdeSense server exposes JetBrains IDE indexing and analysis capabilities (pl
 
 ## Pre-Flight Check
 
-Before using any IDE tool that requires smart mode, check IDE readiness:
+Before using a tool that requires smart mode, check for dumb mode:
 
 ```
 ide_index_status -> if isDumbMode: true, wait a few seconds and retry
-index_not_ready  -> wait a few seconds and retry, also when isDumbMode is false (the IDE scans files)
+index_not_ready  -> wait a few seconds and retry, even when isDumbMode is false (a file scan can delay the call)
 ide_service_timeout -> a service of the IDE did not answer in its time limit; call again later
 ```
 
-Most tools require smart mode (IDE finished indexing). Tools that work in dumb mode: `ide_index_status`, `ide_sync_files`. After its dumb mode check, a tool waits for the end of a dumb mode or of a scan of the files, and it returns `index_not_ready` when the wait comes to 10 seconds. The analysis of `ide_diagnostics` does not wait. The rename or move of `ide_refactor_rename` and `ide_move_file` starts only after the end of a dumb mode (a scan of the files does not stop it), with the same limit, and the tool returns `index_not_ready` when the IDE enters dumb mode during the rename or move and the element keeps its old name or the file does not move. During each scan of the files `ide_index_status` shows `isDumbMode: false`, so a long scan can give `index_not_ready` while `isDumbMode` is `false`.
+Most tools require smart mode (IDE finished indexing). Tools that work in dumb mode: `ide_index_status`, `ide_sync_files`. After its dumb mode check, a tool waits for the end of a dumb mode or of a scan of the files, and it returns `index_not_ready` when the wait comes to 10 seconds. The analysis of `ide_diagnostics` does not wait. The rename or move of `ide_refactor_rename` and `ide_move_file` starts only after the end of a dumb mode (a scan of the files does not stop it), with the same limit, and the tool returns `index_not_ready` when the IDE enters dumb mode during the rename or move and the element keeps its old name or the file does not move. A file scan can cause `index_not_ready` even when `isDumbMode` is `false`.
 
 ## File Sync Rule
 
@@ -75,7 +75,7 @@ Omit `paths` to sync the entire project.
 
 1. **Line and column are 1-based** (first line = 1, first column = 1)
 2. **Project file paths are relative** to project root (e.g., `src/main/java/App.java`, NOT absolute paths). If an IDE tool returns a dependency/library file, keep the returned path unchanged when passing it back to `ide_find_definition`, `ide_find_usages`, `ide_find_implementations`, `ide_find_super_methods`, `ide_call_hierarchy`, `ide_data_flow`, `ide_explain_symbol` or `ide_read_file` — it may be an absolute path, a `.jar!/` jar path, or a `jar://` URL. `ide_type_hierarchy` (file mode) and `ide_file_structure` accept project files only.
-3. **Column must point to the symbol name**, not whitespace or punctuation. For `public void myMethod()`, column should land on `m` of `myMethod`. For dotted expressions like `json.dumps()` or `os.path.join()`, put the column on the member token (`dumps`, `join`) when you want the member definition rather than the module/package. For `ide_call_hierarchy`, anchor on the **declaration** of the target method/function/constructor: a column on a call site resolves to the *enclosing* function, not the callee — if you only have a call site, run `ide_find_definition` first and use the returned location — or pass `symbol` (name or qualified name) instead of a position: `ide_call_hierarchy` and `ide_find_usages` accept it, and an ambiguous name returns `candidates`. If the column misses, the errors of `ide_find_usages`, `ide_call_hierarchy`, `ide_find_implementations` and `ide_data_flow` list the named elements of that line with their columns; retry with one of them.
+3. **Column must point to the symbol name**, not whitespace or punctuation. For `public void myMethod()`, column should land on `m` of `myMethod`. For dotted expressions like `json.dumps()` or `os.path.join()`, put the column on the member token (`dumps`, `join`) when you want the member definition rather than the module/package. For `ide_call_hierarchy`, anchor on the **declaration** of the target method/function/constructor: a column on a call site resolves to the *enclosing* function, not the callee — if you only have a call site, run `ide_find_definition` first and use the returned location — or pass `symbol` (name or qualified name) instead of a position: `ide_call_hierarchy` and `ide_find_usages` accept it, and an ambiguous name returns `candidates`. For a Java member use `demo.UserService#authenticate`. For overloads in project files, omit the parameter list, then copy the chosen candidate’s `qualifiedName` exactly or use its position. If the column misses, the errors of `ide_find_usages`, `ide_call_hierarchy`, `ide_find_implementations` and `ide_data_flow` list the named elements of that line with their columns; retry with one of them.
 4. **project_path is only needed** when more than one project is open in the IDE. Omit it when one project is open. The `multiple_projects_open` error lists the open projects in `available_projects`. When needed, use the absolute path to the project root. In a workspace with sub-projects, the workspace root, a sub-project root and a directory below the workspace root all select the workspace project. `ide_sync_files` with a sub-project root and no `paths` syncs only that sub-project.
 5. **Use search scope intentionally**: `ide_find_usages`, `ide_find_implementations`, `ide_find_class`, `ide_find_file`, and `ide_find_symbol` accept `scope`. Use `project_files` for the default project-only view, `project_and_libraries` when dependency code matters, `project_production_files` to stay out of tests, and `project_test_files` when you want test-only results. These two scopes follow the project's non-test and test source roots: in a project without such roots (common in Python projects with no marked sources root) the tool returns a `scope_matches_no_files` error, not an empty result — then omit `scope`. The hierarchy tools `ide_type_hierarchy` and `ide_call_hierarchy` use the IDE's native hierarchy scope instead: `all` (default), `production`, `test` (plus `this_class` and `this_module` for `ide_call_hierarchy`). This scope is IDE-native and provider-dependent: `production`/`test` narrow results only when the language's hierarchy provider honors those roots — otherwise they behave like `all` (type-hierarchy scope is currently a no-op in several languages).
 
@@ -83,7 +83,7 @@ Omit `paths` to sync the entire project.
 
 ### "I need to understand how X is used"
 1. `ide_find_usages` - all call sites, field accesses, imports. A usage with `match` is not sure. [tools-reference.md](references/tools-reference.md) (ide_find_usages) defines the marks `BASE`, `OVERRIDE` and `DYNAMIC`.
-2. `ide_call_hierarchy` with `direction: "callers"` - full call chain upward
+2. `ide_call_hierarchy` with `direction: "callers"` - follow callers up to `maxDepth`
 
 ### "I need to understand what X is"
 1. `ide_explain_symbol` - one-call fused overview: declaration + signature + docs + supers + implementations + usage summary; takes a name (`symbol`) or a position — start here
@@ -132,7 +132,7 @@ Omit `paths` to sync the entire project.
 
 8. **Not syncing after external file changes**: After creating files via Write tool, call `ide_sync_files` before searching.
 
-9. **Asking for a deep call tree of a frequently called function**: `ide_call_hierarchy` (default `maxDepth` 3) holds at most 200 nodes. When the result has `truncated: true`, lower `maxDepth`, start from one caller, or use `ide_find_usages` for the full flat list of direct callers.
+9. **Asking for a deep call tree of a frequently called function**: `ide_call_hierarchy` (default `maxDepth` 3) holds at most 200 nodes below the root. When the result has `truncated: true`, lower `maxDepth` or start from one caller. For a flat list of references, use `ide_find_usages` and follow its cursor.
 
 10. **Using `ide_find_class` for methods/functions**: It searches class-like/type declarations (classes, interfaces, enums, records, structs, traits, objects, annotations, and similar), not methods/fields/functions. Use `ide_find_symbol`, or a text search for a quick word lookup.
 

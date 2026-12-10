@@ -146,6 +146,14 @@ fails when this file is stale.
 | 78:43 | def-infix-coerceFirst | find_definition | `fun quirkInfix(x: String): Int = (x to 0).coerceFirst()` |
 | 81:29 | usage-coerceFirst-callsite | find_usages | `infix fun Pair<String, Int>.coerceFirst(): Int = this.first.toIntOrNull() ?: this.second` |
 
+## src/main/kotlin/demo/Recursion.kt
+
+| line:col | probe id | tool | source |
+|---|---|---|---|
+| 6:5 | hier-callee-countDown | call_hierarchy | `fun countDown(n: Int) {` |
+| 6:5 | hier-caller-countDown | call_hierarchy | `fun countDown(n: Int) {` |
+| 15:5 | hier-caller-tick | call_hierarchy | `fun tick(n: Int) {` |
+
 ## src/main/kotlin/demo/SetterSuper.kt
 
 | line:col | probe id | tool | source |

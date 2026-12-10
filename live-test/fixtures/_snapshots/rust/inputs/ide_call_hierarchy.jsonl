@@ -1,9 +1,11 @@
+{"id":"hier-callee-count_down","tool":"ide_call_hierarchy","params":{"column":4,"direction":"callees","file":"tests/recursion.rs","line":6,"maxDepth":6}}
 {"id":"hier-callee-largest","tool":"ide_call_hierarchy","params":{"column":12,"direction":"callees","file":"src/normal.rs","line":100,"maxDepth":2}}
 {"id":"hier-callee-make-default","tool":"ide_call_hierarchy","params":{"column":8,"direction":"callees","file":"src/normal.rs","line":109,"maxDepth":2}}
 {"id":"hier-callee-make-default-d3","tool":"ide_call_hierarchy","params":{"column":8,"direction":"callees","file":"src/normal.rs","line":109,"maxDepth":3}}
 {"id":"hier-callee-total-area","tool":"ide_call_hierarchy","params":{"column":12,"direction":"callees","file":"src/normal.rs","line":96,"maxDepth":2}}
 {"id":"hier-caller-area","tool":"ide_call_hierarchy","params":{"column":8,"direction":"callers","file":"src/normal.rs","line":13,"maxDepth":2}}
 {"id":"hier-caller-area-d1","tool":"ide_call_hierarchy","params":{"column":8,"direction":"callers","file":"src/normal.rs","line":13,"maxDepth":1}}
+{"id":"hier-caller-count_down","tool":"ide_call_hierarchy","params":{"column":4,"direction":"callers","file":"tests/recursion.rs","line":6,"maxDepth":6}}
 {"id":"hier-caller-describe","tool":"ide_call_hierarchy","params":{"column":8,"direction":"callers","file":"src/normal.rs","line":15,"maxDepth":2}}
 {"id":"hier-caller-draw","tool":"ide_call_hierarchy","params":{"column":8,"direction":"callers","file":"src/normal.rs","line":7,"maxDepth":2}}
 {"id":"hier-caller-parse_or_zero-bysymbol","tool":"ide_call_hierarchy","params":{"direction":"callers","maxDepth":2,"symbol":"parse_or_zero"}}
@@ -13,3 +15,4 @@
 {"id":"hier-caller-target-test","tool":"ide_call_hierarchy","params":{"column":12,"direction":"callers","file":"src/scopes.rs","line":10,"scope":"test"}}
 {"id":"hier-caller-target-this-class","tool":"ide_call_hierarchy","params":{"column":12,"direction":"callers","file":"src/scopes.rs","line":10,"scope":"this_class"}}
 {"id":"hier-caller-target-this-module","tool":"ide_call_hierarchy","params":{"column":12,"direction":"callers","file":"src/scopes.rs","line":10,"scope":"this_module"}}
+{"id":"hier-caller-tick","tool":"ide_call_hierarchy","params":{"column":4,"direction":"callers","file":"tests/recursion.rs","line":18,"maxDepth":6}}

@@ -1,0 +1,79 @@
+{
+  "question": "jitsi-videobridge-taint-receiver-max-height",
+  "old_ids": [],
+  "product": "jitsi-videobridge",
+  "pin": "stable/jitsi-meet_11248",
+  "tree": "jitsi-videobridge",
+  "family": "taint",
+  "lang": "kotlin",
+  "symbol": "the maximum video height that an endpoint asks for in a message to the bridge",
+  "name": "receiver-max-height",
+  "answer": {
+    "required": [
+      "jvb/src/main/java/org/jitsi/videobridge/datachannel/DataChannel.java:122",
+      "jvb/src/main/java/org/jitsi/videobridge/datachannel/DataChannel.java:150",
+      "jvb/src/main/kotlin/org/jitsi/videobridge/AbstractEndpoint.kt:354",
+      "jvb/src/main/kotlin/org/jitsi/videobridge/AbstractEndpointMessageTransport.kt:71",
+      "jvb/src/main/kotlin/org/jitsi/videobridge/AbstractEndpointMessageTransport.kt:75",
+      "jvb/src/main/kotlin/org/jitsi/videobridge/AbstractEndpointMessageTransport.kt:84",
+      "jvb/src/main/kotlin/org/jitsi/videobridge/Endpoint.kt:695",
+      "jvb/src/main/kotlin/org/jitsi/videobridge/Endpoint.kt:1114",
+      "jvb/src/main/kotlin/org/jitsi/videobridge/cc/allocation/BandwidthAllocator.kt:177",
+      "jvb/src/main/kotlin/org/jitsi/videobridge/cc/allocation/BandwidthAllocator.kt:287",
+      "jvb/src/main/kotlin/org/jitsi/videobridge/cc/allocation/SingleSourceAllocation.kt:436"
+    ],
+    "forbidden": [
+      "jvb/src/main/java/org/jitsi/videobridge/EndpointMessageTransport.java:251",
+      "jvb/src/main/java/org/jitsi/videobridge/websocket/ColibriWebSocket.java:83",
+      "jvb/src/main/kotlin/org/jitsi/videobridge/AbstractEndpoint.kt:378",
+      "jvb/src/main/kotlin/org/jitsi/videobridge/AbstractEndpoint.kt:397",
+      "jvb/src/main/kotlin/org/jitsi/videobridge/AbstractEndpointMessageTransport.kt:48",
+      "jvb/src/main/kotlin/org/jitsi/videobridge/Endpoint.kt:689",
+      "jvb/src/main/kotlin/org/jitsi/videobridge/Endpoint.kt:1113",
+      "jvb/src/main/kotlin/org/jitsi/videobridge/cc/allocation/AllocationSettings.kt:151",
+      "jvb/src/main/kotlin/org/jitsi/videobridge/cc/allocation/BandwidthAllocator.kt:205",
+      "jvb/src/main/kotlin/org/jitsi/videobridge/cc/allocation/BandwidthAllocator.kt:245",
+      "jvb/src/main/kotlin/org/jitsi/videobridge/cc/allocation/ReceiverConstraintsMap.kt:76",
+      "jvb/src/main/kotlin/org/jitsi/videobridge/cc/allocation/VideoConstraints.kt:33"
+    ],
+    "not_counted": [
+      "jvb/src/main/java/org/jitsi/videobridge/datachannel/DataChannel.java:127"
+    ]
+  },
+  "pick": {
+    "sample": "hand",
+    "rule": "The height goes through two queues, the allocation settings of the receiving endpoint, an event to the endpoint that owns the source, its map of receiver constraints and a new message, so most log calls that print it are far from the input and do not name a height."
+  },
+  "key_file": null,
+  "source": "The derivation is a flow graph of 46 edges and 11 sinks (57 source lines), written by hand in a Python program that checks each edge against the text of its line and computes the logger calls that the height reaches; a search of all 706 logger calls of the main code checks that each call whose text names a carrier is a sink of the graph or has a reviewed reason. The second method is a run-time witness of the real code path with each logger at the level ALL and marker heights: two endpoint objects without their constructors, a real BitrateController, real transports, data channels and transceivers; it saw the markers at 11 of the 11 required lines and at no forbidden line.",
+  "conventions": 6,
+  "chains": {
+    "jvb/src/main/java/org/jitsi/videobridge/EndpointMessageTransport.java:251": "It logs that no transport channel exists, without the message.",
+    "jvb/src/main/java/org/jitsi/videobridge/datachannel/DataChannel.java:122": "The message is a ReceiverVideoConstraints message (defaultConstraints and the constraints of each source). The bridge channel of an endpoint is the SCTP data channel: the setting `videobridge.sctp.enabled` is true (reference.conf:248) and `videobridge.websockets.enabled` is false (reference.conf:275). DataChannel.onIncomingMsg logs the text of each string message of the endpoint at debug level, before it gives the message to EndpointMessageTransport; the text holds the heights.",
+    "jvb/src/main/java/org/jitsi/videobridge/datachannel/DataChannel.java:127": "It logs a binary data channel message as hex at debug level. The transport reads only string messages (EndpointMessageTransport.java:234), so a binary message gives the bridge no constraints; but an endpoint can send the same text as a binary message, and this log then prints it in another form. The task does not decide if such a message tells the bridge a height.",
+    "jvb/src/main/java/org/jitsi/videobridge/datachannel/DataChannel.java:150": "EndpointMessageTransport sends the SenderSourceConstraintsMessage of Endpoint.kt:694 over the data channel of the sending endpoint (EndpointMessageTransport.java:214); DataChannel.sendString logs the text at debug level.",
+    "jvb/src/main/java/org/jitsi/videobridge/websocket/ColibriWebSocket.java:83": "It logs the text of a message that comes over a colibri web socket; the setting `videobridge.websockets.enabled` is false (reference.conf:275), so no endpoint has a web socket.",
+    "jvb/src/main/kotlin/org/jitsi/videobridge/AbstractEndpoint.kt:354": "EndpointMessageTransport.receiverVideoConstraints gives the message to Endpoint.setBandwidthAllocationSettings and the BitrateController, which keeps the heights in the fields of AllocationSettingsWrapper and in a new AllocationSettings; BandwidthAllocator.update stores it, makes the effective constraints of each source (its own constraints or the default ones, Prioritize.kt:80) and fires effectiveVideoConstraintsChanged; the event handler object of the receiving Endpoint (Endpoint.kt:260) calls addReceiver of the Endpoint that owns the source (Endpoint.kt:659, Conference.findSourceOwner). addReceiver logs the height of the new constraints at debug level.",
+    "jvb/src/main/kotlin/org/jitsi/videobridge/AbstractEndpoint.kt:378": "It logs the receiver and the source name when a receiver leaves, not a height.",
+    "jvb/src/main/kotlin/org/jitsi/videobridge/AbstractEndpoint.kt:397": "It logs the receiver and the source name when a receiver leaves a source, not a height.",
+    "jvb/src/main/kotlin/org/jitsi/videobridge/AbstractEndpointMessageTransport.kt:48": "It logs an exception of a message handler; the handler of this message throws no exception whose text holds a height.",
+    "jvb/src/main/kotlin/org/jitsi/videobridge/AbstractEndpointMessageTransport.kt:71": "The message is a ReceiverVideoConstraints message (defaultConstraints and the constraints of each source). The bridge channel of an endpoint is the SCTP data channel: the setting `videobridge.sctp.enabled` is true (reference.conf:248) and `videobridge.websockets.enabled` is false (reference.conf:275). onMessage logs the whole text at warn level when BridgeChannelMessage.parse fails, for example when another field of the same message has a wrong type, or when a height is below -1 (the init check of VideoConstraints fails inside the Jackson parse, which reports an IOException).",
+    "jvb/src/main/kotlin/org/jitsi/videobridge/AbstractEndpointMessageTransport.kt:75": "The message is a ReceiverVideoConstraints message (defaultConstraints and the constraints of each source). The bridge channel of an endpoint is the SCTP data channel: the setting `videobridge.sctp.enabled` is true (reference.conf:248) and `videobridge.websockets.enabled` is false (reference.conf:275). onMessage logs the whole text at debug level after the parse, before it puts the message into the incoming message queue.",
+    "jvb/src/main/kotlin/org/jitsi/videobridge/AbstractEndpointMessageTransport.kt:84": "Endpoint.sendMessage gives the SenderSourceConstraintsMessage of Endpoint.kt:694 (see the chain of that line) to EndpointMessageTransport.sendMessage, which calls the base sendMessage with the data channel as the destination (EndpointMessageTransport.java:191); the base method logs the JSON text of each sent message at debug level.",
+    "jvb/src/main/kotlin/org/jitsi/videobridge/Endpoint.kt:689": "It logs only the source name, when the sending endpoint has no such source.",
+    "jvb/src/main/kotlin/org/jitsi/videobridge/Endpoint.kt:695": "EndpointMessageTransport.receiverVideoConstraints gives the message to Endpoint.setBandwidthAllocationSettings and the BitrateController, which keeps the heights in the fields of AllocationSettingsWrapper and in a new AllocationSettings; BandwidthAllocator.update stores it, makes the effective constraints of each source (its own constraints or the default ones, Prioritize.kt:80) and fires effectiveVideoConstraintsChanged; the event handler object of the receiving Endpoint (Endpoint.kt:260) calls addReceiver of the Endpoint that owns the source (Endpoint.kt:659, Conference.findSourceOwner). addReceiver puts the constraints into the ReceiverConstraintsMap of the source; its maximum height goes as a SourceAndHeight through the receiver-constraints queue of that Endpoint to receiverVideoConstraintsChanged, which keeps a new VideoConstraints in maxReceiverVideoConstraints and calls sendVideoConstraints; the Endpoint override makes a SenderSourceConstraintsMessage with the height (Endpoint.kt:694). sendVideoConstraints logs the JSON text of the message with cdebug, an inline logger function of jitsi-utils.",
+    "jvb/src/main/kotlin/org/jitsi/videobridge/Endpoint.kt:1113": "It logs the debug state of the transceiver, which holds no constraints.",
+    "jvb/src/main/kotlin/org/jitsi/videobridge/Endpoint.kt:1114": "When the receiving endpoint expires, Endpoint.expire logs the debug state of its BitrateController with cdebug; that state holds the allocation settings and the effective constraints of the BandwidthAllocator (BandwidthAllocator.kt:118 and :119), with the heights.",
+    "jvb/src/main/kotlin/org/jitsi/videobridge/cc/allocation/AllocationSettings.kt:151": "It logs the assumed bandwidth, another value of the same message (and the setting of its limit is not set, so the line does not run).",
+    "jvb/src/main/kotlin/org/jitsi/videobridge/cc/allocation/BandwidthAllocator.kt:177": "BandwidthAllocator.update (see the chain of AbstractEndpoint.kt:354) logs the effective constraints of each source at trace level; the text of each VideoConstraints holds the height.",
+    "jvb/src/main/kotlin/org/jitsi/videobridge/cc/allocation/BandwidthAllocator.kt:205": "The text of the allocation (BandwidthAllocation.kt:53 and :100) holds the source names and the chosen layers and a flag, not the constraints.",
+    "jvb/src/main/kotlin/org/jitsi/videobridge/cc/allocation/BandwidthAllocator.kt:245": "It logs the assumed bandwidth, another value of the same message.",
+    "jvb/src/main/kotlin/org/jitsi/videobridge/cc/allocation/BandwidthAllocator.kt:287": "BandwidthAllocator.allocate gives each source its effective constraints in a SingleSourceAllocation (BandwidthAllocator.kt:334); when the available bandwidth is too low for a source, the info log of the suspended sources prints suspendedSummary, which holds the constraints of the source (SingleSourceAllocation.kt:226). The available bandwidth is the estimate only when the setting `videobridge.cc.trust-bwe` is true (BitrateController.kt:114, BandwidthAllocator.kt:125); otherwise it is `Long.MAX_VALUE`. The checkout gives the setting the value true (reference.conf:62). The bandwidth is a state at run time, so the code permits this log.",
+    "jvb/src/main/kotlin/org/jitsi/videobridge/cc/allocation/ReceiverConstraintsMap.kt:76": "It puts the maximum height into the debug state of the map, which only the debug HTTP interface returns; it is no logger call, and no logger call prints this state.",
+    "jvb/src/main/kotlin/org/jitsi/videobridge/cc/allocation/SingleSourceAllocation.kt:436": "BandwidthAllocator.allocate gives each source its effective constraints in a SingleSourceAllocation (BandwidthAllocator.kt:334); for a camera source selectLayersForCamera logs the selected layers with these constraints at trace level.",
+    "jvb/src/main/kotlin/org/jitsi/videobridge/cc/allocation/VideoConstraints.kt:33": "It puts the height into a JSON object for the text of VideoConstraints and for debug states; that is no logger call. The logger calls that print the text are required lines."
+  },
+  "hidden": "The bridge channel is the SCTP data channel (web sockets are off). The height goes through the incoming message queue, the fields of AllocationSettingsWrapper and the AllocationSettings of the receiving endpoint, the effective constraints of its BandwidthAllocator, an event to addReceiver of the endpoint that owns the source, its ReceiverConstraintsMap and receiver-constraints queue, and a new SenderSourceConstraintsMessage that goes back out over the data channel of that endpoint; it also reaches the suspended-sources summary and the debug state that the expiry logs.",
+  "naive": "A text search for maxHeight finds the debug log of addReceiver and two JSON puts that are no logger calls; the log calls of the message text (receive, send, the data channel), the trace logs of the allocator, the info log of suspended sources and the expiry log of the debug state do not name a height. The call hierarchy of setBandwidthAllocationSettings stops at the event of the allocator.",
+  "inputs": []
+}

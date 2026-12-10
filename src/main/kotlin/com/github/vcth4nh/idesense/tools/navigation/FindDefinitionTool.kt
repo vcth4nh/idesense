@@ -88,6 +88,8 @@ class FindDefinitionTool : AbstractMcpTool() {
 
     override val name = ToolNames.FIND_DEFINITION
 
+    override val readOnly = true
+
     override val description = """
         Jump to the declaration of the symbol under the caret — the IDE's Go to Definition (F4 / Ctrl+B).
         Use when you have a reference and need to see the declaration; prefer this over a text search

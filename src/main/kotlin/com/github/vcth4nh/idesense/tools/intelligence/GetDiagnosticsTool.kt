@@ -53,6 +53,8 @@ class GetDiagnosticsTool : AbstractMcpTool() {
 
     override val name = "ide_diagnostics"
 
+    override val readOnly = true
+
     override val description = """
         Unified diagnostics: per-file code analysis, last-build compiler output, and test results
         from open run tabs — all in one call. Build diagnostics come from the IDE's most recent

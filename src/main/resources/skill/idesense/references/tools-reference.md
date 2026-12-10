@@ -84,7 +84,9 @@ Provide either `className` (name or qualified name; works on every language, an 
 ### ide_call_hierarchy
 Build call tree showing who calls a method or what a method calls. Anchor by `symbol` (name or qualified name) or by the declaration position `file`+`line`+`column`; an ambiguous `symbol` returns `{ candidates, message }`.
 
-**Returns**: `{ element: {name, qualifiedName?, enclosingScope?, kind, file, line, column}, calls: [{name, qualifiedName?, enclosingScope?, kind, file, line, column, children?: [...]}], truncated }` — `maxDepth` defaults to 3; the tree holds at most 200 nodes (depth-first), and `truncated: true` means that the walk reached this limit: the nodes after that point show no children, even if they have some.
+**Returns**: `{ element: {name, qualifiedName?, enclosingScope?, kind, file, line, column}, calls: [{name, qualifiedName?, enclosingScope?, kind, file, line, column, children?: [...]}], truncated }`
+
+The walk stops at `maxDepth` (default 3). To continue from a node at that depth, call again at the method's declaration with the same `direction` and `scope`. A recursion stops at the first repeat: a node whose method is already on its own path from the root has `children: null`. Only the limit of 200 nodes below the root sets `truncated: true`. Then the nodes after that point show no children, even if they have some.
 
 **Languages**: Java, Kotlin, Python, JS/TS, Go, PHP, Rust.
 
@@ -152,9 +154,9 @@ Supports IDE undo (Ctrl+Z).
 ## Project Tools
 
 ### ide_index_status
-Check if IDE is ready for code intelligence operations.
+Check whether the IDE is in dumb mode.
 
-**Returns**: `{ isDumbMode }` — `true` while the IDE is indexing (most tools fail); poll until `false`. During a scan of the files the value is `false`, but a tool can wait and then return `index_not_ready`. Without `project_path` while several projects are open: `{ isDumbMode, projects: [{name, path, isDumbMode}] }`, where the top-level value is `true` when any project is indexing.
+**Returns**: `{ isDumbMode }` — `true` while the IDE is indexing (most tools fail); poll until `false`. A file scan can cause `index_not_ready` even when `isDumbMode` is `false`. Without `project_path` while several projects are open: `{ isDumbMode, projects: [{name, path, isDumbMode}] }`, where the top-level value is `true` when any project is indexing.
 
 ### ide_sync_files
 Force sync IDE's virtual file system with external file changes.

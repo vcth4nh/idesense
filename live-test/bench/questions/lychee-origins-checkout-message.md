@@ -1,6 +1,6 @@
-The repository at {root} is a checkout of the project jitsi-videobridge. Work only with this checkout.
+The repository at {root} is a checkout of the project lychee. Work only with this checkout.
 
-Which other functions or methods of this repository can run during a call of `processPacketArrival` on a `GoogleCcEstimator`?
+The shop of this gallery takes payments through PayPal. Which texts can a buyer get in the field `message` of a `CheckoutResource`? Find the place where each of these texts starts.
 
 Conventions:
 - Only code that is in this repository is part of the answer. Code of a dependency outside this repository is not. Test code, example code and generated files are not, unless the task names them. Code that only tests use is test code.
@@ -10,6 +10,6 @@ Conventions:
 - A value is still the same value after a copy, a conversion or a change of its form, and as a part of a larger value. A value that the code computes from other values comes from each of them. It is not the same value after the code only compares it, selects by it, counts it or makes a hash of it. A value that the code puts into a field, a collection, a cache, a file or a database comes out at each read of the same place. A value that a client or another service sends back is a new input.
 - Give each line one time.
 
-Answer with the declaration line of each such function or method: the line that holds its name. For a function with no name, give the line where it starts.
+Answer with the line of each place where such a value starts: the line where the literal or the constant that makes it is written, or the name of a function outside this repository that returns it without a value from the code, or the name of the field or the parameter through which an input of the program brings it. For a constant of this repository, give its declaration. For a literal on more than one line, give its first line. For a setting, give the line of this checkout that gives its value.
 
 Answer with JSON only: {"sites": ["<path relative to the repository root>:<line number>", ...]}

@@ -98,6 +98,15 @@ internal fun classifyBrowserConstruction(invokeResult: Result<Any?>): Result<Hie
     )
 
 /**
+ * The failure of [HierarchyTreeWalker.walk] when the hierarchy provider of the language gives no
+ * target for the element (`HierarchyProvider.getTarget` returns null). The IDE action is then
+ * disabled and builds no hierarchy (`BrowseHierarchyActionBase.isEnabled` and `actionPerformed`),
+ * so the walker builds none either. The tools turn it into an error in terms of the code (#443).
+ */
+internal class NoHierarchyTargetException(kind: HierarchyKind) :
+    IllegalStateException("The $kind hierarchy provider gives no target for the element")
+
+/**
  * Resolves the "logical element" represented by a [HierarchyNodeDescriptor].
  * This abstraction is needed because `HierarchyNodeDescriptor.psiElement` may
  * point at the call site (e.g. a `PsiReferenceExpression`) rather than the
@@ -191,8 +200,9 @@ internal object IdentityElementResolver : LogicalElementResolver {
  * Kotlin K1 light-class conversion), constructs the language's
  * `HierarchyBrowserBaseEx` headlessly on the calling thread, and reflectively invokes
  * the `protected createHierarchyTreeStructure(typeName, element)` to
- * obtain a walkable `HierarchyTreeStructure`. The walk is depth-limited
- * with cycle dedupe via PSI element identity. Type strings are sourced
+ * obtain a walkable `HierarchyTreeStructure`. The walk is depth-limited.
+ * Type walks also stop at previously visited PSI elements. Call walks give no children to a
+ * node whose logical element is already on its own path from the root. Type strings are sourced
  * from the localized `CallHierarchyBrowserBase.getCallerType()` etc. —
  * NEVER `getTypeHierarchyType()` (combined view) since multiple languages
  * either return null or call EDT-only modal-window analysis for it.
@@ -289,19 +299,19 @@ internal object HierarchyTreeWalker {
             )
         }
 
-        // Walk up the leaf to the natural target type FIRST (each language's
-        // provider.getTarget walks up only when an Editor is in the DataContext;
-        // we're headless, so we have to do it ourselves). This avoids Class
-        // Cast failures inside provider.createHierarchyBrowser when it tries
-        // (PsiClass)leafToken etc.
+        // Walk up the leaf to the natural target type FIRST (several providers'
+        // getTarget walk up only when an Editor is in the DataContext; we're
+        // headless, so we have to do it ourselves).
         val coercedElement = if (kind.isCall) {
             ClassLikePsi.walkUpToMethodLike(element) ?: element
         } else {
             ClassLikePsi.walkUpToClassLike(element) ?: element
         }
 
+        // No target: the IDE builds no hierarchy, and createHierarchyBrowser of several
+        // providers casts its argument to the type of a target (#443).
         val target = resolveTarget(provider, project, coercedElement)
-            ?: return Result.failure(IllegalStateException("Provider rejected element for $kind"))
+            ?: return Result.failure(NoHierarchyTargetException(kind))
 
         // createBrowserHeadless rethrows a cold-start read cancellation (caught by walk()'s
         // runCatching and re-rethrown there for the readAction retry); a genuine failure is
@@ -369,9 +379,14 @@ internal object HierarchyTreeWalker {
 
         runCatching { structure.baseDescriptor.update() }.onFailure(::rethrowIfCancellation)
         val budget = NodeBudget(maxNodes)
-        walkRecursive(structure, structure.baseDescriptor, maxDepth, mutableSetOf(), budget)
+        val resolver = BrowserBackedResolver(browser)
+        // A call can occur in several branches. The language provider determines the children
+        // of each occurrence (#424). A recursion stops at the first repeat on the path from the root.
+        val visitedTypes = if (kind.isType) mutableSetOf<PsiElement>() else null
+        val callResolver = if (kind.isCall) resolver else null
+        walkRecursive(structure, structure.baseDescriptor, maxDepth, visitedTypes, callResolver, emptyList(), budget)
         return Result.success(
-            HierarchyWalkResult(structure.baseDescriptor, BrowserBackedResolver(browser), budget.truncated, browser)
+            HierarchyWalkResult(structure.baseDescriptor, resolver, budget.truncated, browser)
         )
     }
 
@@ -379,8 +394,8 @@ internal object HierarchyTreeWalker {
         // Build a synthetic DataContext with PSI_ELEMENT + PROJECT, then call
         // provider.getTarget(ctx). This delegates per-language pre-coercion (e.g.
         // walking up to the enclosing function, light-class conversion in Kotlin K1)
-        // to the IDE's own logic. Falls back to the raw element if getTarget returns
-        // null (rare, but defensive).
+        // to the IDE's own logic. Null when getTarget gives no target: the IDE action
+        // is disabled for such an element.
         val ctx = SimpleDataContext.builder()
             .add(CommonDataKeys.PROJECT, project)
             .add(CommonDataKeys.PSI_ELEMENT, element)
@@ -389,8 +404,9 @@ internal object HierarchyTreeWalker {
         val getTarget = runCatching {
             provider.javaClass.getMethod("getTarget", com.intellij.openapi.actionSystem.DataContext::class.java)
         }.getOrNull() ?: return element
-        val coerced = runCatching { getTarget.invoke(provider, ctx) as? PsiElement }.getOrNull()
-        return coerced ?: element
+        return runCatching { getTarget.invoke(provider, ctx) as? PsiElement }
+            .onFailure(::rethrowIfCancellation)
+            .getOrNull()
     }
 
     private fun createBrowserHeadless(provider: Any, target: PsiElement): Result<HierarchyBrowserBaseEx> {
@@ -510,20 +526,28 @@ internal object HierarchyTreeWalker {
         structure: HierarchyTreeStructure,
         node: HierarchyNodeDescriptor,
         depthLeft: Int,
-        visited: MutableSet<PsiElement>,
+        visitedTypes: MutableSet<PsiElement>?,
+        callResolver: LogicalElementResolver?,
+        callPath: List<PsiElement>,
         budget: NodeBudget
     ) {
         if (depthLeft <= 0) {
             node.cachedChildren = emptyArray()
             return
         }
-        val psi = node.psiElement
-        if (psi != null) {
-            if (psi in visited) {
+        if (visitedTypes != null) {
+            val psi = node.psiElement
+            if (psi != null && !visitedTypes.add(psi)) {
                 node.cachedChildren = emptyArray()
                 return
             }
-            visited.add(psi)
+        }
+        // A recursion: the element of this node is already on its own path from the root.
+        // Checked before the node limit, so that this stop does not set truncated.
+        val element = callResolver?.resolve(node)
+        if (element != null && element in callPath) {
+            node.cachedChildren = emptyArray()
+            return
         }
         if (budget.nodesLeft <= 0) {
             // Limit reached: this node may have children that the tree leaves out.
@@ -541,11 +565,12 @@ internal object HierarchyTreeWalker {
         }
         budget.nodesLeft -= descriptorChildren.size
         node.cachedChildren = descriptorChildren.toTypedArray<Any>()
+        val childPath = if (element != null) callPath + element else callPath
         for (child in descriptorChildren) {
             // Trigger the descriptor's presentation update so getHighlightedText()
             // is populated — the IDE normally does this in the UI tree renderer.
             runCatching { child.update() }.onFailure(::rethrowIfCancellation)
-            walkRecursive(structure, child, depthLeft - 1, visited, budget)
+            walkRecursive(structure, child, depthLeft - 1, visitedTypes, callResolver, childPath, budget)
         }
     }
 }

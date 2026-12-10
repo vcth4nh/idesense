@@ -23,6 +23,8 @@ class FindSuperMethodsTool : AbstractMcpTool() {
 
     override val name = ToolNames.FIND_SUPER_METHODS
 
+    override val readOnly = true
+
     override val description = """
         Navigate UP the hierarchy from a code element — the IDE's Go to Super (Ctrl+U). Use when you
         need what a method overrides, what interfaces a class/type extends, or what abstract method a

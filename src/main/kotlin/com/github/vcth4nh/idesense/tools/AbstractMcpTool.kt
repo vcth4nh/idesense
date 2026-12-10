@@ -385,8 +385,8 @@ abstract class AbstractMcpTool : McpTool {
         private val NOT_RUN = Any()
 
         private const val INDEX_WAIT_LIMIT_MESSAGE =
-            "IDE indexes not ready after a wait of ${INDEX_WAIT_LIMIT_MS / 1000} seconds: the IDE is in dumb mode " +
-                "or runs a file scan (during a file scan, ide_index_status shows isDumbMode: false). Try again later."
+            "The call waited ${INDEX_WAIT_LIMIT_MS / 1000} seconds for access to the IDE indexes. " +
+                "A file scan can delay this call even when ide_index_status shows isDumbMode: false. Try again later."
     }
 
     /**

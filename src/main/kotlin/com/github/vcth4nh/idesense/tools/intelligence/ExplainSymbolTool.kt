@@ -2,6 +2,7 @@ package com.github.vcth4nh.idesense.tools.intelligence
 
 import com.github.vcth4nh.idesense.constants.ErrorMessages
 import com.github.vcth4nh.idesense.constants.ParamNames
+import com.github.vcth4nh.idesense.constants.SchemaConstants
 import com.github.vcth4nh.idesense.constants.ToolNames
 import com.github.vcth4nh.idesense.constants.UsageMatch
 import com.github.vcth4nh.idesense.constants.UsageTypes
@@ -143,6 +144,8 @@ class ExplainSymbolTool : AbstractMcpTool() {
 
     override val name = ToolNames.EXPLAIN_SYMBOL
 
+    override val readOnly = true
+
     override val description = """
         Explain a symbol in one round-trip: declaration + signature + quick documentation +
         supers + implementations + usage summary, fused from the IDE's navigation and
@@ -151,7 +154,7 @@ class ExplainSymbolTool : AbstractMcpTool() {
         is "what is this thing?".
 
         Anchor with either symbol (name or qualified name, e.g. "UserService" or
-        "demo.UserService.authenticate") or an exact file+line+column position. An ambiguous
+        "demo.UserService#authenticate") or an exact file+line+column position. An ambiguous
         name returns a candidates list instead of guessing. Set includeDiagnostics=true to add
         code problems overlapping the declaration (runs a file analysis pass — slower).
 
@@ -169,7 +172,7 @@ class ExplainSymbolTool : AbstractMcpTool() {
         .projectPath()
         .stringProperty(
             ParamNames.SYMBOL,
-            "Symbol name or qualified name (e.g. \"UserService\", \"demo.UserService\", \"UserService.authenticate\"); an overloaded method needs its parameter list to select one overload (e.g. \"demo.Quirks#parse(java.lang.String)\"), otherwise the overloads come back as candidates. Mutually exclusive with file/line/column."
+            "${SchemaConstants.DESC_SYMBOL} Mutually exclusive with file/line/column."
         )
         .file(required = false, description = "Project-relative file path, or a dependency/library absolute path or jar:// URL previously returned by the plugin. Use with line and column; mutually exclusive with symbol.")
         .lineAndColumn(required = false)
@@ -194,15 +197,12 @@ class ExplainSymbolTool : AbstractMcpTool() {
                     is SymbolResolution.Ambiguous -> return@suspendingReadAction Complete(createJsonResult(
                         ExplainSymbolResult(
                             candidates = resolution.candidates,
-                            message = "Ambiguous symbol '${anchor.symbol}': ${resolution.matchCount}. " +
-                                "Pass a qualified name or a file/line/column position.",
+                            message = ErrorMessages.ambiguousSymbol(anchor.symbol, resolution.matchCount),
                         )
                     ))
                     is SymbolResolution.SearchLocation -> return@suspendingReadAction backend(project, resolution.position)
                         ?: Complete(createErrorResult(resolution.message))
-                    SymbolResolution.NotFound -> return@suspendingReadAction Complete(createErrorResult(
-                        "Symbol not found in project files: '${anchor.symbol}'. Try a qualified name, or ide_find_symbol with fuzzySearch=true."
-                    ))
+                    SymbolResolution.NotFound -> return@suspendingReadAction Complete(createErrorResult(ErrorMessages.symbolNotFound(anchor.symbol)))
                 }
                 is SymbolAnchor.ByPosition -> {
                     backend(project, SemanticPosition.from(project, anchor))?.let { return@suspendingReadAction it }

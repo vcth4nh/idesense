@@ -149,6 +149,8 @@ class FindImplementationsTool : AbstractMcpTool() {
 
     override val name = "ide_find_implementations"
 
+    override val readOnly = true
+
     override val description = """
         Find implementations, inheritors, and overrides for a class/interface/trait/protocol or method — the
         IDE's Go to Implementations (Ctrl+Alt+B). Use over ide_find_usages when you specifically

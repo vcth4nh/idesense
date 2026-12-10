@@ -1,4 +1,5 @@
 {"id":"hier-callee-computeTotal","tool":"ide_call_hierarchy","params":{"column":13,"direction":"callees","file":"src/main/kotlin/demo/Modern.kt","line":23,"maxDepth":2}}
+{"id":"hier-callee-countDown","tool":"ide_call_hierarchy","params":{"column":5,"direction":"callees","file":"src/main/kotlin/demo/Recursion.kt","line":6,"maxDepth":6}}
 {"id":"hier-callee-makeDefault","tool":"ide_call_hierarchy","params":{"column":5,"direction":"callees","file":"src/main/kotlin/demo/Normal.kt","line":49,"maxDepth":2}}
 {"id":"hier-callee-makeDefault-d3","tool":"ide_call_hierarchy","params":{"column":5,"direction":"callees","file":"src/main/kotlin/demo/Normal.kt","line":49,"maxDepth":3}}
 {"id":"hier-callee-quirkApply","tool":"ide_call_hierarchy","params":{"column":5,"direction":"callees","file":"src/main/kotlin/demo/Quirks.kt","line":19,"maxDepth":2}}
@@ -7,9 +8,11 @@
 {"id":"hier-callee-quirkWith","tool":"ide_call_hierarchy","params":{"column":5,"direction":"callees","file":"src/main/kotlin/demo/Quirks.kt","line":29,"maxDepth":2}}
 {"id":"hier-caller-Shape.area-bysymbol","tool":"ide_call_hierarchy","params":{"direction":"callers","maxDepth":2,"symbol":"Shape.area"}}
 {"id":"hier-caller-area","tool":"ide_call_hierarchy","params":{"column":18,"direction":"callers","file":"src/main/kotlin/demo/Normal.kt","line":13,"maxDepth":2}}
+{"id":"hier-caller-countDown","tool":"ide_call_hierarchy","params":{"column":5,"direction":"callers","file":"src/main/kotlin/demo/Recursion.kt","line":6,"maxDepth":6}}
 {"id":"hier-caller-target-all","tool":"ide_call_hierarchy","params":{"column":9,"direction":"callers","file":"src/main/kotlin/demo/Probes.kt","line":7,"scope":"all"}}
 {"id":"hier-caller-target-production","tool":"ide_call_hierarchy","params":{"column":9,"direction":"callers","file":"src/main/kotlin/demo/Probes.kt","line":7,"scope":"production"}}
 {"id":"hier-caller-target-test","tool":"ide_call_hierarchy","params":{"column":9,"direction":"callers","file":"src/main/kotlin/demo/Probes.kt","line":7,"scope":"test"}}
 {"id":"hier-caller-target-this-class","tool":"ide_call_hierarchy","params":{"column":9,"direction":"callers","file":"src/main/kotlin/demo/Probes.kt","line":7,"scope":"this_class"}}
 {"id":"hier-caller-target-this-module","tool":"ide_call_hierarchy","params":{"column":9,"direction":"callers","file":"src/main/kotlin/demo/Probes.kt","line":7,"scope":"this_module"}}
+{"id":"hier-caller-tick","tool":"ide_call_hierarchy","params":{"column":5,"direction":"callers","file":"src/main/kotlin/demo/Recursion.kt","line":15,"maxDepth":6}}
 {"id":"hier-caller-totalArea-d1","tool":"ide_call_hierarchy","params":{"column":9,"direction":"callers","file":"src/main/kotlin/demo/Normal.kt","line":42,"maxDepth":1}}

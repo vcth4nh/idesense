@@ -14,6 +14,7 @@ import com.github.vcth4nh.idesense.tools.navigation.TypeHierarchyTool
 import com.github.vcth4nh.idesense.tools.project.GetIndexStatusTool
 import com.github.vcth4nh.idesense.tools.refactoring.RenameSymbolTool
 import com.github.vcth4nh.idesense.constants.SchemaConstants
+import com.github.vcth4nh.idesense.constants.ToolNames
 import com.github.vcth4nh.idesense.handlers.BuiltInSearchScope
 import com.github.vcth4nh.idesense.handlers.BuiltInSearchScopeResolver
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
@@ -351,6 +352,35 @@ class ToolsTest : BasePlatformTestCase() {
             assertNotNull("Definition should have inputSchema", definition.inputSchema)
             assertEquals(SchemaConstants.TYPE_OBJECT, definition.inputSchema[SchemaConstants.TYPE]?.jsonPrimitive?.content)
         }
+    }
+
+    // A client runs the calls of a read-only tool at the same time (#449). A tool joins this set
+    // only when two calls of it at the same time are safe.
+    fun testReadOnlyToolsArePinned() {
+        val registry = ToolRegistry()
+        registry.registerBuiltInTools()
+
+        assertEquals(ToolNames.ALL.toSortedSet(), registry.getAllTools().map { it.name }.toSortedSet())
+        assertEquals(
+            sortedSetOf(
+                ToolNames.CALL_HIERARCHY,
+                ToolNames.DATA_FLOW,
+                ToolNames.DIAGNOSTICS,
+                ToolNames.EXPLAIN_SYMBOL,
+                ToolNames.FILE_STRUCTURE,
+                ToolNames.FIND_CLASS,
+                ToolNames.FIND_DEFINITION,
+                ToolNames.FIND_FILE,
+                ToolNames.FIND_IMPLEMENTATIONS,
+                ToolNames.FIND_SUPER_METHODS,
+                ToolNames.FIND_SYMBOL,
+                ToolNames.FIND_USAGES,
+                ToolNames.INDEX_STATUS,
+                ToolNames.READ_FILE,
+                ToolNames.TYPE_HIERARCHY,
+            ),
+            registry.getAllTools().filter { it.readOnly }.map { it.name }.toSortedSet()
+        )
     }
 
 }

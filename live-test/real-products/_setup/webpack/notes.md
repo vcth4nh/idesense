@@ -106,3 +106,21 @@ The callers of `NormalModule.getCompilationHooks` (`lib/module/NormalModule.js:7
 at depth 2 took 38.1 s. At depth 1 they took 0.66 s (36 callers) and 0.12 s (10 callers). The
 depth 2 row uses `Dependency.setLocWithIndex` (`lib/graph/Dependency.js:335`) instead: 5.7 s
 at its first call, cut at 200 nodes.
+
+On 2026-12-10 (plugin 2.3.1-dev.07) the first call of that row after an IDE start took 27.5 s
+and 30.1 s in two IDE sessions, each with a quiet index. The next calls took 0.9 s to 7.2 s.
+The cause of the difference from the 5.7 s above is not established.
+
+The time limit of one request is 120 s for this product (`requestTimeoutSeconds` in
+`products.json`), not the 60 s of the other products. On 2026-12-10 the depth 2 row met the
+limit of 60 s two times (`transport_error: TimeoutError: timed out`), and the row failed: in
+a run of all products, at the first open of webpack after a plugin deploy, and in a run of
+webpack alone directly after it. At a third open, with no wait for a quiet index, two direct
+calls of the row answered `index_not_ready` after 10.0 s each, and a third call after 74.6 s.
+With 120 s such an answer comes back, and the harness runs a row that met dumb mode one more
+time. This failure does not come after each deploy: on the same day the row passed in a run
+of all products that followed another deploy. The failure was not made again after the change
+of the limit. In the first run of all products after the next deploy (2026-12-10, with the
+limit of 120 s) the row passed at once. In that run the first try of the canary row
+`canary-find-class-ChunkGraph` answered `index_not_ready`, and the harness tried the canary
+rows again before the other rows ran.

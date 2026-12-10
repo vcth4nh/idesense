@@ -2,6 +2,7 @@ package com.github.vcth4nh.idesense.tools.navigation
 
 import com.github.vcth4nh.idesense.constants.ErrorMessages
 import com.github.vcth4nh.idesense.constants.ParamNames
+import com.github.vcth4nh.idesense.constants.SchemaConstants
 import com.github.vcth4nh.idesense.constants.ToolNames
 import com.github.vcth4nh.idesense.constants.UsageMatch
 import com.github.vcth4nh.idesense.constants.UsageTypes
@@ -85,6 +86,8 @@ class FindUsagesTool : AbstractMcpTool() {
 
     override val name = ToolNames.FIND_USAGES
 
+    override val readOnly = true
+
     override val description = """
         Find references to a symbol in the chosen scope — semantic, not text. Prefer this over
         a text search for usages: it resolves through imports, aliases, overrides, and generics
@@ -104,7 +107,7 @@ class FindUsagesTool : AbstractMcpTool() {
         .projectPath()
         .stringProperty(
             ParamNames.SYMBOL,
-            "Symbol name or qualified name (e.g. \"UserService\", \"demo.UserService\", \"UserService.authenticate\"); an overloaded method needs its parameter list to select one overload (e.g. \"demo.Quirks#parse(java.lang.String)\"), otherwise the overloads come back as candidates. Mutually exclusive with file/line/column; ignored when cursor is provided."
+            "${SchemaConstants.DESC_SYMBOL} Mutually exclusive with file/line/column. Ignored when cursor is provided."
         )
         .file(required = false, description = "Project-relative file path, or a dependency/library absolute path or jar:// URL previously returned by the plugin. Use with line and column; mutually exclusive with symbol. Ignored when cursor is provided.")
         .lineAndColumn(required = false)
@@ -175,16 +178,14 @@ class FindUsagesTool : AbstractMcpTool() {
                     is SymbolResolution.Ambiguous -> return@suspendingReadAction null to createJsonResult(
                         SymbolCandidatesResult(
                             candidates = resolution.candidates,
-                            message = "Ambiguous symbol '${anchor.symbol}': ${resolution.matchCount}. Pass a qualified name or a file/line/column position.",
+                            message = ErrorMessages.ambiguousSymbol(anchor.symbol, resolution.matchCount),
                         )
                     )
                     is SymbolResolution.SearchLocation -> {
                         if (selectBackend(resolution.position)) return@suspendingReadAction null to null
                         return@suspendingReadAction null to createErrorResult(resolution.message)
                     }
-                    SymbolResolution.NotFound -> return@suspendingReadAction null to createErrorResult(
-                        "Symbol not found in project files: '${anchor.symbol}'. Try a qualified name, or ide_find_symbol with fuzzySearch=true."
-                    )
+                    SymbolResolution.NotFound -> return@suspendingReadAction null to createErrorResult(ErrorMessages.symbolNotFound(anchor.symbol))
                 }
                 is SymbolAnchor.ByPosition -> {
                     if (selectBackend(SemanticPosition.from(project, anchor))) return@suspendingReadAction null to null

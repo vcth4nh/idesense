@@ -117,9 +117,25 @@ repository, and an entry here.
   in the editor (`DefaultChooseByNameItemProvider.processByNames`, idea/262.8665.337); a headless call
   has no editor, so that order changes between IDE sessions. The order has no path rules: the IDE has none.
 - **`ide_call_hierarchy` limits.** The default depth is 3 (maximum 20). The tree holds at most 200
-  nodes, filled depth first, because a callers tree can hold thousands of nodes. A cut sets
+  nodes below the root, because a callers tree can hold thousands of nodes. The walk adds a node’s
+  immediate children before expanding each branch in order. A cut sets
   `truncated`, and the nodes after the cut show no children (`CallHierarchyTool`). `ide_type_hierarchy`
   has a depth (default 5, maximum 20) and no node budget.
+- **`ide_call_hierarchy` stops a recursion at the first repeat.** The walk gives no children to a
+  node whose element is already on its own path from the root. Such a node has `children: null`
+  (`HierarchyTreeWalker.walkRecursive`). The Java provider of the IDE has a rule of this kind
+  itself (`JavaCallReferenceProcessor.isRecursiveNode`,
+  `plugins/java/lib/modules/intellij.java.impl.jar`, IU-263.7307.200). The callers tree gives no
+  children to such a node. The callees tree (`CalleeMethodsTreeStructure`) leaves out a callee
+  that is already above the expanded node, so there only a direct self-call shows a repeat. The
+  Kotlin and Rust providers have no such stop (`org.jetbrains.kotlin.idea.k2.codeinsight.hierarchy.calls`
+  in `plugins/Kotlin/lib/modules/intellij.kotlin.codeInsight.jar`, IU-263.7307.200;
+  `org.rust.ide.hierarchy` in `plugins/intellij-rust/lib/modules/intellij.rustrover.core.jar`,
+  RR-263.7307.313), and the Callers window of RustRover lets a person expand a recursive function
+  again and again. The tool expands all levels in one call, so without the rule each level of a
+  recursion repeats the callers of the function down to `maxDepth` and uses up the node limit. No
+  call is lost: the callers or callees of that element are at its first occurrence on the same
+  path (`CallHierarchyRecursionTest`).
 - **One row for a Go method that a type gets through an embedded pointer** (`ide_find_implementations`
   and `ide_explain_symbol`). GoLand gives the declared method and a light element for the promoted
   method. Both hits get the same position (`PsiUtils.positionElement`), and
@@ -348,6 +364,10 @@ Key utility: `ProjectUtils.getModuleContentRoots(project)` returns all module co
 The server exposes tools only (for example `ide_refactor_rename`, `ide_find_usages`), no prompts and
 no resources. `JsonRpcHandler` answers the JSON-RPC methods `initialize`,
 `notifications/initialized`, `ping`, `tools/list` and `tools/call` (`JsonRpcMethods`).
+In `tools/list`, a tool with `McpTool.readOnly` gets `"annotations": {"readOnlyHint": true}`, and
+another tool gets no `annotations` key. A client can then run several calls of the read-only tools
+at the same time, and it can send a call a second time when the connection closed before the
+answer. So a tool gets `readOnly` only when two of its calls at the same time are safe (#449).
 
 **Server Infrastructure:**
 - Custom embedded **Ktor CIO** HTTP server (not IntelliJ's built-in server)
@@ -429,8 +449,15 @@ window. Code in `tools/navigation/hierarchy/`:
   `LanguageTypeHierarchy` for the element's language, calls `provider.getTarget()` /
   builds the provider's browser, reflectively invokes the protected
   `createHierarchyTreeStructure(typeName, element)`, and walks the resulting
-  `HierarchyNodeDescriptor` tree depth-bounded with cycle dedupe and an optional node budget
-  (`maxNodes`). **Strategy I.**
+  `HierarchyNodeDescriptor` tree up to `maxDepth` and an optional node budget (`maxNodes`).
+  Type walks stop at a PSI element already visited. Call walks ask the language provider for the
+  children of each occurrence. The Call Hierarchy windows of IntelliJ IDEA (IU-263.7307.200) and
+  RustRover (RR-263.7307.313) both expanded a shared caller under each of two branches. For a
+  self-call, IDEA showed a leaf and RustRover allowed repeated expansion (#424). A call walk gives
+  no children to a node whose element is already on its own path from the root (see
+  "`ide_call_hierarchy` stops a recursion at the first repeat" in
+  [Where a tool differs from the IDE on purpose](#where-a-tool-differs-from-the-ide-on-purpose)).
+  **Strategy I.**
 - **`BrowserBackedResolver`** (in the walker) — resolves each descriptor's logical
   element, preferring `descriptor.getEnclosingElement()` (the IDE's own "logical owner"
   notion) over the browser's `getElementFromDescriptor`. Normalizes Rust callers (whose
@@ -519,14 +546,30 @@ roots from the Cargo layout, the `tests/` and `benches/` folders of a crate
 
 ### A class as the anchor of a call hierarchy
 
-The call hierarchy providers of Java, Kotlin, Python and Rust accept a class: the anchor is its
-constructor. The providers of JavaScript, TypeScript, Go and PHP fail on a class (GoLand:
-`GoTypeSpecImpl` cannot be cast to `GoNamedSignatureOwner`). For a `symbol` that resolves to a
-class-like element (`ClassLikePsi.isClassLike`), `CallHierarchyTool` replaces the failure of the
-walker with an error that names the class and asks for a method. The check looks at the input, not
-at the cause of the failure. The message of the walker goes to the log at INFO.
+The walker builds no hierarchy when `getTarget` of the provider gives no target: the IDE action is
+then disabled (`BrowseHierarchyActionBase.isEnabled`, `lib/intellij.platform.lang.impl.jar`), and
+`createHierarchyBrowser` of several providers casts its argument to the type of a target. For a
+class, `getTarget` gives (bytecode of the 263 builds):
 
-Related issues: #218, #223 and #225 (Go call hierarchy), #224 (Python property), #185 (Rust subtypes).
+- Java: the default constructor of a class that declares no constructor
+  (`LightDefaultConstructor.create`; build 253 has no such branch), and a record itself. No target
+  for another class.
+- Kotlin: the class, unless it is an interface (`getCallHierarchyElement`).
+- Python: the class.
+- Rust: a struct (`RsFieldsOwner`). No target for an enum or a trait.
+- JavaScript, TypeScript, Go and PHP: no target.
+
+A position on the name of a declaration that no method encloses gives the provider that declaration
+(`PsiUtils.resolveTargetElement`), as the editor does with `TargetElementUtil` and
+`ELEMENT_NAME_ACCEPTED` (#443). When the anchor is a class-like element
+(`ClassLikePsi.isClassLike`), `CallHierarchyTool` replaces the failure of the walker with an error
+that names the class and asks for a constructor or a method. The check looks at the input, not at
+the cause of the failure. The message of the walker goes to the log at INFO. Another anchor with no
+target gets the "no method" error. `ide_type_hierarchy` gives its "no class" error for a position
+with no target, for example on a `package` or `import` line.
+
+Related issues: #218, #223 and #225 (Go call hierarchy), #224 (Python property), #185 (Rust subtypes),
+#443 (a position on a class or field name).
 
 ## Data Flow
 
@@ -936,8 +979,8 @@ Each entry gives the contract, the consequence for the code, and the class that 
   `SuperMethodsProvider` implementations (#210), and for the reflective getters of
   `UniversalModifiers`. The block can run more than one time, so the
   state that it fills starts empty in each run (`FindUsagesTool` clears its warnings and notes).
-  Broad catches remain in `BrowserBackedResolver.resolve`, `HierarchyTreeWalker.resolveTarget`,
-  `RustTypeHierarchyImpl`, `ClassResolver` and `QualifiedNameUtil`.
+  Broad catches remain in `BrowserBackedResolver.resolve`, `RustTypeHierarchyImpl`, `ClassResolver`
+  and `QualifiedNameUtil`.
 - **Dumb mode can start after a dumb mode check.** A check of `DumbService.isDumb` holds only for
   that moment. A search in a later plain read action can run in dumb mode: the platform
   `IndexNotReadyException` then gives an empty result (platform code catches it, for example
