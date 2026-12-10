@@ -34,6 +34,8 @@ object ErrorMessages {
         }
         return "$message Try a qualified name, or ${ToolNames.FIND_SYMBOL} with fuzzySearch=true."
     }
+    fun ambiguousSymbol(symbol: String, matchCount: String) =
+        "Ambiguous symbol '$symbol': $matchCount. Pass the qualifiedName of one candidate, or its file/line/column position."
     const val SYMBOL_AND_POSITION_EXCLUSIVE =
         "Cannot specify both language+symbol and file+line+column. Use one or the other."
     const val SYMBOL_OR_POSITION_REQUIRED =

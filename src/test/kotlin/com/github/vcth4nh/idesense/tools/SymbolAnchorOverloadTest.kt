@@ -59,6 +59,8 @@ class SymbolAnchorOverloadTest : BasePlatformTestCase() {
 
         val candidates = ExplainSymbolTool().execute(project, buildJsonObject { put("symbol", method) })
         val body = Json.parseToJsonElement((candidates.content.single() as ContentBlock.Text).text).jsonObject
+        val ambiguous = body.getValue("message").jsonPrimitive.content
+        assertTrue(ambiguous, ambiguous.endsWith("Pass the qualifiedName of one candidate, or its file/line/column position."))
         val names = body.getValue("candidates").jsonArray.map { it.jsonObject.getValue("qualifiedName").jsonPrimitive.content }
         val expected = "$method(demo.Token<demo.Format>, int)"
         assertEquals(setOf(expected, "$method(int)"), names.toSet())

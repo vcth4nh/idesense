@@ -193,8 +193,7 @@ class ExplainSymbolTool : AbstractMcpTool() {
                     is SymbolResolution.Ambiguous -> return@suspendingReadAction null to createJsonResult(
                         ExplainSymbolResult(
                             candidates = resolution.candidates,
-                            message = "Ambiguous symbol '${anchor.symbol}': ${resolution.matchCount}. " +
-                                "Pass a qualified name or a file/line/column position.",
+                            message = ErrorMessages.ambiguousSymbol(anchor.symbol, resolution.matchCount),
                         )
                     )
                     SymbolResolution.NotFound -> return@suspendingReadAction null to createErrorResult(ErrorMessages.symbolNotFound(anchor.symbol))

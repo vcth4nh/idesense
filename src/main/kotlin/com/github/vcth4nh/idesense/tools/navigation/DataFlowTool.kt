@@ -334,7 +334,7 @@ class DataFlowTool : AbstractMcpTool() {
                 createJsonResult(
                     SymbolCandidatesResult(
                         candidates = resolution.candidates,
-                        message = "Ambiguous symbol '$symbol': ${resolution.matchCount}. Pass a qualified name or a file/line/column position.",
+                        message = ErrorMessages.ambiguousSymbol(symbol, resolution.matchCount),
                     )
                 )
             )

@@ -112,7 +112,7 @@ class CallHierarchyTool : AbstractMcpTool() {
                     is SymbolResolution.Ambiguous -> return@suspendingReadAction createJsonResult(
                         SymbolCandidatesResult(
                             candidates = resolution.candidates,
-                            message = "Ambiguous symbol '${anchor.symbol}': ${resolution.matchCount}. Pass a qualified name or a file/line/column position.",
+                            message = ErrorMessages.ambiguousSymbol(anchor.symbol, resolution.matchCount),
                         )
                     )
                     SymbolResolution.NotFound -> return@suspendingReadAction createErrorResult(ErrorMessages.symbolNotFound(anchor.symbol))
