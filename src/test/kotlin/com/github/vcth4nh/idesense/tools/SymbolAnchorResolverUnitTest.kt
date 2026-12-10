@@ -69,6 +69,17 @@ class SymbolAnchorResolverUnitTest : TestCase() {
         )
     }
 
+    // The parameter form is a form of Java names, which print with '#'. Another name gets only the position advice.
+    fun testANameWithNoHashGetsOnlyThePositionAdvice() {
+        val first = SymbolMatch(name = "load", qualifiedName = "pkg.mod.load", kind = "FUNCTION", file = "pkg/mod.py", line = 3, column = 5)
+
+        assertEquals(
+            "Ambiguous symbol 'pkg.mod.load': 2 matches. Pass the qualifiedName of one candidate, or its file/line/column position. " +
+                "The qualifiedName 'pkg.mod.load' does not select one candidate: pass the position of the chosen candidate.",
+            SymbolResolution.Ambiguous(listOf(first, first.copy(line = 9))).message("pkg.mod.load"),
+        )
+    }
+
     private fun popupResult(vararg names: String) = PopupSearchResult(
         candidates = names.map { name -> PopupSearchCandidate(item = mockk<NavigationItem>(), fullName = name) },
         isQualifiedQuery = false,

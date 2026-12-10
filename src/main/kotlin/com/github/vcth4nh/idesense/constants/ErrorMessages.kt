@@ -38,8 +38,11 @@ object ErrorMessages {
     fun ambiguousSymbol(symbol: String, matchCount: String, nameThatSelectsNoCandidate: String?): String {
         val message = "Ambiguous symbol '$symbol': $matchCount. Pass the qualifiedName of one candidate, or its file/line/column position."
         if (nameThatSelectsNoCandidate == null) return message
-        return "$message The qualifiedName '$nameThatSelectsNoCandidate' does not select one candidate: pass the position " +
-            "of the chosen candidate, or for a Java or Kotlin method its name with the Java parameter types " +
+        val position = "$message The qualifiedName '$nameThatSelectsNoCandidate' does not select one candidate: pass the position " +
+            "of the chosen candidate"
+        // Only a Java or Kotlin member prints with '#', and only such a name takes a parameter list.
+        if ('#' !in nameThatSelectsNoCandidate) return "$position."
+        return "$position, or for a Java or Kotlin method its name with the Java parameter types " +
             "(e.g. demo.Quirks#parse(java.lang.String, int); a method with no parameters ends with ())."
     }
     const val SYMBOL_AND_POSITION_EXCLUSIVE =
