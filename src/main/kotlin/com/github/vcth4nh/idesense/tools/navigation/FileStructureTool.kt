@@ -45,6 +45,8 @@ class FileStructureTool : AbstractMcpTool() {
 
     override val name = "ide_file_structure"
 
+    override val readOnly = true
+
     override val description = """
         Get the hierarchical outline of a source file, mirroring the IDE's Structure tool window.
         Use over ide_read_file when you need a quick structural overview (classes, methods, fields)

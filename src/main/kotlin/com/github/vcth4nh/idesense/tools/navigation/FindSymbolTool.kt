@@ -42,6 +42,8 @@ class FindSymbolTool : AbstractMcpTool() {
 
     override val name = ToolNames.FIND_SYMBOL
 
+    override val readOnly = true
+
     override val description = """
         Search for any code symbol (classes, methods, fields, functions) by name using the IDE's
         Go to Symbol popup (Ctrl+Alt+Shift+N). Use when you need symbols beyond classes — prefer

@@ -47,6 +47,8 @@ class DataFlowTool : AbstractMcpTool() {
 
     override val name = ToolNames.DATA_FLOW
 
+    override val readOnly = true
+
     // Computed on each read: a language plugin that loads later adds its language.
     override val description: String
         get() = """

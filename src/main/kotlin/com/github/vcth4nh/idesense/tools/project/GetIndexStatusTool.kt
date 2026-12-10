@@ -18,6 +18,8 @@ class GetIndexStatusTool : AbstractMcpTool(), AllProjectsTool {
 
     override val name = "ide_index_status"
 
+    override val readOnly = true
+
     override val description = """
         Check whether the IDE is in dumb mode.
         Call this before batch operations or when other tools return index_not_ready errors; prefer

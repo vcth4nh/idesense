@@ -57,6 +57,8 @@ class FindClassTool : AbstractMcpTool() {
 
     override val name = ToolNames.FIND_CLASS
 
+    override val readOnly = true
+
     override val description = """
         Search for class-like/type declarations by name (classes, interfaces, enums, records, structs, traits, objects, annotations, and similar type declarations). Prefer this over ide_find_symbol when you only need
         class-like types — it is faster and has better ranking. Uses the IDE's Go to Class popup

@@ -35,6 +35,8 @@ class TypeHierarchyTool : AbstractMcpTool() {
 
     override val name = "ide_type_hierarchy"
 
+    override val readOnly = true
+
     override val description = """
         Get a depth-limited inheritance hierarchy for a class or interface (up to maxDepth, default 5 / max 20) — supertypes, subtypes, or both. Use
         when you need the tree of ancestors or descendants; prefer ide_find_super_methods for a
