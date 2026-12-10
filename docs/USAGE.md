@@ -1809,6 +1809,15 @@ A missing file, a symbol that is not found and a rename conflict return `tool_er
 
 A `file` that the IDE does not find gives the message `File not found: <path>`. `ide_file_structure`, `ide_read_file`, `ide_refactor_rename` and the tools that take a `file`/`line`/`column` position (`ide_find_usages`, `ide_find_definition`, `ide_call_hierarchy`, `ide_find_implementations`, `ide_find_super_methods`, `ide_explain_symbol` and `ide_type_hierarchy`) do not refresh the file system for the `file`, so a file that was created outside the IDE is not found until `ide_sync_files` makes it known. For a file of the project that is on the disk and that the IDE does not know yet, these tools give the message `File not found: <path>. The file is on the disk, but the IDE does not know it yet: call ide_sync_files, then call again.` A tool that takes a position gives its "no element" message (for example `No element found at position <file>:<line>:<column>`) only for a file that the tool finds.
 
+### Client time limits
+
+A client can end a tool call before the server answers. The agent then gets a text of the client, not a JSON error of the server.
+
+- **Claude Code** stops a request to an HTTP MCP server when no response comes in 60 seconds. This is a default of the client. The tool call ends with the text `The operation timed out.` The server sends its answer in one piece at the end of a call, so each call that takes more than 60 seconds is lost with this default.
+- To raise the limit, set the environment variable `MCP_TOOL_TIMEOUT` to a value above `60000` (milliseconds), or give the entry of the server in `.mcp.json` a `timeout` field with such a value. [README.md](../README.md#claude-code-cli) has an example of each.
+- The calls that can take that long are mainly `ide_call_hierarchy` with a large `maxDepth` and `ide_data_flow` on a widely used symbol. After a timeout, the same call with a smaller `maxDepth` or `maxNodes` can answer in time.
+- The IDE does not stop the work of a call that the client left.
+
 ### Example Tool Error Response
 
 ```json

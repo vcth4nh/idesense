@@ -222,6 +222,27 @@ Options:
 
 To remove: `claude mcp remove <server-name>` (e.g., `claude mcp remove intellij-idesense`)
 
+**Time limit of a tool call.** Claude Code stops a request to an HTTP MCP server when no response comes in 60 seconds. The tool call then ends with the text `The operation timed out.`, and the agent gets no result. A call hierarchy or a data flow of a widely used symbol can take longer than that. To raise the limit, give a value above `60000` (milliseconds) in one of these two places:
+
+```bash
+# For each MCP server: the environment variable, set when you start Claude Code
+MCP_TOOL_TIMEOUT=180000 claude
+```
+
+```json
+{
+  "mcpServers": {
+    "intellij-idesense": {
+      "type": "http",
+      "url": "http://127.0.0.1:29170/mcp/streamable-http",
+      "timeout": 180000
+    }
+  }
+}
+```
+
+The JSON is the entry of the server in `.mcp.json` (`--scope project`), with the field `timeout`. See [Client time limits](docs/USAGE.md#client-time-limits).
+
 ### Codex CLI
 
 Use the "Install on Coding Agents" button in the tool window, or run this command (adjust name and port for your IDE):
