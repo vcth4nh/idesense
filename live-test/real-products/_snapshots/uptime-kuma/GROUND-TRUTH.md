@@ -64,9 +64,15 @@ These results look wrong, but the IDE returns the same. Do not change the probe 
   | `def-startDateTime-decl`, `explain-startDateTime-decl-pos`, `usage-startDateTime` | #193 | the name of a computed property takes the reference of the outer key `computed`: the result is the `.vue` file, or the key as the only usage |
   | `hier-caller-beat-d1` | #194 | a function in a local constant gives the hierarchy of the enclosing method |
   | `def-startDateTime-from-template`, `explain-startDateTime-from-template-pos` | #189 | a position in a template interpolation is no anchor: the result is the `div` element of the HTML schema |
+  | `explain-sleep-pos` | #274 | the `signature` of the TypeScript function `sleep` (`src/util.ts:186`) has two forms: `export function sleep(ms: number): Promise<unknown>` and the same text with no `export` (see the next note) |
 
   #195 and #200 have no row.
-- **uptime-kuma: `explain-sleep-pos` differed one time.** In one run on 2026-11-17 the
-  `signature` of this row differed from the expected row only in a leading word `export`.
-  The cause is not known. At a second observation, write an issue and park the row (see "A row
-  that differs between two equal runs" in `live-test/CONVENTIONS.md`).
+- **uptime-kuma: `explain-sleep-pos` differs between runs (#274).** The `signature` of this
+  row had a leading word `export` in one run on 2026-11-17 and in one run on 2026-12-10. No
+  other field differed. On 2026-12-10 the two forms came in two kinds of run, each made two
+  times with the same result. Each run opened the product. A run of all rows gave the form
+  with no `export`: 5 rows of `ide_call_hierarchy` (2 of them for the callers of `sleep`) and
+  4 rows of `ide_explain_symbol` for JavaScript elements ran before the row. A run of the
+  `ide_explain_symbol` rows alone (`--tool ide_explain_symbol`) gave the form with `export`:
+  only the 4 explain rows for JavaScript elements ran before the row. So the row is parked
+  (see "A row that differs between two equal runs" in `live-test/CONVENTIONS.md`).

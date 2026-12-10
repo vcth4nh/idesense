@@ -120,4 +120,7 @@ calls of the row answered `index_not_ready` after 10.0 s each, and a third call 
 With 120 s such an answer comes back, and the harness runs a row that met dumb mode one more
 time. This failure does not come after each deploy: on the same day the row passed in a run
 of all products that followed another deploy. The failure was not made again after the change
-of the limit.
+of the limit. In the first run of all products after the next deploy (2026-12-10, with the
+limit of 120 s) the row passed at once. In that run the first try of the canary row
+`canary-find-class-ChunkGraph` answered `index_not_ready`, and the harness tried the canary
+rows again before the other rows ran.
