@@ -36,7 +36,9 @@ object SchemaConstants {
         "Use the chosen candidate's file/line/column or copy its qualifiedName exactly, including type arguments " +
         "and the comma and space between parameters (e.g. demo.Quirks#parse(java.lang.String, int)). " +
         "For a library overload, pass its exact qualifiedName or declaration position."
-    const val DESC_SYMBOL = "Symbol name or qualified name (e.g. UserService, demo.UserService or the Java method demo.UserService#authenticate). " +
+    const val DESC_SYMBOL = "Symbol name or qualified name (e.g. UserService or demo.UserService). " +
+        "A member name has the form of the qualifiedName that the tools return for it " +
+        "(e.g. demo.UserService#authenticate for a Java method). " +
         DESC_JAVA_OVERLOAD
     const val DESC_LANGUAGE = "Language of the symbol. Required when using 'symbol' parameter."
 }

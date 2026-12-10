@@ -101,7 +101,7 @@ When `ide_find_usages`, `ide_call_hierarchy`, `ide_find_implementations` or `ide
 
 - A declaration with the case of the name wins: `Handler` does not match a field `handler`. When no declaration has that case, the name is compared without case.
 - When more than one declaration has the name, the tool returns a `candidates` list instead of a result. The list holds at most 10 declarations. The `message` gives the number of the matches, for example `103 matches, the first 10 are listed`. The search stops at 200 matches, and the message then gives a minimum: `200 or more matches`.
-- For a Java member, use the fully qualified class name, `#` and the member name, for example `demo.UserService#authenticate`. To list overloads of a method in project files, omit the parameter list. For a library overload, use its exact `qualifiedName` or its declaration position.
+- A member name has the form of the `qualifiedName` that the tools return for it. For a Java member, use the fully qualified class name, `#` and the member name, for example `demo.UserService#authenticate`. To list overloads of a method in project files, omit the parameter list. For a library overload, use its exact `qualifiedName` or its declaration position.
 - Choose a candidate and copy its `qualifiedName` exactly, or pass its `file`, `line` and `column`. A Java overload name includes the fully qualified parameter types and their type arguments, with a comma and a space between parameters, for example `demo.Quirks#parse(java.lang.String, int)`.
 
 ### Pagination and Result Size
@@ -1372,7 +1372,8 @@ Analyzes method call relationships to find callers or callees.
 
 **Response Notes:**
 - Each entry of `calls` lists its callers or callees in `children`. A value of `null` means this branch lists no further calls. At `maxDepth` the method can have more callers or callees. To continue from that method, start a new tree at its declaration with the same `direction` and `scope`.
-- The tree holds at most 200 nodes below the root. The walk adds each node’s immediate children before expanding their branches in order. Only this node limit sets `truncated: true`. If it cuts the tree, lower `maxDepth` or use `ide_find_usages` for a paginated list of direct usages.
+- A recursion stops at the first repeat: a node whose method is already on its own path from the root has `children: null`. Its callers or callees are at its first occurrence on that path.
+- The tree holds at most 200 nodes below the root. The walk adds each node’s immediate children before expanding their branches in order. Only this node limit sets `truncated: true`. If it cuts the tree, the nodes after that point show no children, even if they have some. Then lower `maxDepth` or use `ide_find_usages` for a paginated list of direct usages.
 
 ---
 

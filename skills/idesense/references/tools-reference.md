@@ -83,7 +83,7 @@ Build call tree showing who calls a method or what a method calls. Anchor by `sy
 
 **Returns**: `{ element: {name, qualifiedName?, enclosingScope?, kind, file, line, column}, calls: [{name, qualifiedName?, enclosingScope?, kind, file, line, column, children?: [...]}], truncated }`
 
-The walk stops at `maxDepth` (default 3). To continue from a node at that depth, call again at the method's declaration with the same `direction` and `scope`. Only the limit of 200 nodes below the root sets `truncated: true`.
+The walk stops at `maxDepth` (default 3). To continue from a node at that depth, call again at the method's declaration with the same `direction` and `scope`. A recursion stops at the first repeat: a node whose method is already on its own path from the root has `children: null`. Only the limit of 200 nodes below the root sets `truncated: true`. Then the nodes after that point show no children, even if they have some.
 
 **Languages**: Java, Kotlin, Python, JS/TS, Go, PHP, Rust.
 

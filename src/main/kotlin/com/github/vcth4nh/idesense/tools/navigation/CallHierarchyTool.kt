@@ -43,19 +43,22 @@ class CallHierarchyTool : AbstractMcpTool() {
 
     override val description = """
         Build a call hierarchy tree for a method/function — who calls it (callers) or what it calls
-        (callees). Anchor on a symbol name or qualified name (symbol), or on the declaration
-        position (file + line + column). A class name anchors on its constructor where
+        (callees). Use over ide_find_usages when you need the full call chain as a tree rather than
+        a flat reference list. Anchor on a symbol name or qualified name (symbol), or on the
+        declaration position (file + line + column). A class name anchors on its constructor where
         the IDE's provider supports that (Java, Kotlin, Python, Rust); elsewhere the error names the
         class — pass a method/function name instead.
 
         Each node gives a name, file position and, when available, a qualified name. The walk
-        stops at maxDepth (default 3). To continue a branch at this depth, call again at the
-        method's declaration with the same direction and scope.
+        stops at maxDepth (default $DEFAULT_DEPTH). To continue a branch at this depth, call again at the
+        method's declaration with the same direction and scope. A node whose method is already on
+        its own path from the root (a recursion) gets no children.
 
         Gotchas: requires smart mode. Languages: Java, Kotlin, Python, JS/TS, Go, PHP, Rust. Rust
         "callees" may be incomplete due to PSI resolution limits. The tree holds at most $MAX_NODES
-        nodes below the root. Only this node limit sets truncated=true. If it
-        cuts the tree, lower maxDepth or use ide_find_usages for a paginated list of direct usages.
+        nodes below the root. Only this node limit sets truncated=true. If it cuts the tree, the
+        nodes after that point show no children, even if they have some. Then lower maxDepth or
+        use ide_find_usages for a paginated list of direct usages.
     """.trimIndent()
 
     override val inputSchema: JsonObject = SchemaBuilder.tool()
