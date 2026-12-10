@@ -191,8 +191,9 @@ internal object IdentityElementResolver : LogicalElementResolver {
  * Kotlin K1 light-class conversion), constructs the language's
  * `HierarchyBrowserBaseEx` headlessly on the calling thread, and reflectively invokes
  * the `protected createHierarchyTreeStructure(typeName, element)` to
- * obtain a walkable `HierarchyTreeStructure`. The walk is depth-limited
- * with cycle dedupe via PSI element identity. Type strings are sourced
+ * obtain a walkable `HierarchyTreeStructure`. The walk is depth-limited.
+ * Type walks also stop at previously visited PSI elements. Call walks give no children to a
+ * node whose logical element is already on its own path from the root. Type strings are sourced
  * from the localized `CallHierarchyBrowserBase.getCallerType()` etc. —
  * NEVER `getTypeHierarchyType()` (combined view) since multiple languages
  * either return null or call EDT-only modal-window analysis for it.
@@ -369,9 +370,14 @@ internal object HierarchyTreeWalker {
 
         runCatching { structure.baseDescriptor.update() }.onFailure(::rethrowIfCancellation)
         val budget = NodeBudget(maxNodes)
-        walkRecursive(structure, structure.baseDescriptor, maxDepth, mutableSetOf(), budget)
+        val resolver = BrowserBackedResolver(browser)
+        // A call can occur in several branches. The language provider determines the children
+        // of each occurrence (#424). A recursion stops at the first repeat on the path from the root.
+        val visitedTypes = if (kind.isType) mutableSetOf<PsiElement>() else null
+        val callResolver = if (kind.isCall) resolver else null
+        walkRecursive(structure, structure.baseDescriptor, maxDepth, visitedTypes, callResolver, emptyList(), budget)
         return Result.success(
-            HierarchyWalkResult(structure.baseDescriptor, BrowserBackedResolver(browser), budget.truncated, browser)
+            HierarchyWalkResult(structure.baseDescriptor, resolver, budget.truncated, browser)
         )
     }
 
@@ -510,20 +516,28 @@ internal object HierarchyTreeWalker {
         structure: HierarchyTreeStructure,
         node: HierarchyNodeDescriptor,
         depthLeft: Int,
-        visited: MutableSet<PsiElement>,
+        visitedTypes: MutableSet<PsiElement>?,
+        callResolver: LogicalElementResolver?,
+        callPath: List<PsiElement>,
         budget: NodeBudget
     ) {
         if (depthLeft <= 0) {
             node.cachedChildren = emptyArray()
             return
         }
-        val psi = node.psiElement
-        if (psi != null) {
-            if (psi in visited) {
+        if (visitedTypes != null) {
+            val psi = node.psiElement
+            if (psi != null && !visitedTypes.add(psi)) {
                 node.cachedChildren = emptyArray()
                 return
             }
-            visited.add(psi)
+        }
+        // A recursion: the element of this node is already on its own path from the root.
+        // Checked before the node limit, so that this stop does not set truncated.
+        val element = callResolver?.resolve(node)
+        if (element != null && element in callPath) {
+            node.cachedChildren = emptyArray()
+            return
         }
         if (budget.nodesLeft <= 0) {
             // Limit reached: this node may have children that the tree leaves out.
@@ -541,11 +555,12 @@ internal object HierarchyTreeWalker {
         }
         budget.nodesLeft -= descriptorChildren.size
         node.cachedChildren = descriptorChildren.toTypedArray<Any>()
+        val childPath = if (element != null) callPath + element else callPath
         for (child in descriptorChildren) {
             // Trigger the descriptor's presentation update so getHighlightedText()
             // is populated — the IDE normally does this in the UI tree renderer.
             runCatching { child.update() }.onFailure(::rethrowIfCancellation)
-            walkRecursive(structure, child, depthLeft - 1, visited, budget)
+            walkRecursive(structure, child, depthLeft - 1, visitedTypes, callResolver, childPath, budget)
         }
     }
 }

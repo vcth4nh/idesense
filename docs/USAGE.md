@@ -101,7 +101,8 @@ When `ide_find_usages`, `ide_call_hierarchy`, `ide_find_implementations` or `ide
 
 - A declaration with the case of the name wins: `Handler` does not match a field `handler`. When no declaration has that case, the name is compared without case.
 - When more than one declaration has the name, the tool returns a `candidates` list instead of a result. The list holds at most 10 declarations. The `message` gives the number of the matches, for example `103 matches, the first 10 are listed`. The search stops at 200 matches, and the message then gives a minimum: `200 or more matches`.
-- Call again with a qualified name, or with the `file`/`line`/`column` of one candidate.
+- A member name has the form of the `qualifiedName` that the tools return for it. For a Java member, use the fully qualified class name, `#` and the member name, for example `demo.UserService#authenticate`. To list overloads of a method in project files, omit the parameter list. For a library overload, use its exact `qualifiedName` or its declaration position.
+- Choose a candidate and copy its `qualifiedName` exactly, or pass its `file`, `line` and `column`. A Java overload name includes the fully qualified parameter types and their type arguments, with a comma and a space between parameters, for example `demo.Quirks#parse(java.lang.String, int)`.
 
 ### Pagination and Result Size
 
@@ -138,7 +139,7 @@ Finds all references to a symbol across the entire project using IntelliJ's sema
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `symbol` | string | No* | Symbol name or qualified name (e.g. `demo.UserService`, `UserService.authenticate`); alternative to `file`/`line`/`column`. An ambiguous name — including an overloaded method given without its parameter list — returns a `candidates` list instead of a result; `demo.Quirks#parse(java.lang.String)` selects one overload exactly. A file path is not a symbol. |
+| `symbol` | string | No* | Symbol name or qualified name, for example `demo.UserService#authenticate` for a Java method. For overloads, see [Name Anchors](#name-anchors). For a file position, pass `file`, `line` and `column` together. |
 | `file` | string | No* | Project-relative file path, or a dependency/library absolute path or `jar://` URL previously returned by the plugin. |
 | `line` | integer | No* | 1-based line number. |
 | `column` | integer | No* | 1-based column number. |
@@ -330,7 +331,7 @@ Finds the definition/declaration location of a symbol at a given source location
   "name": "findUser",
   "kind": "METHOD",
   "preview": "public User findUser(String id) {",
-  "qualifiedName": "com.example.UserService.findUser",
+  "qualifiedName": "com.example.UserService#findUser",
   "enclosingScope": null
 }
 ```
@@ -564,7 +565,7 @@ ambiguous name returns a `candidates` list instead of guessing.
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `symbol` | string | No* | Symbol name or qualified name (e.g. `UserService`, `demo.UserService`, `UserService.authenticate`). Mutually exclusive with `file`/`line`/`column`. |
+| `symbol` | string | No* | Symbol name or qualified name, for example `demo.UserService#authenticate` for a Java method. For overloads, see [Name Anchors](#name-anchors). Mutually exclusive with `file`/`line`/`column`. |
 | `file` | string | No* | Project-relative file path, or a dependency/library absolute path or `jar://` URL previously returned by the plugin. Use with `line` and `column`. |
 | `line` | integer | No* | 1-based line number. |
 | `column` | integer | No* | 1-based column number. |
@@ -621,10 +622,10 @@ ambiguous name returns a `candidates` list instead of guessing.
 
 ### ide_index_status
 
-Checks if the IDE is in dumb mode (indexing) or smart mode.
+Reports whether the IDE is in dumb mode.
 
 **Use when:**
-- Checking if index-dependent operations will work
+- Checking whether dumb mode is blocking an index-dependent tool
 - Waiting for indexing to complete
 
 **Parameters:**
@@ -1308,7 +1309,7 @@ Analyzes method call relationships to find callers or callees.
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `symbol` | string | No* | Symbol name or qualified name (e.g. `demo.UserService`, `UserService.authenticate`); alternative to `file`/`line`/`column`. An ambiguous name — including an overloaded method given without its parameter list — returns a `candidates` list instead of a result; `demo.Quirks#parse(java.lang.String)` selects one overload exactly. A file path is not a symbol. |
+| `symbol` | string | No* | Symbol name or qualified name, for example `demo.UserService#authenticate` for a Java method. For overloads, see [Name Anchors](#name-anchors). For a file position, pass `file`, `line` and `column` together. |
 | `file` | string | No* | Project-relative file path, or a dependency/library absolute path or `jar://` URL previously returned by the plugin. |
 | `line` | integer | No* | 1-based line number. |
 | `column` | integer | No* | 1-based column number. |
@@ -1341,7 +1342,7 @@ Analyzes method call relationships to find callers or callees.
 {
   "element": {
     "name": "validateUser",
-    "qualifiedName": "com.example.UserService.validateUser",
+    "qualifiedName": "com.example.UserService#validateUser",
     "kind": "METHOD",
     "file": "src/main/java/com/example/UserService.java",
     "line": 20,
@@ -1350,7 +1351,7 @@ Analyzes method call relationships to find callers or callees.
   "calls": [
     {
       "name": "createUser",
-      "qualifiedName": "com.example.UserController.createUser",
+      "qualifiedName": "com.example.UserController#createUser",
       "kind": "METHOD",
       "file": "src/main/java/com/example/UserController.java",
       "line": 45,
@@ -1358,7 +1359,7 @@ Analyzes method call relationships to find callers or callees.
     },
     {
       "name": "updateUser",
-      "qualifiedName": "com.example.UserController.updateUser",
+      "qualifiedName": "com.example.UserController#updateUser",
       "kind": "METHOD",
       "file": "src/main/java/com/example/UserController.java",
       "line": 62,
@@ -1370,8 +1371,9 @@ Analyzes method call relationships to find callers or callees.
 ```
 
 **Response Notes:**
-- Each entry of `calls` holds the next level of the tree in `children` (its callers, or its callees). `children` is `null` when the entry has no next level.
-- The tree holds at most 200 nodes, filled depth-first. When the walk reaches this limit, `truncated` is `true`, and the nodes after that point show no children, even if they have some. Then lower `maxDepth`, start from one caller, or use `ide_find_usages` (paginated) for the full flat list of direct callers.
+- Each entry of `calls` lists its callers or callees in `children`. A value of `null` means this branch lists no further calls. At `maxDepth` the method can have more callers or callees. To continue from that method, start a new tree at its declaration with the same `direction` and `scope`.
+- A recursion stops at the first repeat: a node whose method is already on its own path from the root has `children: null`. Its callers or callees are at its first occurrence on that path.
+- The tree holds at most 200 nodes below the root. The walk adds each node’s immediate children before expanding their branches in order. Only this node limit sets `truncated: true`. If it cuts the tree, the nodes after that point show no children, even if they have some. Then lower `maxDepth` or use `ide_find_usages` for a paginated list of direct usages.
 
 ---
 
@@ -1398,7 +1400,7 @@ The tool description names the languages of the running IDE. Groovy and SQL have
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `symbol` | string | No* | Name or qualified name of a field, a variable or a method (e.g. `demo.Holder#value`). A method stands for its return value (see "The anchor" below). An overloaded method needs its parameter list (`demo.Quirks#parse(java.lang.String)`); else the overloads come back as `candidates`. A local variable or a method parameter needs `file`/`line`/`column`. |
+| `symbol` | string | No* | Name or qualified name of a field, a variable or a method (e.g. `demo.Holder#value`). A method stands for its return value (see "The anchor" below). For overloads, see [Name Anchors](#name-anchors). A local variable or a method parameter needs `file`/`line`/`column`. |
 | `file` | string | No* | Project-relative file path, or a dependency/library absolute path or `jar://` URL previously returned by the plugin. |
 | `line` | integer | No* | 1-based line number. |
 | `column` | integer | No* | 1-based column number. The position of an expression, a variable, a method parameter or a method. |
@@ -1673,7 +1675,7 @@ Finds IDE Go-to-Super targets for a code element — methods that override/imple
 {
   "method": {
     "name": "findUser",
-    "qualifiedName": "com.example.UserServiceImpl.findUser",
+    "qualifiedName": "com.example.UserServiceImpl#findUser",
     "kind": "METHOD",
     "file": "src/main/java/com/example/UserServiceImpl.java",
     "line": 25,
@@ -1682,7 +1684,7 @@ Finds IDE Go-to-Super targets for a code element — methods that override/imple
   "hierarchy": [
     {
       "name": "findUser",
-      "qualifiedName": "com.example.AbstractUserService.findUser",
+      "qualifiedName": "com.example.AbstractUserService#findUser",
       "kind": "METHOD",
       "file": "src/main/java/com/example/AbstractUserService.java",
       "line": 18,
@@ -1690,7 +1692,7 @@ Finds IDE Go-to-Super targets for a code element — methods that override/imple
     },
     {
       "name": "findUser",
-      "qualifiedName": "com.example.UserService.findUser",
+      "qualifiedName": "com.example.UserService#findUser",
       "kind": "METHOD",
       "file": "src/main/java/com/example/UserService.java",
       "line": 12,
@@ -1845,4 +1847,4 @@ Before calling index-dependent tools, you can check the index status:
 
 If `isDumbMode` is `true`, wait and retry later.
 
-After its dumb mode check, a tool that needs the index starts its search, and starts it again, only in smart mode: it waits for the end of a dumb mode or of a scan of the files, and it returns `index_not_ready` when the wait comes to 10 seconds. The analysis of `ide_diagnostics` does not wait. The rename or move of `ide_refactor_rename` and `ide_move_file` starts only after the end of a dumb mode (a scan of the files does not stop it), with the same limit, and the tool returns `index_not_ready` when the IDE enters dumb mode during the rename or move and the element keeps its old name or the file does not move. During a scan of the files `isDumbMode` is `false`, but such a call can still return `index_not_ready`: wait and retry later.
+After its dumb mode check, a tool that needs the index starts its search, and starts it again, only in smart mode: it waits for the end of a dumb mode or of a scan of the files, and it returns `index_not_ready` when the wait comes to 10 seconds. The analysis of `ide_diagnostics` does not wait. The rename or move of `ide_refactor_rename` and `ide_move_file` starts only after the end of a dumb mode (a scan of the files does not stop it), with the same limit, and the tool returns `index_not_ready` when the IDE enters dumb mode during the rename or move and the element keeps its old name or the file does not move. A file scan can cause `index_not_ready` even when `isDumbMode` is `false`. Wait and retry later.

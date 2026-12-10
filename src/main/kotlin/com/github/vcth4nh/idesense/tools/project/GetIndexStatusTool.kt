@@ -19,13 +19,13 @@ class GetIndexStatusTool : AbstractMcpTool(), AllProjectsTool {
     override val name = "ide_index_status"
 
     override val description = """
-        Check whether the IDE has finished indexing and is ready for code-intelligence operations.
+        Check whether the IDE is in dumb mode.
         Call this before batch operations or when other tools return index_not_ready errors; prefer
         this over retrying blindly.
 
         Returns: isDumbMode (true = indexing in progress, most tools will fail).
         When isDumbMode is true, wait and retry — indexing will complete automatically.
-        During a file scan isDumbMode is false, but a tool can wait and then return index_not_ready.
+        A file scan can delay a tool and cause index_not_ready even when isDumbMode is false.
 
         Without project_path while several projects are open, returns the status of each open
         project in projects (name, path, isDumbMode); the top-level isDumbMode is then true when any

@@ -32,6 +32,13 @@ object SchemaConstants {
     const val DESC_TARGET_PACKAGE = "Target package for the move operation"
     const val DESC_DIRECTION = "Direction for hierarchy traversal"
     const val DESC_MAX_RESULTS = "Maximum number of results to return"
-    const val DESC_SYMBOL = "Fully qualified symbol reference. Format: 'com.example.ClassName' or 'com.example.ClassName#memberName'. Omit generics parameters."
+    const val DESC_JAVA_OVERLOAD = "For Java overloads in project files, omit the parameter list to get candidates. " +
+        "Use the chosen candidate's file/line/column or copy its qualifiedName exactly, including type arguments " +
+        "and the comma and space between parameters (e.g. demo.Quirks#parse(java.lang.String, int)). " +
+        "For a library overload, pass its exact qualifiedName or declaration position."
+    const val DESC_SYMBOL = "Symbol name or qualified name (e.g. UserService or demo.UserService). " +
+        "A member name has the form of the qualifiedName that the tools return for it " +
+        "(e.g. demo.UserService#authenticate for a Java method). " +
+        DESC_JAVA_OVERLOAD
     const val DESC_LANGUAGE = "Language of the symbol. Required when using 'symbol' parameter."
 }

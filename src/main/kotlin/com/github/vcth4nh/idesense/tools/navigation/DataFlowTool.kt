@@ -2,6 +2,7 @@ package com.github.vcth4nh.idesense.tools.navigation
 
 import com.github.vcth4nh.idesense.constants.ErrorMessages
 import com.github.vcth4nh.idesense.constants.ParamNames
+import com.github.vcth4nh.idesense.constants.SchemaConstants
 import com.github.vcth4nh.idesense.constants.ToolNames
 import com.github.vcth4nh.idesense.server.McpErrors
 import com.github.vcth4nh.idesense.server.models.ToolCallResult
@@ -85,7 +86,8 @@ class DataFlowTool : AbstractMcpTool() {
         .projectPath()
         .stringProperty(
             ParamNames.SYMBOL,
-            "Name or qualified name of a field, a variable or a method (e.g. \"demo.Holder#value\"). A method stands for its return value: from_here gives where that value goes; with to_here, a Kotlin function gives the values that it returns, but a Java method gives the method row alone, so for Java anchor on the returned expression instead. An overloaded method needs its parameter list to select one overload (e.g. \"demo.Quirks#parse(java.lang.String)\"), otherwise the overloads come back as candidates. A local variable or a method parameter needs file/line/column. Mutually exclusive with file/line/column."
+            "Name or qualified name of a field, a variable or a method (e.g. \"demo.Holder#value\"). A method stands for its return value: from_here gives where that value goes; with to_here, a Kotlin function gives the values that it returns, but a Java method gives the method row alone, so for Java anchor on the returned expression instead. " +
+                "${SchemaConstants.DESC_JAVA_OVERLOAD} A local variable or a method parameter needs file/line/column. Mutually exclusive with file/line/column."
         )
         .file(required = false, description = "Project-relative file path, or a dependency/library absolute path or jar:// URL previously returned by the plugin. Use with line and column on an expression, a variable, a method parameter or a method; mutually exclusive with symbol.")
         .lineAndColumn(required = false)
@@ -332,12 +334,12 @@ class DataFlowTool : AbstractMcpTool() {
                 createJsonResult(
                     SymbolCandidatesResult(
                         candidates = resolution.candidates,
-                        message = "Ambiguous symbol '$symbol': ${resolution.matchCount}. Pass a qualified name or a file/line/column position.",
+                        message = ErrorMessages.ambiguousSymbol(symbol, resolution.matchCount),
                     )
                 )
             )
             SymbolResolution.NotFound -> return Outcome.Failed(
-                createErrorResult("Symbol not found in project files: '$symbol'. Try a qualified name, or ide_find_symbol with fuzzySearch=true.")
+                createErrorResult(ErrorMessages.symbolNotFound(symbol))
             )
         }
         val noTarget = Outcome.Failed(createErrorResult("Cannot find a value to analyze for symbol '$symbol'."))

@@ -80,9 +80,25 @@ repository, and an entry here.
   in the editor (`DefaultChooseByNameItemProvider.processByNames`, idea/262.8665.337); a headless call
   has no editor, so that order changes between IDE sessions. The order has no path rules: the IDE has none.
 - **`ide_call_hierarchy` limits.** The default depth is 3 (maximum 20). The tree holds at most 200
-  nodes, filled depth first, because a callers tree can hold thousands of nodes. A cut sets
+  nodes below the root, because a callers tree can hold thousands of nodes. The walk adds a node’s
+  immediate children before expanding each branch in order. A cut sets
   `truncated`, and the nodes after the cut show no children (`CallHierarchyTool`). `ide_type_hierarchy`
   has a depth (default 5, maximum 20) and no node budget.
+- **`ide_call_hierarchy` stops a recursion at the first repeat.** The walk gives no children to a
+  node whose element is already on its own path from the root. Such a node has `children: null`
+  (`HierarchyTreeWalker.walkRecursive`). The Java provider of the IDE has a rule of this kind
+  itself (`JavaCallReferenceProcessor.isRecursiveNode`,
+  `plugins/java/lib/modules/intellij.java.impl.jar`, IU-263.7307.200). The callers tree gives no
+  children to such a node. The callees tree (`CalleeMethodsTreeStructure`) leaves out a callee
+  that is already above the expanded node, so there only a direct self-call shows a repeat. The
+  Kotlin and Rust providers have no such stop (`org.jetbrains.kotlin.idea.k2.codeinsight.hierarchy.calls`
+  in `plugins/Kotlin/lib/modules/intellij.kotlin.codeInsight.jar`, IU-263.7307.200;
+  `org.rust.ide.hierarchy` in `plugins/intellij-rust/lib/modules/intellij.rustrover.core.jar`,
+  RR-263.7307.313), and the Callers window of RustRover lets a person expand a recursive function
+  again and again. The tool expands all levels in one call, so without the rule each level of a
+  recursion repeats the callers of the function down to `maxDepth` and uses up the node limit. No
+  call is lost: the callers or callees of that element are at its first occurrence on the same
+  path (`CallHierarchyRecursionTest`).
 - **One row for a Go method that a type gets through an embedded pointer** (`ide_find_implementations`
   and `ide_explain_symbol`). GoLand gives the declared method and a light element for the promoted
   method. Both hits get the same position (`PsiUtils.positionElement`), and
@@ -392,8 +408,15 @@ window. Code in `tools/navigation/hierarchy/`:
   `LanguageTypeHierarchy` for the element's language, calls `provider.getTarget()` /
   builds the provider's browser, reflectively invokes the protected
   `createHierarchyTreeStructure(typeName, element)`, and walks the resulting
-  `HierarchyNodeDescriptor` tree depth-bounded with cycle dedupe and an optional node budget
-  (`maxNodes`). **Strategy I.**
+  `HierarchyNodeDescriptor` tree up to `maxDepth` and an optional node budget (`maxNodes`).
+  Type walks stop at a PSI element already visited. Call walks ask the language provider for the
+  children of each occurrence. The Call Hierarchy windows of IntelliJ IDEA (IU-263.7307.200) and
+  RustRover (RR-263.7307.313) both expanded a shared caller under each of two branches. For a
+  self-call, IDEA showed a leaf and RustRover allowed repeated expansion (#424). A call walk gives
+  no children to a node whose element is already on its own path from the root (see
+  "`ide_call_hierarchy` stops a recursion at the first repeat" in
+  [Where a tool differs from the IDE on purpose](#where-a-tool-differs-from-the-ide-on-purpose)).
+  **Strategy I.**
 - **`BrowserBackedResolver`** (in the walker) — resolves each descriptor's logical
   element, preferring `descriptor.getEnclosingElement()` (the IDE's own "logical owner"
   notion) over the browser's `getElementFromDescriptor`. Normalizes Rust callers (whose

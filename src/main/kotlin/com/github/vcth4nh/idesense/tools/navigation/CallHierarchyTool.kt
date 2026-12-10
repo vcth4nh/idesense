@@ -2,6 +2,7 @@ package com.github.vcth4nh.idesense.tools.navigation
 
 import com.github.vcth4nh.idesense.constants.ErrorMessages
 import com.github.vcth4nh.idesense.constants.ParamNames
+import com.github.vcth4nh.idesense.constants.SchemaConstants
 import com.github.vcth4nh.idesense.server.McpErrors
 import com.github.vcth4nh.idesense.server.models.ToolCallResult
 import com.github.vcth4nh.idesense.tools.AbstractMcpTool
@@ -48,22 +49,23 @@ class CallHierarchyTool : AbstractMcpTool() {
         the IDE's provider supports that (Java, Kotlin, Python, Rust); elsewhere the error names the
         class — pass a method/function name instead.
 
-        Returns: recursive tree with method names, qualified names, file locations (line/column),
-        and nested call relationships up to maxDepth (default 3).
+        Each node gives a name, file position and, when available, a qualified name. The walk
+        stops at maxDepth (default $DEFAULT_DEPTH). To continue a branch at this depth, call again at the
+        method's declaration with the same direction and scope. A node whose method is already on
+        its own path from the root (a recursion) gets no children.
 
         Gotchas: requires smart mode. Languages: Java, Kotlin, Python, JS/TS, Go, PHP, Rust. Rust
         "callees" may be incomplete due to PSI resolution limits. The tree holds at most $MAX_NODES
-        nodes, filled depth-first. When the walk reaches this limit, the result has truncated=true,
-        and the nodes after that point show no children, even if they have some. Then lower
-        maxDepth, start from one caller, or use ide_find_usages (paginated) for the full flat list
-        of direct callers.
+        nodes below the root. Only this node limit sets truncated=true. If it cuts the tree, the
+        nodes after that point show no children, even if they have some. Then lower maxDepth or
+        use ide_find_usages for a paginated list of direct usages.
     """.trimIndent()
 
     override val inputSchema: JsonObject = SchemaBuilder.tool()
         .projectPath()
         .stringProperty(
             ParamNames.SYMBOL,
-            "Symbol name or qualified name (e.g. \"UserService\", \"demo.UserService\", \"UserService.authenticate\"); an overloaded method needs its parameter list to select one overload (e.g. \"demo.Quirks#parse(java.lang.String)\"), otherwise the overloads come back as candidates. Mutually exclusive with file/line/column."
+            "${SchemaConstants.DESC_SYMBOL} Mutually exclusive with file/line/column."
         )
         .file(required = false, description = "Project-relative file path, or a dependency/library absolute path or jar:// URL previously returned by the plugin. Use with line and column; mutually exclusive with symbol.")
         .lineAndColumn(required = false)
@@ -113,12 +115,10 @@ class CallHierarchyTool : AbstractMcpTool() {
                     is SymbolResolution.Ambiguous -> return@suspendingReadAction createJsonResult(
                         SymbolCandidatesResult(
                             candidates = resolution.candidates,
-                            message = "Ambiguous symbol '${anchor.symbol}': ${resolution.matchCount}. Pass a qualified name or a file/line/column position.",
+                            message = ErrorMessages.ambiguousSymbol(anchor.symbol, resolution.matchCount),
                         )
                     )
-                    SymbolResolution.NotFound -> return@suspendingReadAction createErrorResult(
-                        "Symbol not found in project files: '${anchor.symbol}'. Try a qualified name, or ide_find_symbol with fuzzySearch=true."
-                    )
+                    SymbolResolution.NotFound -> return@suspendingReadAction createErrorResult(ErrorMessages.symbolNotFound(anchor.symbol))
                 }
                 is SymbolAnchor.ByPosition -> {
                     val element = resolveElementFromArguments(project, arguments, allowLibraryFilesForPosition = true).getOrElse {

@@ -138,6 +138,14 @@ fails when this file is stale.
 | 3:7 | impls-Glazed-via-macro | find_implementations | `trait Glazed {` |
 | 4:8 | impls-Glazed.glaze-via-macro | find_implementations | `fn glaze(&self) -> i32;` |
 
+## tests/recursion.rs
+
+| line:col | probe id | tool | source |
+|---|---|---|---|
+| 6:4 | hier-callee-count_down | call_hierarchy | `fn count_down(n: u32) {` |
+| 6:4 | hier-caller-count_down | call_hierarchy | `fn count_down(n: u32) {` |
+| 18:4 | hier-caller-tick | call_hierarchy | `fn tick(n: u32) {` |
+
 ## Query-only probes (no file anchor)
 
 | probe id | tool | params |

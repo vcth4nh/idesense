@@ -129,6 +129,7 @@ pins first — appending to a pinned file drifts its blessed row.
 | kotlin | Modern.kt | Counter, Printer delegation trio, Channel enum, Plain toString |
 | kotlin | MultiSuper.kt, GenericSuper.kt, CompanionSuper.kt, AsyncSuper.kt, OperatorSuper.kt, SetterSuper.kt, NegativeSuper.kt | super-methods campaign fixtures |
 | kotlin | Probes.kt | Probe/ProbeProdChild (scope fixtures) |
+| kotlin | Recursion.kt | countDown (calls itself), tick/tock (call each other), one outside caller of each (call hierarchy) |
 | javascript | src/normal.js | Shape hierarchy, Drawable, ShapeCollection, makeDefaultShapes |
 | javascript | src/quirks.js | q* dispatch functions (qBind/qCond/qComputed/…) |
 | javascript | src/probes.js | Probe, freeProdCaller, ProbeProdChild |
@@ -160,6 +161,7 @@ pins first — appending to a pinned file drifts its blessed row.
 | rust | src/supertrait_super.rs, generic_super.rs, default_super.rs, multisuper.rs, negative_super.rs, extra.rs | trait-super fixtures (Sub supertrait, Storage generic, Inherent, MyTrait family) |
 | rust | src/scopes.rs, tests/scope_probe.rs | Probe/target scope fixtures, TestShape |
 | rust | tests/macro_impls.rs | Glazed + glazed_impl! (implementations that a macro writes), Tile/Brick/Slate |
+| rust | tests/recursion.rs | count_down (calls itself), tick/tock (call each other), one test caller of each (call hierarchy) |
 | python | src/normal.py | Shape hierarchy, Drawable protocol, ShapeCollection, make_default_shapes |
 | python | src/quirks.py | quirk_* dispatch fns (incl. function-local Coercer) |
 | python | src/multi_super.py | diamond MRO (DiamondBottom…), ConcreteShape, deep chains |
