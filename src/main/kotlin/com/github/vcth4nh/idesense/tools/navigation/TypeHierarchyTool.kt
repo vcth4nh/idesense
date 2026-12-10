@@ -12,6 +12,7 @@ import com.github.vcth4nh.idesense.tools.navigation.hierarchy.ClassLikePsi
 import com.github.vcth4nh.idesense.tools.navigation.hierarchy.HierarchyKind
 import com.github.vcth4nh.idesense.tools.navigation.hierarchy.HierarchyScope
 import com.github.vcth4nh.idesense.tools.navigation.hierarchy.HierarchyTreeWalker
+import com.github.vcth4nh.idesense.tools.navigation.hierarchy.NoHierarchyTargetException
 import com.github.vcth4nh.idesense.tools.schema.SchemaBuilder
 import com.github.vcth4nh.idesense.util.ProjectUtils
 import com.github.vcth4nh.idesense.util.PsiUtils
@@ -74,6 +75,7 @@ class TypeHierarchyTool : AbstractMcpTool() {
         private const val DIRECTION_SUPERTYPES = "supertypes"
         private const val DIRECTION_SUBTYPES = "subtypes"
         private const val DIRECTION_BOTH = "both"
+        private const val NO_CLASS_AT_POSITION = "No class found at the specified file/line/column position."
     }
 
     override suspend fun doExecute(project: Project, arguments: JsonObject): ToolCallResult {
@@ -117,7 +119,7 @@ class TypeHierarchyTool : AbstractMcpTool() {
                         file == null -> "Provide either 'className' (e.g., 'com.example.MyClass') or 'file' + 'line' + 'column'."
                         // The lookup of findPsiElement finds no file (#354).
                         resolveFile(project, file, refresh = false) == null -> fileNotFoundMessage(project, file)
-                        else -> "No class found at the specified file/line/column position."
+                        else -> NO_CLASS_AT_POSITION
                     }
                 )
             }
@@ -130,7 +132,7 @@ class TypeHierarchyTool : AbstractMcpTool() {
                 HierarchyTreeWalker
                     .walk(project, element, HierarchyKind.SUPERTYPES, scope, maxDepth)
                     .getOrElse {
-                        return@suspendingReadAction createErrorResult(it.message ?: "Failed to build supertype hierarchy")
+                        return@suspendingReadAction createErrorResult(walkError(it, className, "Failed to build supertype hierarchy"))
                     }
             } else null
 
@@ -139,7 +141,7 @@ class TypeHierarchyTool : AbstractMcpTool() {
                     .walk(project, element, HierarchyKind.SUBTYPES, scope, maxDepth)
                     .getOrElse {
                         superResult?.close()
-                        return@suspendingReadAction createErrorResult(it.message ?: "Failed to build subtype hierarchy")
+                        return@suspendingReadAction createErrorResult(walkError(it, className, "Failed to build subtype hierarchy"))
                     }
             } else null
 
@@ -184,6 +186,16 @@ class TypeHierarchyTool : AbstractMcpTool() {
                 subResult?.close()
             }
         }
+    }
+
+    /**
+     * The error text of a failed walk. A position where the provider gives no class, for example on a
+     * `package` or `import` line, gets the "no class" text: the IDE builds no hierarchy there (#443).
+     */
+    private fun walkError(failure: Throwable, className: String?, default: String): String = when {
+        failure !is NoHierarchyTargetException -> failure.message ?: default
+        className == null -> NO_CLASS_AT_POSITION
+        else -> "No type hierarchy for '$className': the type hierarchy of this language does not accept this declaration."
     }
 
     private fun resolveTargetElement(project: Project, arguments: JsonObject): PsiElement? {

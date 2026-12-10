@@ -1,6 +1,6 @@
-The repository at {root} is a checkout of the project lychee. Work only with this checkout.
+The repository at {root} is a checkout of the project spring-framework. Work only with this checkout.
 
-Which values can the parameter `$http_status_code` of the constructor of the class `BaseLycheeException` get? Find the place where each of these values starts.
+An application with `@EnableWebSocket` runs in a `DispatcherServlet` and registers a plain `TextWebSocketHandler` for `/echo` with SockJS, whose option `webSocketEnabled` is false. A client opens SockJS sessions over HTTP with session ids of its own choice in the URLs. In which calls of this repository can such a session id be written to a log, at any log level?
 
 Conventions:
 - Only code that is in this repository is part of the answer. Code of a dependency outside this repository is not. Test code, example code and generated files are not, unless the task names them. Code that only tests use is test code.
@@ -10,6 +10,6 @@ Conventions:
 - A value is still the same value after a copy, a conversion or a change of its form, and as a part of a larger value. A value that the code computes from other values comes from each of them. It is not the same value after the code only compares it, selects by it, counts it or makes a hash of it. A value that the code puts into a field, a collection, a cache, a file or a database comes out at each read of the same place. A value that a client or another service sends back is a new input.
 - Give each line one time.
 
-Answer with the line of each place where such a value starts: the line where the literal or the constant that makes it is written, or the name of a function outside this repository that returns it without a value from the code, or the name of the field or the parameter through which an input of the program brings it. For a constant of this repository, give its declaration. For a literal on more than one line, give its first line. For a setting, give the line of this checkout that gives its value.
+Answer with the line of each call where the value leaves the code of this repository in this way: a call of a function that is no code of this repository, on the line that holds its name.
 
 Answer with JSON only: {"sites": ["<path relative to the repository root>:<line number>", ...]}

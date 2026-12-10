@@ -429,9 +429,16 @@ class TrackedFilesTest(unittest.TestCase):
     def test_the_tracked_questions_and_keys_have_no_problem(self):
         self.assertEqual([], qfiles.check(False))
 
-    def test_the_wide_set_has_one_question_in_each_cell(self):
+    def test_the_wide_set_has_the_cells_of_method_section_5_1(self):
         cells = sorted((k["lang"], k["family"]) for k in map(qfiles.load_key, qfiles.names()) if wide.is_wide(k))
-        self.assertEqual(sorted((lang, family) for lang in wide.LANGS for family in wide.FAMILIES), cells)
+        want = [(lang, family) for lang in wide.LANGS for family in wide.FAMILIES]
+        # Java, Kotlin and PHP: five data-flow questions replace five questions that arm C answers.
+        # Four of them change a cell.
+        for old, new in ((("java", "trace"), ("java", "taint")), (("kotlin", "trace"), ("kotlin", "taint")),
+                         (("kotlin", "overrides"), ("kotlin", "origins")), (("php", "trace"), ("php", "taint"))):
+            want.remove(old)
+            want.append(new)
+        self.assertEqual(sorted(want), cells)
 
 
 class RescoreTest(DataRoot):

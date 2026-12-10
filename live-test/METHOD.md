@@ -227,10 +227,13 @@ private rule of the maker.
   defend.
 - `not_counted`: a line that the text and the conventions do not decide.
 
-A key has at most one quarter as many `not_counted` lines as `required` lines. One key has more
-(Java `wrapper`): 13 of its 14 `not_counted` lines are code that runs only to load a class. The
-conventions decide that such code does not count, and the key does not make such a line a false
-line of an answer. The size rule: a key has 10 to 80 required lines in 3 files or more, and fewer
+A key has at most one quarter as many `not_counted` lines as `required` lines. Two keys have more.
+Java `wrapper` has 14 `not_counted` lines and 53 `required` lines: 13 of its 14 `not_counted`
+lines are code that runs only to load a class. The conventions decide that such code does not
+count, and the key does not make such a line a false line of an answer. TypeScript `config`
+(`backstage-config-mcp.tools`) has 4 `not_counted` lines and 13 `required` lines: each of the 4
+lines runs for each call of a tool, and its chain says that the task has two readings for it.
+The size rule: a key has 10 to 80 required lines in 3 files or more, and fewer
 lines or files only where the kind cannot give more on the product. Seven keys are below the rule
 (see the weak points below). Each line of the three lists has a chain (the field `chains`): a
 short text that says why the line has its class.
@@ -249,9 +252,10 @@ short text that says why the line has its class.
    [`bench/wide.py`](bench/wide.py)).
 4. A blind answer: an agent gets only the text and the tree, with a shell. Its model is the model
    that the plans of the wide set name. For a new or changed text, the blind answer is one run of
-   arm `C` (section 6.1). The blind answers of the 64 questions are no records of the harness: agents outside the
-   harness made them. Those agents had the text, a copy of the tree, a shell and the toolchains of
-   the languages (for example Go, Python, a JDK, Node, PHP and Rust with cargo). They could not
+   arm `C` (section 6.1). A question that replaces another question has three such runs (section
+   5.6). The first blind answers of the other 59 questions are no records of the harness: agents
+   outside the harness made them. Those agents had the text, a copy of the tree, a shell and the
+   toolchains of the languages (for example Go, Python, a JDK, Node, PHP and Rust with cargo). They could not
    build the whole product or install all its dependencies. A run of arm `C` in an image can do
    more.
 5. A referee (an agent of a maintainer) decides each line where the blind answer and the key
@@ -280,13 +284,13 @@ derivation of the key and the second method share, because one maker made both.
   released ruff 0.16.0, as a command or as a language server (the five other kinds). So such a run
   shows the behaviour of another release than the pin. Two of these runs show an effect and not a
   line, and the maker ties the effect to the lines (Rust `dispatch` and Rust `wrapper`).
-- The second method of six keys saw only a part of the required lines (`source` gives each
+- The second method of seven keys saw only a part of the required lines (`source` gives each
   count). For example, the 4 required lines of `ty_server` in the Rust `taint` key have no second
   method.
 - Seven keys are below the size rule. Six keys have 4 to 9 required lines: TypeScript
-  `overrides`, `origins` and `taint`, Kotlin `taint`, Rust `taint` and JavaScript `origins`. The
-  lines of TypeScript `taint` are in 2 files. Go `config` has 14 required lines in 1 file. A small
-  key gives a coarse score.
+  `overrides`, `origins` and `taint`, Kotlin `taint` (`jitsi-videobridge-taint-export-source-names`),
+  Rust `taint` and JavaScript `origins`. The lines of TypeScript `taint` are in 2 files. Go
+  `config` has 14 required lines in 1 file. A small key gives a coarse score.
 - Some required lines count only by the convention "A thing counts when the code permits it", and
   no real run reaches them. Some PHP witnesses run the real framework with a fake database.
 
@@ -381,8 +385,9 @@ lines with the same name, lines in a file that the build of the machine does not
 name, a long list, a call inside a function literal, a property.
 
 **The wide set.** It has one product for each of eight languages: the products of
-[`bench/products.json`](bench/products.json) other than caddy and beets. It has one question for
-each language and each kind, so 64 questions. The kind is the field `family` of the key:
+[`bench/products.json`](bench/products.json) other than caddy and beets. It has 64 questions, 8 for
+each language, but not one for each language and each kind (see "The count of each kind" below).
+The kind is the field `family` of the key:
 
 | Kind | The subject of the question |
 |---|---|
@@ -397,6 +402,17 @@ each language and each kind, so 64 questions. The kind is the field `family` of 
 
 In `wrapper` the code passes on or keeps a function value; in `dispatch` a name or a key selects
 the target from a table.
+
+**The count of each kind.** `trace` has 5 questions, `overrides` 7, `origins` 9 and `taint` 11.
+`writers`, `wrapper`, `dispatch` and `config` have 8 each. Of the eight languages, only Java, Kotlin
+and PHP have a data-flow analysis in their IDEs, which the plugin gives as the tool
+`ide_data_flow`. So in spring-framework (Java), jitsi-videobridge (Kotlin) and lychee (PHP), five
+questions of the kinds `origins` and `taint` replace five questions that arm `C` answered with a
+mean F1 of 0.96 or more over the nine runs of the batches `wide-dev-20261202`, `wide-dev-20261209`
+and `wide-skill-20261209` (`bench/ledger/`): there, a plugin arm had almost no room for a gain
+(section 8). Thus spring-framework and lychee have no `trace` question, and
+jitsi-videobridge has no `trace` and no `overrides` question. A batch before this replacement and
+a batch after it do not compare for the replaced questions and the new questions (section 6).
 
 A question text of the wide set has five paragraphs: the first sentence, the task, the conventions
 paragraph, one answer sentence and the answer format. The first sentence names the root of the
@@ -508,6 +524,10 @@ Apart from the content of its arm (section 5.2), the agent gets only the task an
 
 - **Memory probe.** The question runs in arm `C` with no tools. A question for which a model gives
   more than half of the required lines from memory is replaced.
+- **A replacement question (the wide set).** A new question that replaces a question that arm `C`
+  already answers needs two results before a plan names it. First, three runs of arm `C` with the model
+  of the plans of the wide set have no exact run and a mean F1 below 0.90, after the review of
+  the differences (section 6.1). Second, the memory probe above.
 - **Audit.** The audit (section 4) shows what the IDE returns before an agent reads it, and each
   difference has a cause. The wide set has no audit.
 - **Review of the differences (the wide set).** After a batch of the wide set, a referee decides
@@ -587,9 +607,10 @@ again with the present keys.
 
 A question text can change in the same way: in a commit that a maintainer reviews, and the
 question keeps its name. A changed text of the wide set gets a new blind answer (section 3.5,
-step 4) before a batch uses it. A batch before the change and a batch after it do not compare for
-this question. The report of a batch leaves out each run whose question file changed after the run
-(`question_sha256` of `run.json`), and it names the question.
+step 4) before a batch uses it. A question can also leave the set, and a new question with a new
+name takes its place (section 5.1). A batch before such a change and a batch after it do not
+compare for this question. The report of a batch leaves out each run whose question file changed
+after the run or no longer exists (`question_sha256` of `run.json`), and it names the question.
 
 ### 6.1 The review of the differences (the wide set)
 
@@ -613,7 +634,8 @@ steps:
    (`triage report -rescore`).
 4. After an open line, the rule for an unclear case applies (section 3.5, step 6).
 5. A new blind answer is one run of arm `C` with the model that the plans of the wide set name, in
-   a batch of its own, which no report uses.
+   a batch of its own, which no report uses. The exception is the batch of the three runs of a
+   replacement question (section 5.6): the ledger keeps its summary.
 
 The review judges a key, not an arm: the batch still reports and does not judge. The commands are
 in "After a batch of the wide set" of [bench/README.md](bench/README.md).
@@ -680,14 +702,20 @@ in "After a batch of the wide set" of [bench/README.md](bench/README.md).
   narrower than open work on a code base. Before the review of the differences between the
   answers and the keys (section 6.1), a line that counts against an arm can be an error of the
   key.
-- **A group by language or by kind (the wide set):** a group has 8 questions or fewer. An interval
-  over so few questions is inexact: the percentile bootstrap (`bootstrap` in `bench/triage.py`) is
-  too narrow for a small group, so it excludes 0 more often than one time in 20 when the group has
+- **A group by language or by kind (the wide set):** a group of a language has 8 questions, and a
+  group of a kind has 5 to 11 (section 5.1). An interval over so few questions is inexact: the
+  percentile bootstrap (`bootstrap` in `bench/triage.py`) is too narrow for a small group, so it
+  excludes 0 more often than one time in 20 when the group has
   no real difference. The tables of the paired differences by language and by kind have up to 16
   groups (8 languages and 8 kinds) for each model and pair of arms. Each group has an interval for
   each of the five measures of `PAIRED` (a list in `bench/triage.py`: F1, exact, cost in USD, seconds
   and tool calls). So some intervals exclude 0 by chance. A group value is a
   hint for where to look, not a proof.
+- **Two kinds (the wide set):** two kinds can have a different mix of languages (section 5.1).
+  For example, `trace` has no Java, Kotlin or PHP question, and 6 of the 11 `taint` questions are
+  of these languages. So a difference between two kinds can come from the languages and the
+  products of their questions, not only from the kinds. A result for a kind holds only for the
+  questions of that kind.
 - **A gain needs room.** When the control is already exact, a plugin arm cannot show a gain. In
   the batch `calls2` (`bench/ledger/2026-11-20-calls2.md`), arm `C` has the mean exact 1.000 for
   both models.

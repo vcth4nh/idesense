@@ -16,6 +16,7 @@ import com.github.vcth4nh.idesense.tools.navigation.hierarchy.ClassLikePsi
 import com.github.vcth4nh.idesense.tools.navigation.hierarchy.HierarchyKind
 import com.github.vcth4nh.idesense.tools.navigation.hierarchy.HierarchyScope
 import com.github.vcth4nh.idesense.tools.navigation.hierarchy.HierarchyTreeWalker
+import com.github.vcth4nh.idesense.tools.navigation.hierarchy.NoHierarchyTargetException
 import com.github.vcth4nh.idesense.tools.schema.SchemaBuilder
 import com.github.vcth4nh.idesense.util.ProjectUtils
 import com.github.vcth4nh.idesense.util.PsiUtils
@@ -25,7 +26,9 @@ import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.project.Project
 import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiElement
+import com.intellij.psi.PsiNameIdentifierOwner
 import com.intellij.psi.PsiNamedElement
+import com.intellij.psi.util.PsiTreeUtil
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonPrimitive
@@ -47,9 +50,10 @@ class CallHierarchyTool : AbstractMcpTool() {
         Build a call hierarchy tree for a method/function — who calls it (callers) or what it calls
         (callees). Use over ide_find_usages when you need the full call chain as a tree rather than
         a flat reference list. Anchor on a symbol name or qualified name (symbol), or on the
-        declaration position (file + line + column). A class name anchors on its constructor where
-        the IDE's provider supports that (Java, Kotlin, Python, Rust); elsewhere the error names the
-        class — pass a method/function name instead.
+        declaration position (file + line + column). A class name (symbol or position) anchors on
+        its constructor where the IDE's provider supports that (Java: a class that declares no
+        constructor; Kotlin, Python, Rust); elsewhere the error names the class — pass a constructor
+        or method/function name instead.
 
         Each node gives a name, file position and, when available, a qualified name. The walk
         stops at maxDepth (default $DEFAULT_DEPTH). To continue a branch at this depth, call again at the
@@ -128,12 +132,14 @@ class CallHierarchyTool : AbstractMcpTool() {
                     }
                     // Tool-layer gate: reject position-based invocations where the caret is not on a
                     // resolvable navigation target (comment, whitespace, literal).
-                    if (PsiUtils.resolveTargetElement(element) == null) {
-                        return@suspendingReadAction createErrorResult(
+                    val target = PsiUtils.resolveTargetElement(element)
+                        ?: return@suspendingReadAction createErrorResult(
                             "No method/function found at position." + caretHint(element, arguments)
                         )
-                    }
-                    element
+                    // On the name of a declaration that no method encloses (a class, a field), the
+                    // provider gets that declaration, as from the editor of the IDE: the leaf token
+                    // is the target of no provider (#443).
+                    if (ClassLikePsi.walkUpToMethodLike(element) == null && isNameOf(target, element)) target else element
                 }
                 is SymbolAnchor.Invalid -> error("unreachable: Invalid anchor handled above")
             }
@@ -141,12 +147,13 @@ class CallHierarchyTool : AbstractMcpTool() {
             ProgressManager.checkCanceled()
 
             val walkResult = HierarchyTreeWalker.walk(project, element, kind, scope, depth, MAX_NODES).getOrElse {
-                if (anchor is SymbolAnchor.BySymbol && ClassLikePsi.isClassLike(element)) {
+                if (ClassLikePsi.isClassLike(element)) {
                     // The agent gets the actionable text below; keep the provider's own failure in the log.
-                    LOG.info("Call hierarchy rejected class-like symbol '${anchor.symbol}' (${element.javaClass.simpleName}, ${element.language.id}): ${it.message}")
-                    return@suspendingReadAction createErrorResult(
-                        "No method/function found for symbol '${anchor.symbol}': it is a class-like declaration and this language's call hierarchy does not accept a class. Pass a method/function name (e.g. '${anchor.symbol}.method') or a file/line/column position."
-                    )
+                    LOG.info("Call hierarchy rejected class-like anchor '${ClassLikePsi.describeQualifiedName(element)}' (${element.javaClass.simpleName}, ${element.language.id}): ${it.message}")
+                    return@suspendingReadAction createErrorResult(classLikeError(anchor, element))
+                }
+                if (it is NoHierarchyTargetException) {
+                    return@suspendingReadAction createErrorResult(noMethodError(anchor, element, arguments))
                 }
                 return@suspendingReadAction createErrorResult(it.message ?: "Failed to build call hierarchy")
             }
@@ -154,10 +161,7 @@ class CallHierarchyTool : AbstractMcpTool() {
             // The result owns the per-call browser; release it once the tree is converted (GH #26).
             walkResult.use {
                 val rootCallElement = convertDescriptorToCallElement(walkResult.root, walkResult.resolver, depth)
-                    ?: return@suspendingReadAction createErrorResult(
-                        if (anchor is SymbolAnchor.BySymbol) "No method/function found for symbol '${anchor.symbol}'."
-                        else "No method/function found at position." + caretHint(element, arguments)
-                    )
+                    ?: return@suspendingReadAction createErrorResult(noMethodError(anchor, element, arguments))
 
                 createJsonResult(CallHierarchyResult(
                     element = rootCallElement.copy(children = null),
@@ -167,6 +171,26 @@ class CallHierarchyTool : AbstractMcpTool() {
             }
         }
     }
+
+    /** True when [leaf] is in the name of [declaration]: the element that the editor of the IDE gives at a name. */
+    private fun isNameOf(declaration: PsiElement, leaf: PsiElement): Boolean {
+        val name = (declaration as? PsiNameIdentifierOwner)?.nameIdentifier ?: return false
+        return PsiTreeUtil.isAncestor(name, leaf, false)
+    }
+
+    /** The error when no method is at the anchor, or when the provider gives no target for it. */
+    private fun noMethodError(anchor: SymbolAnchor, element: PsiElement, arguments: JsonObject): String =
+        if (anchor is SymbolAnchor.BySymbol) "No method/function found for symbol '${anchor.symbol}'."
+        else "No method/function found at position." + caretHint(element, arguments)
+
+    /** The error for a class-like anchor that the call hierarchy of its language does not accept (#443). */
+    private fun classLikeError(anchor: SymbolAnchor, element: PsiElement): String =
+        if (anchor is SymbolAnchor.BySymbol) {
+            "No method/function found for symbol '${anchor.symbol}': it is a class-like declaration and this language's call hierarchy does not accept this class. Pass a constructor or method/function name (e.g. '${anchor.symbol}.method') or the file/line/column position of one."
+        } else {
+            val name = ClassLikePsi.describeQualifiedName(element) ?: (element as? PsiNamedElement)?.name
+            "No method/function found at position: '$name' is a class-like declaration and this language's call hierarchy does not accept this class. Put the position on a constructor or method/function, or pass the name of one in 'symbol'."
+        }
 
     /**
      * Converts an IDE [HierarchyNodeDescriptor] tree (as returned by [HierarchyTreeWalker])

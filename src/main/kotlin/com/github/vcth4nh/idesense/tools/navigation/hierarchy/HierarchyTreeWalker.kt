@@ -98,6 +98,15 @@ internal fun classifyBrowserConstruction(invokeResult: Result<Any?>): Result<Hie
     )
 
 /**
+ * The failure of [HierarchyTreeWalker.walk] when the hierarchy provider of the language gives no
+ * target for the element (`HierarchyProvider.getTarget` returns null). The IDE action is then
+ * disabled and builds no hierarchy (`BrowseHierarchyActionBase.isEnabled` and `actionPerformed`),
+ * so the walker builds none either. The tools turn it into an error in terms of the code (#443).
+ */
+internal class NoHierarchyTargetException(kind: HierarchyKind) :
+    IllegalStateException("The $kind hierarchy provider gives no target for the element")
+
+/**
  * Resolves the "logical element" represented by a [HierarchyNodeDescriptor].
  * This abstraction is needed because `HierarchyNodeDescriptor.psiElement` may
  * point at the call site (e.g. a `PsiReferenceExpression`) rather than the
@@ -290,19 +299,19 @@ internal object HierarchyTreeWalker {
             )
         }
 
-        // Walk up the leaf to the natural target type FIRST (each language's
-        // provider.getTarget walks up only when an Editor is in the DataContext;
-        // we're headless, so we have to do it ourselves). This avoids Class
-        // Cast failures inside provider.createHierarchyBrowser when it tries
-        // (PsiClass)leafToken etc.
+        // Walk up the leaf to the natural target type FIRST (several providers'
+        // getTarget walk up only when an Editor is in the DataContext; we're
+        // headless, so we have to do it ourselves).
         val coercedElement = if (kind.isCall) {
             ClassLikePsi.walkUpToMethodLike(element) ?: element
         } else {
             ClassLikePsi.walkUpToClassLike(element) ?: element
         }
 
+        // No target: the IDE builds no hierarchy, and createHierarchyBrowser of several
+        // providers casts its argument to the type of a target (#443).
         val target = resolveTarget(provider, project, coercedElement)
-            ?: return Result.failure(IllegalStateException("Provider rejected element for $kind"))
+            ?: return Result.failure(NoHierarchyTargetException(kind))
 
         // createBrowserHeadless rethrows a cold-start read cancellation (caught by walk()'s
         // runCatching and re-rethrown there for the readAction retry); a genuine failure is
@@ -385,8 +394,8 @@ internal object HierarchyTreeWalker {
         // Build a synthetic DataContext with PSI_ELEMENT + PROJECT, then call
         // provider.getTarget(ctx). This delegates per-language pre-coercion (e.g.
         // walking up to the enclosing function, light-class conversion in Kotlin K1)
-        // to the IDE's own logic. Falls back to the raw element if getTarget returns
-        // null (rare, but defensive).
+        // to the IDE's own logic. Null when getTarget gives no target: the IDE action
+        // is disabled for such an element.
         val ctx = SimpleDataContext.builder()
             .add(CommonDataKeys.PROJECT, project)
             .add(CommonDataKeys.PSI_ELEMENT, element)
@@ -395,8 +404,9 @@ internal object HierarchyTreeWalker {
         val getTarget = runCatching {
             provider.javaClass.getMethod("getTarget", com.intellij.openapi.actionSystem.DataContext::class.java)
         }.getOrNull() ?: return element
-        val coerced = runCatching { getTarget.invoke(provider, ctx) as? PsiElement }.getOrNull()
-        return coerced ?: element
+        return runCatching { getTarget.invoke(provider, ctx) as? PsiElement }
+            .onFailure(::rethrowIfCancellation)
+            .getOrNull()
     }
 
     private fun createBrowserHeadless(provider: Any, target: PsiElement): Result<HierarchyBrowserBaseEx> {

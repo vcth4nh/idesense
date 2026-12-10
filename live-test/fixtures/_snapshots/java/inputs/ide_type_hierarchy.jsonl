@@ -16,3 +16,4 @@
 {"id":"hier-type-Shape-byname","tool":"ide_type_hierarchy","params":{"className":"demo.Shape"}}
 {"id":"hier-type-Shape.area-byname","tool":"ide_type_hierarchy","params":{"className":"demo.Shape.area"}}
 {"id":"hier-type-Square","tool":"ide_type_hierarchy","params":{"column":7,"file":"src/main/java/demo/Normal.java","line":65}}
+{"id":"hier-type-package-line-no-match","tool":"ide_type_hierarchy","params":{"column":1,"file":"src/main/java/demo/Normal.java","line":4}}

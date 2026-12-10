@@ -72,9 +72,11 @@ fails when this file is stale.
 | — | diagnostics-warnings | diagnostics | — |
 | — | file-structure-Normal | file_structure | — |
 | 1:4 | flow-to-Normal.java-comment | data_flow | `// Core fixture: a small shape hierarchy anchoring most definition, usage, and` |
+| 4:1 | hier-type-package-line-no-match | type_hierarchy | `package demo;` |
 | 11:11 | hier-type-Drawable | type_hierarchy | `interface Drawable {` |
 | 11:11 | usage-Drawable-interface | find_usages | `interface Drawable {` |
 | 12:12 | impls-Drawable.draw | find_implementations | `String draw();` |
+| 15:16 | hier-caller-Shape-decl | call_hierarchy | `abstract class Shape {` |
 | 15:16 | hier-sub-Shape | type_hierarchy | `abstract class Shape {` |
 | 15:16 | hier-type-Shape | type_hierarchy | `abstract class Shape {` |
 | 15:16 | hier-type-Shape-both | type_hierarchy | `abstract class Shape {` |
@@ -84,7 +86,9 @@ fails when this file is stale.
 | 18:21 | usage-area-libraries-scope | find_usages | `abstract double area();` |
 | 20:12 | hier-caller-describe | call_hierarchy | `String describe() {` |
 | 25:7 | explain-Circle-pos | explain_symbol | `class Circle extends Shape implements Drawable {` |
+| 25:7 | hier-caller-Circle-decl | call_hierarchy | `class Circle extends Shape implements Drawable {` |
 | 25:7 | hier-type-Circle | type_hierarchy | `class Circle extends Shape implements Drawable {` |
+| 26:26 | hier-caller-Circle.radius-decl | call_hierarchy | `private final double radius;` |
 | 28:5 | hier-caller-Circle-ctor | call_hierarchy | `Circle(double radius) {` |
 | 28:5 | usage-Circle-ctor | find_usages | `Circle(double radius) {` |
 | 33:12 | def-Circle.area-decl | find_definition | `double area() {` |
@@ -101,6 +105,7 @@ fails when this file is stale.
 | 65:7 | hier-super-Square-d1 | type_hierarchy | `class Square extends Rectangle {` |
 | 65:7 | hier-type-Square | type_hierarchy | `class Square extends Rectangle {` |
 | 66:19 | flow-from-Square.Square-side | data_flow | `Square(double side) {` |
+| 73:7 | hier-caller-ShapeCollection-decl | call_hierarchy | `class ShapeCollection {` |
 | 74:33 | usage-shapes-field | find_usages | `private final List<Shape> shapes = new ArrayList<>();` |
 | 80:12 | hier-callee-totalArea | call_hierarchy | `double totalArea() {` |
 | 80:12 | hier-callee-totalArea-d1 | call_hierarchy | `double totalArea() {` |
@@ -213,6 +218,8 @@ fails when this file is stale.
 | find-symbol-quirkLambda | find_symbol | `{"query":"quirkLambda"}` |
 | find-symbol-totalArea | find_symbol | `{"query":"totalArea"}` |
 | flow-from-Circle.radius-bysymbol | data_flow | `{"direction":"from_here","symbol":"demo.Circle#radius"}` |
+| hier-caller-Circle-bysymbol | call_hierarchy | `{"direction":"callers","symbol":"demo.Circle"}` |
+| hier-caller-Circle.radius-bysymbol | call_hierarchy | `{"direction":"callers","symbol":"demo.Circle#radius"}` |
 | hier-caller-Quirks.parse-bysymbol | call_hierarchy | `{"direction":"callers","symbol":"Quirks.parse"}` |
 | hier-caller-Quirks.parse-bysymbol-exact | call_hierarchy | `{"direction":"callers","symbol":"demo.Quirks#parse(java.lang.String, int)"}` |
 | hier-caller-Quirks.parse-bysymbol-qualified | call_hierarchy | `{"direction":"callers","symbol":"demo.Quirks#parse"}` |

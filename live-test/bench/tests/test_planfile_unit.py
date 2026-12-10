@@ -193,10 +193,11 @@ class TrackedPlansTest(unittest.TestCase):
 
     def test_wide_control_smoke_has_one_question_of_each_language_and_each_kind(self):
         keys = {n: qfiles.load_key(n) for n in self.wide_set()}
-        first = lambda lang, family: next(n for n in sorted(keys)
-                                          if (keys[n]["lang"], keys[n]["family"]) == (lang, family))
         smoke = self.plan("wide-control-smoke")
-        self.assertEqual([first(lang, family) for lang, family in zip(wide.LANGS, wide.FAMILIES)], smoke["questions"])
+        cells = [[n for n in sorted(keys) if (keys[n]["lang"], keys[n]["family"]) == cell]
+                 for cell in zip(wide.LANGS, wide.FAMILIES)]
+        named = lambda names: names if len(names) == 1 else [n for n in names if n in smoke["rule"]]
+        self.assertEqual([[q] for q in smoke["questions"]], [named(names) for names in cells])
         self.assertEqual(([{"arm": "C"}], [HAIKU], 1), (smoke["arms"], smoke["models"], smoke["runs"]))
         self.assertEqual(8, len(planfile.expand(smoke)))
 
