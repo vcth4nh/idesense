@@ -193,9 +193,11 @@ class TypeHierarchyTool : AbstractMcpTool() {
      * The error text of a failed walk. A position where the provider gives no class, for example on a
      * `package` or `import` line, gets the "no class" text: the IDE builds no hierarchy there (#443).
      */
-    private fun walkError(failure: Throwable, className: String?, default: String): String =
-        if (failure is NoHierarchyTargetException && className == null) NO_CLASS_AT_POSITION
-        else failure.message ?: default
+    private fun walkError(failure: Throwable, className: String?, default: String): String = when {
+        failure !is NoHierarchyTargetException -> failure.message ?: default
+        className == null -> NO_CLASS_AT_POSITION
+        else -> "No type hierarchy for '$className': the type hierarchy of this language does not accept this declaration."
+    }
 
     private fun resolveTargetElement(project: Project, arguments: JsonObject): PsiElement? {
         // file/line/column (works for all languages); className is resolved in doExecute
