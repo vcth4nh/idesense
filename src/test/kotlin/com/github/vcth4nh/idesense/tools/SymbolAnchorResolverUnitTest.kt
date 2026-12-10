@@ -32,6 +32,16 @@ class SymbolAnchorResolverUnitTest : TestCase() {
         assertEquals("200 or more matches, the first 10 are listed", ambiguous.matchCount)
     }
 
+    // A field and a method can have the same printed name: then only the position selects one (#448).
+    fun testCandidatesWithTheSameQualifiedNameAreMarked() {
+        val field = SymbolMatch(name = "key", qualifiedName = "demo.Verifier#key", kind = "FIELD", file = "demo/Verifier.java", line = 3, column = 12)
+        val method = field.copy(kind = "METHOD", line = 4)
+
+        assertTrue(SymbolResolution.Ambiguous(listOf(field, method)).hasSameQualifiedNames)
+        assertFalse(SymbolResolution.Ambiguous(candidates(2)).hasSameQualifiedNames)
+        assertFalse(SymbolResolution.Ambiguous(listOf(field.copy(qualifiedName = null), method.copy(qualifiedName = null))).hasSameQualifiedNames)
+    }
+
     private fun popupResult(vararg names: String) = PopupSearchResult(
         candidates = names.map { name -> PopupSearchCandidate(item = mockk<NavigationItem>(), fullName = name) },
         isQualifiedQuery = false,
@@ -104,6 +114,52 @@ class SymbolAnchorResolverUnitTest : TestCase() {
         assertEquals(
             listOf("mycrate::foo::Foo::new", "mycrate::foo::new"),
             keep("mycrate::Foo::new", true, "mycrate::foo::Foo::new", "mycrate::foo::new"),
+        )
+    }
+
+    // A Java member prints as `demo.Greeter#greet`. The query `demo.Greeter.greet` names it too (#447).
+    fun testADotBeforeTheMemberMatchesTheHashOfThePrintedName() {
+        assertEquals(
+            listOf("demo.Greeter#greet"),
+            keep("demo.Greeter.greet", true, "demo.LoudGreeter#greet", "demo.Greeter#greet"),
+        )
+    }
+
+    // A query with no parameter list names each overload of its class (#447).
+    fun testAQueryWithNoParameterListKeepsEachOverloadOfItsClass() {
+        assertEquals(
+            listOf("demo.Speaker#say(int)", "demo.Speaker#say(java.lang.String)"),
+            keep("demo.Speaker.say", true, "demo.Speaker#say(int)", "demo.LoudSpeaker#say", "demo.Speaker#say(java.lang.String)"),
+        )
+    }
+
+    // A Kotlin property prints as the name of its getter. The popup has compared the name `key`
+    // already, so the second comparison compares the owner only.
+    fun testTheSecondComparisonKeepsAMemberWhosePrintedNameEndsWithAnotherName() {
+        assertEquals(
+            listOf("demo.KVerifier#getKey", "demo.KVerifier#key"),
+            keep("demo.KVerifier.key", true, "demo.KVerifier#getKey", "demo.KVerifier#key", "demo.KVerifier2#key"),
+        )
+    }
+
+    // The second comparison runs only when no printed name equals the query.
+    fun testAnEqualNameWinsOverTheSecondComparison() {
+        assertEquals(listOf("a.B.c"), keep("a.B.c", true, "a.B#c", "a.B.c"))
+    }
+
+    // With no name in the second comparison either, all matches stay (#273).
+    fun testNoNameInTheSecondComparisonKeepsAllMatches() {
+        assertEquals(
+            listOf("demo.Greeter#greet", "demo.LoudGreeter#greet"),
+            keep("demo.Other.greet", true, "demo.Greeter#greet", "demo.LoudGreeter#greet"),
+        )
+    }
+
+    // The case counts in the second comparison too.
+    fun testTheSecondComparisonKeepsTheCase() {
+        assertEquals(
+            listOf("demo.greeter#greet", "demo.LoudGreeter#greet"),
+            keep("demo.Greeter.greet", true, "demo.greeter#greet", "demo.LoudGreeter#greet"),
         )
     }
 }

@@ -103,7 +103,7 @@ class TypeHierarchyTool : AbstractMcpTool() {
                     is SymbolResolution.Ambiguous -> return@suspendingReadAction createJsonResult(
                         SymbolCandidatesResult(
                             candidates = resolution.candidates,
-                            message = ErrorMessages.ambiguousSymbol(className, resolution.matchCount),
+                            message = ErrorMessages.ambiguousSymbol(className, resolution.matchCount, resolution.hasSameQualifiedNames),
                         )
                     )
                     SymbolResolution.NotFound -> return@suspendingReadAction createErrorResult(
