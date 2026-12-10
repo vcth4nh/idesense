@@ -21,6 +21,12 @@ The changelog of the older project, from before the rebrand to IdeSense, is in
 - `ide_find_super_methods` gives each super method in a chain of Java local classes. Before, it
   gave only the first one, because the methods of two local classes had the same key in the walk.
   The base methods that `ide_find_usages` searches for such a method are now complete too (#442).
+- A Java name with a parameter list selects a method, also when the class has a field with the
+  same name. Before, `demo.Verifier#key(java.lang.String)` selected the field `key`. A name without
+  a parameter list that a field and a method share now gives both as `candidates`. When two
+  candidates have the same `qualifiedName`, the message says so and asks for the position. A dotted
+  member name such as `demo.Greeter.greet` now keeps only the members of `demo.Greeter`. Before, it
+  also listed the members of other classes, for example `demo.LoudGreeter#greet` (#448, #447).
 
 ## [2.3.0] - 2026-12-09
 
