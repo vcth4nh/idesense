@@ -82,8 +82,14 @@ repository, and an entry here.
 - **`ide_call_hierarchy` limits.** The default depth is 3 (maximum 20). The tree holds at most 200
   nodes below the root, because a callers tree can hold thousands of nodes. The walk adds a node’s
   immediate children before expanding each branch in order. A cut sets
-  `truncated`, and the nodes after the cut show no children (`CallHierarchyTool`). `ide_type_hierarchy`
-  has a depth (default 5, maximum 20) and no node budget.
+  `truncated`, and the nodes after the cut show no children (`CallHierarchyTool`).
+- **`ide_type_hierarchy` limits.** The default depth is 5 (maximum 20). The `supertypes` tree holds
+  at most 200 nodes below the root, the limit of `ide_call_hierarchy`, and a cut sets `truncated`
+  in the same way. The Type Hierarchy window has no limit. The tool expands all levels in one call,
+  and each occurrence of a shared supertype gets its own supertypes, as in the window (#451). So a
+  lattice of interfaces gives a tree that doubles at each level. The `subtypes` list has no limit
+  (#281), and its walk expands each type one time (`TypeHierarchyTool`,
+  `HierarchyTreeWalker.MAX_NODES`).
 - **`ide_call_hierarchy` stops a recursion at the first repeat.** The walk gives no children to a
   node whose element is already on its own path from the root. Such a node has `children: null`
   (`HierarchyTreeWalker.walkRecursive`). The Java provider of the IDE has a rule of this kind
@@ -413,13 +419,18 @@ window. Code in `tools/navigation/hierarchy/`:
   builds the provider's browser, reflectively invokes the protected
   `createHierarchyTreeStructure(typeName, element)`, and walks the resulting
   `HierarchyNodeDescriptor` tree up to `maxDepth` and an optional node budget (`maxNodes`).
-  Type walks stop at a PSI element already visited. Call walks ask the language provider for the
-  children of each occurrence. The Call Hierarchy windows of IntelliJ IDEA (IU-263.7307.200) and
-  RustRover (RR-263.7307.313) both expanded a shared caller under each of two branches. For a
-  self-call, IDEA showed a leaf and RustRover allowed repeated expansion (#424). A call walk gives
-  no children to a node whose element is already on its own path from the root (see
-  "`ide_call_hierarchy` stops a recursion at the first repeat" in
+  The subtypes walk stops at a PSI element already visited: `ide_type_hierarchy` makes that tree
+  a flat list, and the list has all subtypes when each type is expanded one time. A later
+  occurrence of a type is still in the list, with no subtypes below it. Call walks and the
+  supertypes walk ask the language provider for the children of each occurrence. The Call Hierarchy windows of
+  IntelliJ IDEA (IU-263.7307.200) and RustRover (RR-263.7307.313) both expanded a shared caller
+  under each of two branches. For a self-call, IDEA showed a leaf and RustRover allowed repeated
+  expansion (#424). The Supertypes Hierarchy view of IntelliJ IDEA (IU-263.7307.200) showed a
+  shared supertype with its own supertypes under each of two branches (#451). A call walk or a
+  supertypes walk gives no children to a node whose element is already on its own path from the
+  root (see "`ide_call_hierarchy` stops a recursion at the first repeat" in
   [Where a tool differs from the IDE on purpose](#where-a-tool-differs-from-the-ide-on-purpose)).
+  For types, only code with an error has such a cycle.
   **Strategy I.**
 - **`BrowserBackedResolver`** (in the walker) — resolves each descriptor's logical
   element, preferring `descriptor.getEnclosingElement()` (the IDE's own "logical owner"

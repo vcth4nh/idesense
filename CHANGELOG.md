@@ -24,6 +24,12 @@ The changelog of the older project, from before the rebrand to IdeSense, is in
   `symbol`. Examples are a Java class that declares a constructor and a Kotlin interface. Before, the
   `symbol` of such a class gave the class with no calls. `ide_type_hierarchy` at a `package` or
   `import` line gives the error "No class found" (#443).
+- `ide_type_hierarchy` gives each occurrence of a supertype its own supertypes, as the Supertypes
+  Hierarchy of the IDE does. Before, a supertype that two branches share had its supertypes in the
+  first branch only, with no mark. A type that is already on its own path from the root gets no
+  supertypes. The `supertypes` tree holds at most 200 nodes below the root, as the tree of
+  `ide_call_hierarchy` does, and the result has the field `truncated`, which is `true` when this
+  limit cuts the tree. The `subtypes` list does not change (#451).
 - `ide_call_hierarchy` expands a shared caller or callee in each branch where it
   appears. Previously, one branch could stop early because another branch had already
   visited the same call. A recursion stops at the first repeat: a node whose method is

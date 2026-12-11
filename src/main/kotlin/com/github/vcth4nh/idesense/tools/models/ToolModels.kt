@@ -76,7 +76,9 @@ data class ReadFileResult(
 data class TypeHierarchyResult(
     val element: TypeElement,
     val supertypes: List<TypeElement>,
-    val subtypes: List<TypeElement>
+    val subtypes: List<TypeElement>,
+    // true = the node limit cut the supertypes tree; some nodes then show no supertypes although they have some.
+    val truncated: Boolean = false
 )
 
 @Serializable

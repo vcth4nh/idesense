@@ -18,7 +18,8 @@ internal object RustTypeHierarchyFallback {
         element: PsiElement,
         kind: HierarchyKind,
         scope: HierarchyScope,
-        maxDepth: Int
+        maxDepth: Int,
+        maxNodes: Int
     ): Result<HierarchyWalkResult> {
         if (!kind.isType) {
             return Result.failure(IllegalStateException("RustTypeHierarchyFallback called with non-type kind: $kind"))
@@ -32,13 +33,13 @@ internal object RustTypeHierarchyFallback {
             HierarchyKind.SUBTYPES -> data.subtypes
             else -> error("unreachable")  // guarded by isType check above
         }
-        rootDescriptor.setCachedChildren(
-            children
-                .mapNotNull { entry -> entry.psi?.let { SyntheticDescriptor(project, it) } }
-                .toTypedArray<Any>()
-        )
+        // One level only: the descriptors get no children of their own. The node limit cuts this level.
+        val descriptors = children.mapNotNull { entry -> entry.psi?.let { SyntheticDescriptor(project, it) } }
+        rootDescriptor.setCachedChildren(descriptors.take(maxNodes).toTypedArray<Any>())
         // Synthetic descriptors carry the right PSI element directly, so use the identity resolver.
-        return Result.success(HierarchyWalkResult(rootDescriptor, IdentityElementResolver))
+        return Result.success(
+            HierarchyWalkResult(rootDescriptor, IdentityElementResolver, truncated = descriptors.size > maxNodes)
+        )
     }
 
     /**
