@@ -121,8 +121,11 @@ class DataFlowTool : AbstractMcpTool() {
         const val DEFAULT_MAX_NODES = 200
         const val MAX_NODES_LIMIT = 1000
 
-        /** The walk stops after this time and gives the rows that it has. */
-        const val WALK_TIME_BUDGET_MS = 60_000L
+        /**
+         * The walk stops after this time and gives the rows that it has. The time is below the 60 second
+         * request limit that Claude Code has by default, so that the rows of a stopped walk reach the caller (#450).
+         */
+        const val WALK_TIME_BUDGET_MS = 45_000L
 
         private const val TO_HERE = "to_here"
         private const val FROM_HERE = "from_here"

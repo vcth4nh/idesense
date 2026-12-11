@@ -595,7 +595,7 @@ citations below are of intellij-community at the tag `idea/263.7307.200`
   read action (`StructureTreeModel` with `Invoker.forBackgroundThreadWithReadAction`,
   `platform/ui.tree/src/com/intellij/ui/tree/StructureTreeModel.java:70`).
 - **Limits.** `DataFlowTool.DEFAULT_MAX_NODES` (200), `MAX_NODES_LIMIT` (1000) and
-  `WALK_TIME_BUDGET_MS` (60 s); `maxDepth` has no default. The IDE has no limit: no class of the
+  `WALK_TIME_BUDGET_MS` (45 s); `maxDepth` has no default. The IDE has no limit: no class of the
   slicer has a depth limit or a node limit, and the window computes the children of a row on
   demand. A row that a limit stops gets `truncated` (`SliceTruncation`: `NODE_BUDGET`, `DEPTH`,
   `TIME`), and the note gives the count and the advice for each limit (`DataFlowTool.notes`).

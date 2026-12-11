@@ -14,6 +14,9 @@ The changelog of the older project, from before the rebrand to IdeSense, is in
   `ide_refactor_rename`, `ide_move_file`, `ide_sync_files`, `ide_install_plugin` and
   `ide_restart`; these tools have no annotation (#449).
 
+### Changed
+- The walk of `ide_data_flow` stops after 45 seconds, not after 60 seconds, and returns the rows that it has. Claude Code ends a request to an HTTP MCP server after 60 seconds by default, so a walk that stopped at 60 seconds returned its rows after the client had left (#450).
+
 ### Removed
 - The extension point `mcpTool` is removed. It had no effect, because no code read it (#456).
 
