@@ -49,7 +49,7 @@ class TypeHierarchyTool : AbstractMcpTool() {
         that two branches share has its own supertypes in each branch. The supertypes tree holds at
         most ${HierarchyTreeWalker.MAX_NODES} nodes below the root. Only this node limit sets truncated=true. If it cuts
         the tree, the nodes after that point show no supertypes, even if they have some. Then lower
-        maxDepth. The subtypes list has no node limit.
+        maxDepth. The subtypes list holds each subtype one time and has no node limit.
 
         Gotchas: requires smart mode. Languages: Java, Kotlin, Python, JS/TS, Go, PHP, Rust. Kotlin K2:
         direction=both/supertypes requires EDT context; may show empty for some Kotlin classes.
@@ -163,9 +163,16 @@ class TypeHierarchyTool : AbstractMcpTool() {
                 val subtypes = mutableListOf<TypeElement>()
                 if (subResult != null) {
                     val resolver = subResult.resolver
+                    // The list has no parent links, so it holds each type one time, at its first node (#467).
+                    // The key is the PSI element of the node, as in the visited set of the walk. The children
+                    // of a later node stay: the walk expands that node when the first node is at the depth limit.
+                    val listed = mutableSetOf<PsiElement>()
                     fun collectSubtypes(desc: HierarchyNodeDescriptor) {
-                        convertDescriptorToTypeElement(desc, resolver, recurseSupertypes = false, remainingDepth = 0)
-                            ?.let { subtypes.add(it) }
+                        val psi = desc.psiElement
+                        if (psi == null || listed.add(psi)) {
+                            convertDescriptorToTypeElement(desc, resolver, recurseSupertypes = false, remainingDepth = 0)
+                                ?.let { subtypes.add(it) }
+                        }
                         desc.cachedChildren
                             ?.filterIsInstance<HierarchyNodeDescriptor>()
                             ?.forEach { collectSubtypes(it) }
