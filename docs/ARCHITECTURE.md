@@ -24,7 +24,7 @@ The "verified against" column cites the exact call site so a future reader can r
 | `ide_data_flow` | `SliceLanguageSupportProvider` of EP `com.intellij.lang.sliceProvider` → `SliceRootNode`/`SliceNode` walk (`SliceManager.createToolWindow` equivalence; Analyze Data Flow to Here / from Here) | `DataFlowTool.kt` / `SliceTreeWalker.kt` |
 | `ide_file_structure` | EP: `LanguageStructureViewBuilder` → `TreeModelWrapper` + `SmartTreeStructure` (Structure view) | `FileStructureTool.kt` |
 | `ide_read_file` | none — `PsiUtils.resolveVirtualFileAnywhere` / `PsiManager.findFile` (VFS + PSI) | `ReadFileTool.kt` |
-| `ide_diagnostics` | multiple: `DaemonCodeAnalyzerEx` (open files) + `CodeSmellDetector` (closed files) + `BuildDiagnosticsCacheService` + `TestResultsCollector` | `GetDiagnosticsTool.kt` / `DiagnosticsAnalysisService.kt` |
+| `ide_diagnostics` | multiple: `DaemonCodeAnalyzerEx` (open files) + `CodeSmellDetector` (closed files) + language backend diagnostics for closed files + `BuildDiagnosticsCacheService` + `TestResultsCollector` | `GetDiagnosticsTool.kt` / `DiagnosticsAnalysisService.kt` |
 | `ide_explain_symbol` | composes: anchor via `SymbolAnchorResolver`; quick doc via `DocumentationManager`, else `PsiDocumentationTargetProvider.EP_NAME`; facets via `SuperMethodsProvider` EP + `DefinitionsScopedSearch` + `FindUsagesHandlerSearch` + optional `DiagnosticsAnalysisService` | `ExplainSymbolTool.kt` / `SymbolAnchorResolver.kt` |
 | `ide_index_status` | service: `DumbService.getInstance(project).isDumb` | `GetIndexStatusTool.kt` |
 | `ide_sync_files` | none — `VfsUtil.markDirtyAndRefresh` + `LocalFileSystem` + `PsiDocumentManager.commitAllDocuments` | `SyncFilesTool.kt` / `AbstractMcpTool.kt` (`commitDocuments`) |
@@ -32,6 +32,43 @@ The "verified against" column cites the exact call site so a future reader can r
 | `ide_restart` | none — `ApplicationManagerEx.getApplicationEx().restart(true)` (scheduled via `AppExecutorUtil`) | `RestartIdeTool.kt` |
 | `ide_refactor_rename` | `RenameProcessor` + `RenamePsiElementProcessor` EP + `AutomaticRenamerFactory` EP iteration | `RenameSymbolTool.kt` |
 | `ide_move_file` | `MoveFilesOrDirectoriesProcessor` (delegates to `MoveFileHandler` EP per language; PHP class files route through PhpStorm's class-move processor) | `MoveFileTool.kt` |
+
+### C/C++ in CLion Nova
+
+CLion Nova returns `ProtocolNavigationItem` from Go to Class and Go to Symbol. Its own text
+offset defaults to zero. `NovaSearchItemProvider` takes the name, qualified name and symbol
+icon from `SearchItemData` and asks the backend for the declaration range used by the search
+preview (`RiderPreviewPrimaryUsageFinder`, `intellij.rider.rdclient.dotnet.jar`, CL-262.8665.321).
+An unavailable preview leaves the line and column null. Nova shares a session between searches of
+the same kind. In that jar, `RdDotnetGotoSession.requestNamesBlockingAndCacheGotoResults` cancels
+an overlapping request and returns an empty list for the cancelled search. Go to Class and Go to
+Symbol also share a navigation-item cache (`RdNavItemsCacheInstance`, CL-263.8311.200). IdeSense
+runs one popup search at a time per Nova project and keeps its model alive until it has read the
+preview ranges.
+
+For position-based C/C++ analysis, `NovaBackend` sends the file and UTF-16 coordinates through
+the project's RD solution. CLion loads `IdeSense.Nova.dll` from the plugin's `dotnet` directory
+(`ReSharperProcess.getDotNetPluginsXmlDescriptor`, CL-262.8665.321). `NovaHost` obtains the
+ReSharper document and runs the request in a committed, cancellable PSI read. A unique name
+from Go to Symbol enters the same path at its search-preview position.
+
+`NovaDefinition` uses `CppDeclarationSearch`, the navigation request behind Ctrl+B. `NovaUsages`
+uses `SearchDeclaredElementUsagesRequest`, the request built by CLion's
+`CppFindUsagesContextSearch`. `NovaExplanation` renders Quick Documentation with
+`IQuickDocService` and obtains bases and implementations from `CppContextSearchUtil`.
+These services are in `JetBrains.ReSharper.Feature.Services.dll` and
+`JetBrains.ReSharper.Feature.Services.Cpp.dll` in CL-262.8665.321.
+
+For closed C/C++ files,
+`NovaFileDiagnostics` calls `RadInspection.runBackendSession` with the file's project model ID,
+as CLion's `CLionAnalysisToolset.get_file_problems` does (`intellij.clion.mcp.nova.jar`, same build).
+
+In CL-263.8311.200, `DocumentKeyedProtocolStructureViewModel` in `intellij.rd.client.jar` requests
+an outline for the specified file and notifies its model listeners when the request completes.
+`NovaFileStructure` waits for that notification before reading the Structure tree. It gets each
+member's name position from `ProtocolFileStructureFakePsiElement.declarationRange`. CL-262.8665.321
+has no file-specific structure model. The optional module loads the Nova adapters only when their
+CLion dependencies are present.
 
 ## Where a tool differs from the IDE on purpose
 

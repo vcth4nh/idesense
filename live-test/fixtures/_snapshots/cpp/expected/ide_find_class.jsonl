@@ -1,0 +1,2 @@
+{"id":"find-class-Rectangle-lang-cpp","result":{"classes":[{"column":8,"file":"rectangle.c","kind":"STRUCT","line":2,"name":"Rectangle","qualifiedName":"Rectangle"}],"query":"Rectangle"}}
+{"id":"find-class-Square","result":{"classes":[{"column":7,"file":"square.cpp","kind":"CLASS","line":2,"name":"Square","qualifiedName":"Square"}],"query":"Square"}}

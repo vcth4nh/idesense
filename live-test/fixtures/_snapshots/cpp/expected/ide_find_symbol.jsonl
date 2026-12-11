@@ -1,0 +1,3 @@
+{"id":"find-symbol-Square.Square-lang-cpp","result":{"query":"Square::Square","symbols":[{"column":14,"file":"square.cpp","kind":"CONSTRUCTOR","line":4,"name":"Square","qualifiedName":"Square::Square"}]}}
+{"id":"find-symbol-Square.area-qualified","result":{"query":"Square::area","symbols":[{"column":9,"file":"square.cpp","kind":"METHOD","line":6,"name":"area","qualifiedName":"Square::area"}]}}
+{"id":"find-symbol-rectangle_area","result":{"query":"rectangle_area","symbols":[{"column":5,"file":"rectangle.c","kind":"FUNCTION","line":7,"name":"rectangle_area","qualifiedName":"rectangle_area"}]}}

@@ -192,9 +192,9 @@ class DiagnosticsAnalysisService(private val project: Project) {
         maxProblems: Int,
         timeoutMs: Long
     ): FileAnalysisResult? {
-        val highlights = withTimeoutOrNull(timeoutMs) {
+        val (highlights, backendProblems) = withTimeoutOrNull(timeoutMs) {
             val overrideRunner = openFileAnalysisOverride
-            if (overrideRunner != null) {
+            val editorHighlights = if (overrideRunner != null) {
                 overrideRunner(
                     OpenFileAnalysisRequest(
                         filePath = fileContext.filePath,
@@ -207,6 +207,11 @@ class DiagnosticsAnalysisService(private val project: Project) {
             } else {
                 refreshOpenEditorHighlights(fileContext, minSeverity)
             }
+            val backend = ClosedFileDiagnosticsProvider.EP.forLanguage(fileContext.psiFile.language)
+            val backendProblems = if (backend?.includeOpenFiles == true) {
+                backend.analyze(fileContext.psiFile, fileContext.document)
+            } else emptyList()
+            editorHighlights to backendProblems
         } ?: return null
 
         return FileAnalysisResult(
@@ -218,7 +223,7 @@ class DiagnosticsAnalysisService(private val project: Project) {
                         startOffset = highlight.startOffset,
                         endOffset = highlight.endOffset
                     )
-                },
+                } + backendProblems.map { it.toProblemSpan() },
                 filePath = fileContext.filePath,
                 document = fileContext.document,
                 severity = severity,
@@ -241,9 +246,10 @@ class DiagnosticsAnalysisService(private val project: Project) {
         maxProblems: Int,
         timeoutMs: Long
     ): FileAnalysisResult? {
+        val backend = ClosedFileDiagnosticsProvider.EP.forLanguage(fileContext.psiFile.language)
         val codeSmells = withTimeoutOrNull(timeoutMs) {
             val overrideRunner = closedFileAnalysisOverride
-            if (overrideRunner != null) {
+            val batch = if (overrideRunner != null) {
                 overrideRunner(
                     ClosedFileAnalysisRequest(
                         filePath = fileContext.filePath,
@@ -262,9 +268,10 @@ class DiagnosticsAnalysisService(private val project: Project) {
                     )
                 }
             }
+            if (backend == null) batch else backend.analyze(fileContext.psiFile, fileContext.document) + batch
         } ?: return null
 
-        val closedFileMessage = if (severity == "errors") {
+        val closedFileMessage = if (severity == "errors" || backend != null) {
             null
         } else {
             "Closed-file diagnostics use public batch analysis; weak warnings are only available when the file is open in an editor."
@@ -272,15 +279,7 @@ class DiagnosticsAnalysisService(private val project: Project) {
 
         return FileAnalysisResult(
             problems = toProblemInfoList(
-                spans = codeSmells.map { smell ->
-                    val range = smell.textRange
-                    ProblemSpan(
-                        message = smell.description ?: "Unknown problem",
-                        severity = smell.severity,
-                        startOffset = range.startOffset,
-                        endOffset = range.endOffset
-                    )
-                },
+                spans = codeSmells.map { it.toProblemSpan() },
                 filePath = fileContext.filePath,
                 document = fileContext.document,
                 severity = severity,
@@ -427,6 +426,13 @@ class DiagnosticsAnalysisService(private val project: Project) {
             else -> HighlightSeverity.WEAK_WARNING
         }
     }
+
+    private fun CodeSmellInfo.toProblemSpan() = ProblemSpan(
+        message = description ?: "Unknown problem",
+        severity = severity,
+        startOffset = textRange.startOffset,
+        endOffset = textRange.endOffset,
+    )
 
     private fun toProblemInfoList(
         spans: List<ProblemSpan>,

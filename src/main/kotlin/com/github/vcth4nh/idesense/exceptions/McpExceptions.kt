@@ -23,6 +23,10 @@ class InvalidParamsException(message: String) :
 class InternalErrorException(message: String) :
     McpException(message, JsonRpcErrorCodes.INTERNAL_ERROR, "internal_error")
 
+/** A tool could not answer a valid analysis request (the same wire error as createErrorResult). */
+class ToolAnalysisException(message: String) :
+    McpException(message, JsonRpcErrorCodes.INTERNAL_ERROR, "tool_error")
+
 class IndexNotReadyException(message: String) :
     McpException(message, JsonRpcErrorCodes.INDEX_NOT_READY, "index_not_ready")
 

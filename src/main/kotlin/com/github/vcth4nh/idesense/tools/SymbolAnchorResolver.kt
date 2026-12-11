@@ -4,8 +4,10 @@ import com.github.vcth4nh.idesense.constants.ErrorMessages
 import com.github.vcth4nh.idesense.handlers.BuiltInSearchScope
 import com.github.vcth4nh.idesense.handlers.BuiltInSearchScopeResolver
 import com.github.vcth4nh.idesense.handlers.PopupFaithfulSymbolSearch
+import com.github.vcth4nh.idesense.handlers.withPopupSearch
 import com.github.vcth4nh.idesense.handlers.PopupSearchResult
 import com.github.vcth4nh.idesense.handlers.SameNameSymbolOrder
+import com.github.vcth4nh.idesense.handlers.SearchItemProvider
 import com.github.vcth4nh.idesense.handlers.SymbolData
 import com.github.vcth4nh.idesense.handlers.SymbolDataConverter
 import com.github.vcth4nh.idesense.tools.models.SymbolMatch
@@ -23,6 +25,10 @@ import java.lang.reflect.InvocationTargetException
 /** Outcome of [SymbolAnchorResolver.resolve]. */
 internal sealed interface SymbolResolution {
     data class Resolved(val element: PsiElement) : SymbolResolution
+    data class SearchLocation(val symbol: String, val language: String, val position: SemanticPosition?) : SymbolResolution {
+        val message = "This tool cannot analyze the $language declaration of '$symbol' from its search location."
+    }
+
     /**
      * [candidates] holds the first matches. [totalMatches] is the number of all matches, or a
      * minimum when [searchWasCut] says that the search stopped at its limit.
@@ -134,26 +140,39 @@ internal object SymbolAnchorResolver {
                 javaMethodByParameterList(project, symbol)?.let { return it }
             }
             sameNameDeclarations(exact, symbol, project, scope)?.let { return it }
-            return SymbolResolution.Resolved(exact)
+            return declaration(exact, symbol)
         }
 
-        val popup = exactCaseFirst { ignoreCase ->
-            PopupFaithfulSymbolSearch.searchExactName(project, symbol, scope, MAX_EXACT_MATCHES, ignoreCase)
-        }
-        val matches = popup.candidates
-            .mapNotNull { candidate ->
-                val data = SymbolDataConverter.convert(candidate.item, project, scope) ?: return@mapNotNull null
-                val element = candidate.item as? PsiElement ?: extractPsiElement(candidate.item) ?: return@mapNotNull null
-                Match(element, data)
+        return withPopupSearch(project) { disposable ->
+            val popup = exactCaseFirst { ignoreCase ->
+                PopupFaithfulSymbolSearch.searchExactName(project, symbol, scope, MAX_EXACT_MATCHES, ignoreCase, disposable)
             }
-            .distinctBy { "${it.data.file}:${it.data.line}:${it.data.column}:${it.data.name}" }
-            .let { keepExactQualifiedName(it, symbol, popup.isQualifiedQuery) { match -> match.data.qualifiedName } }
+            val matches = popup.candidates
+                .mapNotNull { candidate ->
+                    val data = SymbolDataConverter.convert(candidate.item, project, scope) ?: return@mapNotNull null
+                    val element = candidate.item as? PsiElement ?: extractPsiElement(candidate.item) ?: return@mapNotNull null
+                    Match(element, data)
+                }
+                .distinctBy { it.data.searchKey() }
+                .let { keepExactQualifiedName(it, symbol, popup.isQualifiedQuery) { match -> match.data.qualifiedName } }
 
-        return when (matches.size) {
-            0 -> SymbolResolution.NotFound
-            1 -> SymbolResolution.Resolved(matches.single().element)
-            else -> ambiguous(matches, searchWasCut = popup.candidates.size >= MAX_EXACT_MATCHES)
+            when (matches.size) {
+                0 -> SymbolResolution.NotFound
+                1 -> matches.single().let { declaration(it.element, symbol, it.data) }
+                else -> ambiguous(matches, searchWasCut = popup.candidates.size >= MAX_EXACT_MATCHES)
+            }
         }
+    }
+
+    private fun declaration(element: PsiElement, symbol: String, matched: SymbolMatch? = null): SymbolResolution {
+        val provider = SearchItemProvider.forItem(element)
+        if (provider?.shortName(element) != null) {
+            val match = matched ?: provider.match(element)
+            val source = element.containingFile
+            val position = source.virtualFile?.let { SemanticPosition.from(it, match?.line, match?.column) }
+            return SymbolResolution.SearchLocation(symbol, source.language.displayName, position)
+        }
+        return SymbolResolution.Resolved(element)
     }
 
     /**
@@ -263,16 +282,7 @@ internal object SymbolAnchorResolver {
 
     private fun ambiguous(matches: List<Match>, searchWasCut: Boolean = false): SymbolResolution.Ambiguous =
         SymbolResolution.Ambiguous(
-            candidates = SameNameSymbolOrder.sort(matches) { match -> match.data }.take(MAX_CANDIDATES).map { match ->
-                SymbolMatch(
-                    name = match.data.name,
-                    qualifiedName = match.data.qualifiedName,
-                    kind = match.data.kind,
-                    file = match.data.file,
-                    line = match.data.line,
-                    column = match.data.column,
-                )
-            },
+            candidates = SameNameSymbolOrder.sort(matches) { it.data }.take(MAX_CANDIDATES).map { it.data },
             totalMatches = matches.size,
             searchWasCut = searchWasCut,
         )

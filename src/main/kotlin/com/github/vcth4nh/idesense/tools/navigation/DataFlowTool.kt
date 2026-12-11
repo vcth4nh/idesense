@@ -343,6 +343,7 @@ class DataFlowTool : AbstractMcpTool() {
                     )
                 )
             )
+            is SymbolResolution.SearchLocation -> return Outcome.Failed(createErrorResult(resolution.message))
             SymbolResolution.NotFound -> return Outcome.Failed(
                 createErrorResult(ErrorMessages.symbolNotFound(symbol))
             )

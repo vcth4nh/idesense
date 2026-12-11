@@ -125,6 +125,7 @@ class CallHierarchyTool : AbstractMcpTool() {
                             message = resolution.message(anchor.symbol),
                         )
                     )
+                    is SymbolResolution.SearchLocation -> return@suspendingReadAction createErrorResult(resolution.message)
                     SymbolResolution.NotFound -> return@suspendingReadAction createErrorResult(ErrorMessages.symbolNotFound(anchor.symbol))
                 }
                 is SymbolAnchor.ByPosition -> {

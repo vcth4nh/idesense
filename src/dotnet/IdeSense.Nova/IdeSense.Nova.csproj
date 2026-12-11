@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net472</TargetFramework>
+    <LangVersion>12.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <NovaBuild>262.0.20260722.31926</NovaBuild>
+    <PlatformBuild>262.0.20260721.215923</PlatformBuild>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- CLion supplies the implementation. Fetch only the assemblies needed at compile time. -->
+    <PackageDownload Include="JetBrains.Rider.Rider.Backend;JetBrains.Platform.RdProtocol;JetBrains.Psi.Features.Core;JetBrains.Psi.Features.Cpp.Src.Core;JetBrains.Platform.Core.Ide;JetBrains.Platform.Core.Text" Version="[$(NovaBuild)]" />
+    <PackageDownload Include="JetBrains.Platform.Core.Shell" Version="[$(PlatformBuild)]" />
+    <PackageReference Include="JetBrains.RdFramework" Version="2026.2.5" PrivateAssets="all" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <Reference Include="$(NuGetPackageRoot)/jetbrains.rider.rider.backend/$(NovaBuild)/DotFiles/Rider.Backend.dll" Private="false" />
+    <Reference Include="$(NuGetPackageRoot)/jetbrains.platform.rdprotocol/$(NovaBuild)/DotFiles/JetBrains.Platform.RdProtocol.dll" Private="false" />
+    <Reference Include="$(NuGetPackageRoot)/jetbrains.psi.features.core/$(NovaBuild)/DotFiles/JetBrains.ReSharper*.dll" Private="false" />
+    <Reference Include="$(NuGetPackageRoot)/jetbrains.psi.features.cpp.src.core/$(NovaBuild)/DotFiles/JetBrains.ReSharper*.dll" Private="false" />
+    <Reference Include="$(NuGetPackageRoot)/jetbrains.platform.core.ide/$(NovaBuild)/DotFiles/JetBrains.Platform*.dll" Private="false" />
+    <Reference Include="$(NuGetPackageRoot)/jetbrains.platform.core.text/$(NovaBuild)/DotFiles/JetBrains.Platform*.dll" Private="false" />
+    <Reference Include="$(NuGetPackageRoot)/jetbrains.platform.core.shell/$(PlatformBuild)/DotFiles/JetBrains.Platform*.dll" Private="false" />
+  </ItemGroup>
+</Project>

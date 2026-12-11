@@ -206,6 +206,8 @@ def wait_until(check: Callable[[], str | None], timeout_s: float, poll_s: float 
 
 
 FLEET_FIXTURES_ENV = "LIVE_TEST_FLEET_FIXTURES"
+# These fixtures run on request. The fleet does not keep their IDEs open.
+STANDALONE_FIXTURE_PORTS = {"cpp": 29177}
 
 
 def fleet_fixtures_root(root: Path, environ: Mapping[str, str] = os.environ) -> Path:
@@ -1195,7 +1197,7 @@ def main() -> int:
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
             "Examples:\n"
-            "  ./run.py                          # diff every language\n"
+            "  ./run.py                          # diff every fleet fixture\n"
             "  ./run.py --bless                  # rewrite expected/<tool>.jsonl\n"
             "  ./run.py --language java          # one language\n"
             "  ./run.py --tool ide_find_definition\n"
@@ -1311,6 +1313,8 @@ def main() -> int:
                 return 2
 
     langs = discover_languages(root, args.language) if with_fixtures else []
+    if not offline and args.language is None:
+        langs = [lang for lang in langs if lang not in STANDALONE_FIXTURE_PORTS]
     if with_fixtures and not langs:
         print(f"No fixtures found in {root}", file=sys.stderr)
         if not with_products:
@@ -1351,7 +1355,7 @@ def main() -> int:
             if args.url:
                 url = args.url
             else:
-                port = PORT_BY_LANG.get(lang)
+                port = PORT_BY_LANG.get(lang, STANDALONE_FIXTURE_PORTS.get(lang))
                 if port is None:
                     print(f"No port mapped for language '{lang}'", file=sys.stderr)
                     return 1
