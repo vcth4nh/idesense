@@ -128,6 +128,9 @@ product again in a new IDE process. `idea.log` of that start has these facts:
 ## Setup
 
 Run `bootstrap.sh`. It needs mise.
+The script also fetches the sources jar of each library (the task `resolveSourcesForIde` of
+`resolve-dependencies.init.gradle`), so one run also repairs the product after a loss of the
+Gradle cache (see "Troubleshooting" in `live-test/README.md`).
 
 - The script runs the Gradle wrapper on the JDK 25 of mise with `--no-daemon`,
   `--no-configuration-cache`, `--no-build-cache`, `--no-scan`, `--max-workers=4` and

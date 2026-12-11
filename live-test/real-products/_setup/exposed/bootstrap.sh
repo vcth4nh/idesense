@@ -24,7 +24,7 @@ fi
 # buildSrc leaves no Kotlin daemon behind.
 (cd "$product" && JAVA_HOME="$jdk" ./gradlew --no-daemon --no-configuration-cache -q \
   "-Dorg.gradle.jvmargs=-Xmx1g -Dfile.encoding=UTF-8" -Pkotlin.compiler.execution.strategy=in-process \
-  -I "$here/resolve-dependencies.init.gradle" resolveDependenciesForIde)
+  -I "$here/resolve-dependencies.init.gradle" resolveDependenciesForIde resolveSourcesForIde)
 # The Gradle JVM of IntelliJ: "#GRADLE_LOCAL_JAVA_HOME" in gradle.xml takes java.home of
 # .gradle/config.properties (GradleLocalPropertiesFile, intellij.gradle.jar). This file
 # follows the JDK path of this machine, so the script writes it each time.

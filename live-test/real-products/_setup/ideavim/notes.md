@@ -119,6 +119,9 @@ scans ended 16 s after the restart call. The rows ran with no new sync.
 
 Run `bootstrap.sh`. It needs mise and a JetBrains Runtime 21 in `~/.jdks` (see
 "Requirements").
+The script also fetches the sources jar of each library (the task `resolveSourcesForIde` of
+`resolve-dependencies.init.gradle`), so one run also repairs the product after a loss of the
+Gradle cache (see "Troubleshooting" in `live-test/README.md`).
 
 - The JDK of Gradle. The root `build.gradle.kts` stops the build unless Gradle runs on a JDK 21
   (`currentJavaVersion != javaVersion`). The script installs `openjdk-21.0.2` with mise (user

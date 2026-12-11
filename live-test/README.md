@@ -789,6 +789,16 @@ rule "Mimic the IDE" in the root [AGENTS.md](../AGENTS.md)).
   paths in the Gradle cache. Seen on IntelliJ IDEA 2026.2 and 2026.3: the IDE used the files
   again after about 30 s of indexing, with no restart. Wait until `ide_index_status` shows no
   dumb mode before the run.
+- **The canary rows of a Gradle product differ after a loss of the Gradle cache, or a
+  definition into a library gives a `.class` file where the expected row has a `.java` or
+  `.kt` file** (for example `LoggerFactory.class` for `LoggerFactory.java` in the product
+  `exposed`) — the product lost the class jars or the sources jars of its libraries in
+  `~/.gradle/caches/modules-2`. The first Gradle sync of the IDE downloaded the sources jars.
+  A later start of the IDE did not download them again (seen with `exposed`). Run the
+  `bootstrap.sh` of the product: it resolves the class jars and fetches the sources jars
+  again. Seen on IntelliJ IDEA 2026.3 with the products `exposed`, `ideavim` and
+  `spring-framework`: the IDE used the files again with no restart. Run the product after the
+  bootstrap has ended: a row that ran during the download failed.
 - **Kotlin rows fail after an IDE restart with empty results (`"classes": []`,
   `"qualifiedName": null`), and `idea.log` has `Initial load of project-level (project=kotlin)
   libraries. There are 0 libraries to load.`** — the Kotlin fixture lost its Gradle model. The

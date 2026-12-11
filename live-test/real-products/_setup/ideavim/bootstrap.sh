@@ -33,7 +33,8 @@ tracked_state() {
 before=$(tracked_state)
 (cd "$product" && JAVA_HOME="$jdk" ./gradlew --no-daemon --no-configuration-cache -q \
   "-Dorg.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8" \
-  -I "$here/resolve-dependencies.init.gradle" resolveDependenciesForIde :vim-engine:generateGrammarSource)
+  -I "$here/resolve-dependencies.init.gradle" resolveDependenciesForIde resolveSourcesForIde \
+  :vim-engine:generateGrammarSource)
 if [ "$(tracked_state)" != "$before" ]; then
   echo "bootstrap changed a tracked file" >&2; exit 1
 fi
