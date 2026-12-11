@@ -20,7 +20,7 @@ import kotlinx.serialization.json.put
  * The supertypes tree of ide_type_hierarchy gives each occurrence of a type its own supertypes, as
  * the Supertypes Hierarchy view of the IDE does (#451). A type that is already on its own path from
  * the root gets no supertypes, and the tree holds at most the node limit below the root. The
- * subtypes walk does not change: it expands each type one time.
+ * subtypes walk expands each type one time, and the flat subtypes list holds each type one time (#467).
  */
 class TypeHierarchySharedSupertypeTest : BasePlatformTestCase() {
 
@@ -73,17 +73,48 @@ class TypeHierarchySharedSupertypeTest : BasePlatformTestCase() {
     }
 
     // The IDE tree shows SharedBoth with its child SharedSub below SharedLeft and again below
-    // SharedRight. The subtypes walk expands each type one time, so SharedSub is in the list one time.
-    // The second SharedBoth is a node with no children, and the flat list holds it too. The order of
-    // the branches changes from run to run, so the names are sorted.
-    fun testSubtypesWalkExpandsASharedSubtypeOneTime() {
+    // SharedRight. The flat list holds each subtype one time, in the depth-first order of the walk
+    // (#467). The order of the two branches changes from run to run, so both orders pass.
+    fun testSubtypesListHoldsEachSubtypeOneTime() {
         val call = call("demo.SharedRoot", "subtypes")
 
-        assertEquals(
-            call.text,
-            listOf("SharedBase", "SharedBoth", "SharedBoth", "SharedLeft", "SharedRight", "SharedSub"),
-            call.result.subtypes.map(::nameOf).sorted(),
-        )
+        assertDepthFirstWithEachTypeOneTime(call, "SharedBase", "SharedLeft", "SharedRight", "SharedBoth", "SharedSub")
+    }
+
+    fun testKotlinSubtypesListHoldsEachSubtypeOneTime() {
+        myFixture.addFileToProject("kdemo/Shared.kt", """
+            package kdemo
+            interface KSharedRoot
+            interface KSharedBase : KSharedRoot
+            interface KSharedLeft : KSharedBase
+            interface KSharedRight : KSharedBase
+            open class KSharedBoth : KSharedLeft, KSharedRight
+            class KSharedSub : KSharedBoth()
+        """.trimIndent())
+        IndexingTestUtil.waitUntilIndexesAreReady(project)
+
+        val call = call("kdemo.KSharedRoot", "subtypes")
+
+        assertDepthFirstWithEachTypeOneTime(call, "KSharedBase", "KSharedLeft", "KSharedRight", "KSharedBoth", "KSharedSub")
+    }
+
+    // With maxDepth 2, DepthBoth below DepthMid is at the depth limit: the walk does not expand it and
+    // expands DepthBoth below DepthRoot. When the node below DepthMid comes first, the list holds that
+    // node and still holds DepthSub, the child of the later node. The order of the branches changes
+    // from run to run, so the names are sorted.
+    fun testSubtypesListKeepsTheChildrenOfALaterNodeOfAType() {
+        myFixture.addFileToProject("demo/Depth.java", """
+            package demo;
+            interface DepthRoot {}
+            interface DepthMid extends DepthRoot {}
+            class DepthBoth implements DepthRoot, DepthMid {}
+            class DepthSub extends DepthBoth {}
+        """.trimIndent())
+        IndexingTestUtil.waitUntilIndexesAreReady(project)
+
+        val call = call("demo.DepthRoot", "subtypes", maxDepth = 2)
+
+        assertEquals(call.text, listOf("DepthBoth", "DepthMid", "DepthSub"), call.result.subtypes.map(::nameOf).sorted())
     }
 
     // Code with an error can have a cycle of types. The Java supertypes tree of the platform gives the
@@ -128,11 +159,11 @@ class TypeHierarchySharedSupertypeTest : BasePlatformTestCase() {
 
     private class Call(val text: String, val result: TypeHierarchyResult, val truncated: Boolean?)
 
-    private fun call(className: String, direction: String): Call = runBlocking {
+    private fun call(className: String, direction: String, maxDepth: Int = 20): Call = runBlocking {
         val result = TypeHierarchyTool().execute(project, buildJsonObject {
             put("className", className)
             put("direction", direction)
-            put("maxDepth", 20)
+            put("maxDepth", maxDepth)
         })
         val text = (result.content.single() as ContentBlock.Text).text
         assertFalse(text, result.isError)
@@ -141,6 +172,17 @@ class TypeHierarchySharedSupertypeTest : BasePlatformTestCase() {
     }
 
     private fun nameOf(node: TypeElement): String = node.qualifiedName?.substringAfterLast('.') ?: node.name
+
+    /**
+     * The subtypes of [base] are [left] and [right], and both have the subtype [both], which has the
+     * subtype [sub]. The list holds each type one time, in the depth-first order of the walk.
+     */
+    private fun assertDepthFirstWithEachTypeOneTime(call: Call, base: String, left: String, right: String, both: String, sub: String) {
+        val names = call.result.subtypes.map(::nameOf)
+        val leftFirst = listOf(base, left, both, sub, right)
+        val rightFirst = listOf(base, right, both, sub, left)
+        assertTrue("$names\n${call.text}", names == leftFirst || names == rightFirst)
+    }
 
     /** Each path from [node] to a node with no supertypes. */
     private fun paths(node: TypeElement): List<String> {

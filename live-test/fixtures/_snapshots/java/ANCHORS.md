@@ -227,6 +227,7 @@ fails when this file is stale.
 | hier-caller-Shape.area-bysymbol | call_hierarchy | `{"direction":"callers","maxDepth":2,"symbol":"demo.Shape.area"}` |
 | hier-caller-Verifier.key-method-bysymbol | call_hierarchy | `{"direction":"callers","symbol":"demo.Verifier#key(java.lang.String)"}` |
 | hier-caller-noSuchFunction-bysymbol | call_hierarchy | `{"direction":"callers","symbol":"noSuchFunction"}` |
+| hier-sub-SharedRoot-byname | type_hierarchy | `{"className":"demo.SharedRoot","direction":"subtypes"}` |
 | hier-super-SharedBoth-byname | type_hierarchy | `{"className":"demo.SharedBoth","direction":"supertypes"}` |
 | hier-type-Shape-byname | type_hierarchy | `{"className":"demo.Shape"}` |
 | hier-type-Shape.area-byname | type_hierarchy | `{"className":"demo.Shape.area"}` |

@@ -127,6 +127,14 @@ repository, and an entry here.
   lattice of interfaces gives a tree that doubles at each level. The `subtypes` list has no limit
   (#281), and its walk expands each type one time (`TypeHierarchyTool`,
   `HierarchyTreeWalker.MAX_NODES`).
+- **`ide_type_hierarchy`: the `subtypes` list.** The Subtypes Hierarchy view of the IDE shows a
+  tree. The tool gives `subtypes` as one flat list, and an entry has no link to its parent. The flat
+  form comes from the first version of the tool, and the decision of #467 keeps it. A tree, choice 4
+  of that issue, changes the shape of the result for each caller and needs a node limit (#281).
+  When two branches share a subtype, the view shows it below each branch, each time with its own
+  subtypes (#451). The list holds each subtype one time, at its first node in the depth-first order
+  of the walk. A second entry of the same declaration has no parent link, so it gives the caller no
+  information (#467) (`TypeHierarchyTool`, the local function `collectSubtypes`).
 - **`ide_call_hierarchy` stops a recursion at the first repeat.** The walk gives no children to a
   node whose element is already on its own path from the root. Such a node has `children: null`
   (`HierarchyTreeWalker.walkRecursive`). The Java provider of the IDE has a rule of this kind
@@ -458,7 +466,8 @@ window. Code in `tools/navigation/hierarchy/`:
   `HierarchyNodeDescriptor` tree up to `maxDepth` and an optional node budget (`maxNodes`).
   The subtypes walk stops at a PSI element already visited: `ide_type_hierarchy` makes that tree
   a flat list, and the list has all subtypes when each type is expanded one time. A later
-  occurrence of a type is still in the list, with no subtypes below it. Call walks and the
+  occurrence of a type is still a node of the tree, with no subtypes below it. The list holds each
+  type one time, at its first node (#467). Call walks and the
   supertypes walk ask the language provider for the children of each occurrence. The Call Hierarchy windows of
   IntelliJ IDEA (IU-263.7307.200) and RustRover (RR-263.7307.313) both expanded a shared caller
   under each of two branches. For a self-call, IDEA showed a leaf and RustRover allowed repeated

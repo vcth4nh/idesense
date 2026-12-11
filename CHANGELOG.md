@@ -44,6 +44,11 @@ The changelog of the older project, from before the rebrand to IdeSense, is in
   supertypes. The `supertypes` tree holds at most 200 nodes below the root, as the tree of
   `ide_call_hierarchy` does, and the result has the field `truncated`, which is `true` when this
   limit cuts the tree. The `subtypes` list does not change (#451).
+- `ide_type_hierarchy` gives each subtype one time in the `subtypes` list. Before, a subtype that
+  two branches share was in the list one time for each branch, but its own subtypes were in the
+  list one time only. The list has no link from an entry to its parent, so a second entry of the
+  same type gave no information. The Subtypes Hierarchy of the IDE is a tree, and it shows such a
+  subtype below each branch (#467).
 - `ide_call_hierarchy` expands a shared caller or callee in each branch where it
   appears. Previously, one branch could stop early because another branch had already
   visited the same call. A recursion stops at the first repeat: a node whose method is
