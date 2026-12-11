@@ -324,7 +324,7 @@ represented as modules with separate content roots:
 - **Relative path computation** (`ProjectUtils.getRelativePath`): Strips the matching content root prefix
 - **VFS/PSI sync** (`AbstractMcpTool.ensurePsiUpToDate`): Refreshes all content roots, not just basePath. It runs only when `syncExternalChanges` is on.
 - **Error responses**: `ProjectResolver` builds `available_projects`. The setting `availableProjectsMode` selects the expanded or the compact list (see "Settings" in [README.md](../README.md#settings)).
-- **All open projects at once**: with no `project_path`, a tool that implements `AllProjectsTool` (today `ide_index_status`) answers for each open project instead of `multiple_projects_open`. It is a separate interface, not a default method of `McpTool`, because `McpTool` is the interface of the public extension point `mcpTool`.
+- **All open projects at once**: with no `project_path`, a tool that implements `AllProjectsTool` (today `ide_index_status`) answers for each open project instead of `multiple_projects_open`. It is a separate interface that a tool implements when it can answer for each open project, not a default method of `McpTool`.
 
 Key utility: `ProjectUtils.getModuleContentRoots(project)` returns all module content root paths.
 
@@ -537,8 +537,11 @@ A position on the name of a declaration that no method encloses gives the provid
 (`PsiUtils.resolveTargetElement`), as the editor does with `TargetElementUtil` and
 `ELEMENT_NAME_ACCEPTED` (#443). When the anchor is a class-like element
 (`ClassLikePsi.isClassLike`), `CallHierarchyTool` replaces the failure of the walker with an error
-that names the class and asks for a constructor or a method. The check looks at the input, not at
-the cause of the failure. The message of the walker goes to the log at INFO. Another anchor with no
+that names the class and asks for a constructor or a method. The error ends with the constructors
+that the class declares, with the position of each name (`ClassLikePsi.declaredConstructors`: the
+method-like children with the kind `CONSTRUCTOR`). A PHP `__construct` has the kind `METHOD`, so the
+error of a PHP class lists no constructor. The check looks at the input, not at the cause of the
+failure. The message of the walker goes to the log at INFO. Another anchor with no
 target gets the "no method" error. `ide_type_hierarchy` gives its "no class" error for a position
 with no target, for example on a `package` or `import` line.
 
@@ -606,7 +609,7 @@ citations below are of intellij-community at the tag `idea/263.7307.200`
   read action (`StructureTreeModel` with `Invoker.forBackgroundThreadWithReadAction`,
   `platform/ui.tree/src/com/intellij/ui/tree/StructureTreeModel.java:70`).
 - **Limits.** `DataFlowTool.DEFAULT_MAX_NODES` (200), `MAX_NODES_LIMIT` (1000) and
-  `WALK_TIME_BUDGET_MS` (60 s); `maxDepth` has no default. The IDE has no limit: no class of the
+  `WALK_TIME_BUDGET_MS` (45 s); `maxDepth` has no default. The IDE has no limit: no class of the
   slicer has a depth limit or a node limit, and the window computes the children of a row on
   demand. A row that a limit stops gets `truncated` (`SliceTruncation`: `NODE_BUDGET`, `DEPTH`,
   `TIME`), and the note gives the count and the advice for each limit (`DataFlowTool.notes`).
