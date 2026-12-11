@@ -33,3 +33,40 @@ allprojects {
         }
     }
 }
+
+// A second task of bootstrap.sh: the sources jar of each external module of the same classpaths.
+// The first Gradle sync of IntelliJ downloads these jars, and a definition into a library opens a
+// file of such a jar. With the jars in the Gradle cache, the bootstrap also repairs a product
+// after a loss of that cache. The task is apart from resolveDependenciesForIde, because another
+// caller of this init script (the image build of the agent benchmark) must not get the sources.
+allprojects {
+    tasks.register("resolveSourcesForIde") {
+        def wanted = project.configurations.matching { c ->
+            c.canBeResolved && (c.name ==~ /(.*C|c)ompileClasspath|(.*R|r)untimeClasspath|kotlinCompilerPluginClasspath.*/)
+        }
+        def projectPath = project.path
+        def deps = project.dependencies
+        def moduleId = org.gradle.api.artifacts.component.ModuleComponentIdentifier
+        def resolved = org.gradle.api.artifacts.result.ResolvedArtifactResult
+        def sourcesArtifact = org.gradle.language.base.artifact.SourcesArtifact
+        doLast {
+            def ids = [] as Set
+            wanted.each { c ->
+                c.incoming.resolutionResult.allComponents.each { component ->
+                    if (moduleId.isInstance(component.id)) ids << component.id
+                }
+            }
+            def sources = 0
+            if (!ids.isEmpty()) {
+                def query = deps.createArtifactResolutionQuery().forComponents(ids)
+                    .withArtifacts(org.gradle.jvm.JvmLibrary, sourcesArtifact)
+                query.execute().resolvedComponents.each { component ->
+                    component.getArtifacts(sourcesArtifact).each { artifact ->
+                        if (resolved.isInstance(artifact)) { artifact.file; sources++ }
+                    }
+                }
+            }
+            println "${projectPath}: ${ids.size()} modules, ${sources} sources jars"
+        }
+    }
+}

@@ -36,8 +36,8 @@ trap 'rm -rf "$modules"' EXIT
   --no-build-cache --no-scan --max-workers=4 -q \
   "-Dorg.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8" \
   -I "$here/resolve-dependencies.init.gradle" "-PresolvedModulesDir=$modules" \
-  resolveDependenciesForIde :spring-core:javapoetRepackJar :spring-core:objenesisRepackJar \
-  :spring-oxm:xjc)
+  resolveDependenciesForIde resolveSourcesForIde \
+  :spring-core:javapoetRepackJar :spring-core:objenesisRepackJar :spring-oxm:xjc)
 if [ "$(tracked_state)" != "$before" ]; then
   echo "bootstrap changed a tracked file" >&2; exit 1
 fi
