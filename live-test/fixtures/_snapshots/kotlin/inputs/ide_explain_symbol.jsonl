@@ -1,3 +1,8 @@
 {"id":"explain-Circle-pos","tool":"ide_explain_symbol","params":{"column":7,"file":"src/main/kotlin/demo/Normal.kt","line":19}}
 {"id":"explain-Circle.area-override-pos","tool":"ide_explain_symbol","params":{"column":18,"file":"src/main/kotlin/demo/Normal.kt","line":20}}
+{"id":"explain-KLookup.key-ambiguous","tool":"ide_explain_symbol","params":{"symbol":"demo.KLookup#key"}}
+{"id":"explain-KLookup.key-int","tool":"ide_explain_symbol","params":{"symbol":"demo.KLookup#key(int)"}}
+{"id":"explain-KVerifier.getKey-property","tool":"ide_explain_symbol","params":{"symbol":"demo.KVerifier#getKey"}}
+{"id":"explain-KVerifier.key-ambiguous","tool":"ide_explain_symbol","params":{"symbol":"demo.KVerifier#key"}}
+{"id":"explain-KVerifier.key-method","tool":"ide_explain_symbol","params":{"symbol":"demo.KVerifier#key(java.lang.String)"}}
 {"id":"explain-Shape-name","tool":"ide_explain_symbol","params":{"symbol":"Shape"}}

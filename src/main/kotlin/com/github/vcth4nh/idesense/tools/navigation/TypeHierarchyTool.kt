@@ -1,6 +1,5 @@
 package com.github.vcth4nh.idesense.tools.navigation
 
-import com.github.vcth4nh.idesense.constants.ErrorMessages
 import com.github.vcth4nh.idesense.constants.ParamNames
 import com.github.vcth4nh.idesense.server.models.ToolCallResult
 import com.github.vcth4nh.idesense.tools.AbstractMcpTool
@@ -107,7 +106,7 @@ class TypeHierarchyTool : AbstractMcpTool() {
                     is SymbolResolution.Ambiguous -> return@suspendingReadAction createJsonResult(
                         SymbolCandidatesResult(
                             candidates = resolution.candidates,
-                            message = ErrorMessages.ambiguousSymbol(className, resolution.matchCount),
+                            message = resolution.message(className),
                         )
                     )
                     SymbolResolution.NotFound -> return@suspendingReadAction createErrorResult(

@@ -1,5 +1,13 @@
 {"id":"explain-Circle-pos","tool":"ide_explain_symbol","params":{"column":7,"file":"src/main/java/demo/Normal.java","line":25}}
 {"id":"explain-Circle.area-override-pos","tool":"ide_explain_symbol","params":{"column":12,"file":"src/main/java/demo/Normal.java","line":33}}
+{"id":"explain-Greeter.greet-dotted","tool":"ide_explain_symbol","params":{"symbol":"demo.Greeter.greet"}}
+{"id":"explain-Lookup.key-ambiguous","tool":"ide_explain_symbol","params":{"symbol":"demo.Lookup#key"}}
+{"id":"explain-Lookup.key-int","tool":"ide_explain_symbol","params":{"symbol":"demo.Lookup#key(int)"}}
 {"id":"explain-Quirks.parse-qualified","tool":"ide_explain_symbol","params":{"symbol":"demo.Quirks#parse"}}
 {"id":"explain-Shape-name","tool":"ide_explain_symbol","params":{"symbol":"Shape"}}
+{"id":"explain-Token.text-accessor","tool":"ide_explain_symbol","params":{"symbol":"demo.Token#text()"}}
+{"id":"explain-Verifier.key-ambiguous","tool":"ide_explain_symbol","params":{"symbol":"demo.Verifier#key"}}
+{"id":"explain-Verifier.key-dotted","tool":"ide_explain_symbol","params":{"symbol":"demo.Verifier.key"}}
+{"id":"explain-Verifier.key-method","tool":"ide_explain_symbol","params":{"symbol":"demo.Verifier#key(java.lang.String)"}}
+{"id":"explain-Verifier.key-no-match","tool":"ide_explain_symbol","params":{"symbol":"demo.Verifier#key(int)"}}
 {"id":"explain-ambiguous-parse","tool":"ide_explain_symbol","params":{"symbol":"parse"}}

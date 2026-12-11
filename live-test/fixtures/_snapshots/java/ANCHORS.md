@@ -175,8 +175,16 @@ fails when this file is stale.
 
 | probe id | tool | params |
 |---|---|---|
+| explain-Greeter.greet-dotted | explain_symbol | `{"symbol":"demo.Greeter.greet"}` |
+| explain-Lookup.key-ambiguous | explain_symbol | `{"symbol":"demo.Lookup#key"}` |
+| explain-Lookup.key-int | explain_symbol | `{"symbol":"demo.Lookup#key(int)"}` |
 | explain-Quirks.parse-qualified | explain_symbol | `{"symbol":"demo.Quirks#parse"}` |
 | explain-Shape-name | explain_symbol | `{"symbol":"Shape"}` |
+| explain-Token.text-accessor | explain_symbol | `{"symbol":"demo.Token#text()"}` |
+| explain-Verifier.key-ambiguous | explain_symbol | `{"symbol":"demo.Verifier#key"}` |
+| explain-Verifier.key-dotted | explain_symbol | `{"symbol":"demo.Verifier.key"}` |
+| explain-Verifier.key-method | explain_symbol | `{"symbol":"demo.Verifier#key(java.lang.String)"}` |
+| explain-Verifier.key-no-match | explain_symbol | `{"symbol":"demo.Verifier#key(int)"}` |
 | explain-ambiguous-parse | explain_symbol | `{"symbol":"parse"}` |
 | find-class-Animal | find_class | `{"query":"Animal"}` |
 | find-class-Circle | find_class | `{"query":"Circle"}` |
@@ -217,10 +225,12 @@ fails when this file is stale.
 | hier-caller-Quirks.parse-bysymbol-qualified | call_hierarchy | `{"direction":"callers","symbol":"demo.Quirks#parse"}` |
 | hier-caller-Shape-bysymbol | call_hierarchy | `{"direction":"callers","symbol":"demo.Shape"}` |
 | hier-caller-Shape.area-bysymbol | call_hierarchy | `{"direction":"callers","maxDepth":2,"symbol":"demo.Shape.area"}` |
+| hier-caller-Verifier.key-method-bysymbol | call_hierarchy | `{"direction":"callers","symbol":"demo.Verifier#key(java.lang.String)"}` |
 | hier-caller-noSuchFunction-bysymbol | call_hierarchy | `{"direction":"callers","symbol":"noSuchFunction"}` |
 | hier-type-Shape-byname | type_hierarchy | `{"className":"demo.Shape"}` |
 | hier-type-Shape.area-byname | type_hierarchy | `{"className":"demo.Shape.area"}` |
 | status-Status | index_status | `{}` |
 | usage-Normal.java-bysymbol | find_usages | `{"symbol":"src/main/java/demo/Normal.java"}` |
 | usage-Shape-bysymbol | find_usages | `{"symbol":"demo.Shape"}` |
+| usage-Verifier.key-method-bysymbol | find_usages | `{"symbol":"demo.Verifier#key(java.lang.String)"}` |
 | usage-noSuchSymbol-bysymbol | find_usages | `{"symbol":"noSuchSymbol"}` |
