@@ -21,9 +21,10 @@ The changelog of the older project, from before the rebrand to IdeSense, is in
   same result as the `symbol` of the class: for a Java class that declares no constructor, the tree
   of the default constructor (IntelliJ IDEA 2026.1 and later). Where the IDE builds no hierarchy,
   the error names the class and asks for a constructor or a method, for a position and for a
-  `symbol`. Examples are a Java class that declares a constructor and a Kotlin interface. Before, the
-  `symbol` of such a class gave the class with no calls. `ide_type_hierarchy` at a `package` or
-  `import` line gives the error "No class found" (#443).
+  `symbol`; it also lists the constructors of the class with their positions. Examples are a Java
+  class that declares a constructor and a Kotlin interface. Before, the `symbol` of such a class
+  gave the class with no calls. `ide_type_hierarchy` at a `package` or `import` line gives the
+  error "No class found" (#443).
 - `ide_call_hierarchy` expands a shared caller or callee in each branch where it
   appears. Previously, one branch could stop early because another branch had already
   visited the same call. A recursion stops at the first repeat: a node whose method is

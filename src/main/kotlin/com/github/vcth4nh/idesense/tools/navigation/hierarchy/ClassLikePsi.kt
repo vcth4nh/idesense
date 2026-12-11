@@ -163,4 +163,13 @@ internal object ClassLikePsi {
         }
         return null
     }
+
+    /**
+     * The constructors that [classLike] declares in its source, in source order: the method-like
+     * children with the kind `CONSTRUCTOR` of [LanguageServices.getKind]. Empty for a class that
+     * declares no constructor, and where that kind is not `CONSTRUCTOR` (a PHP `__construct` has the
+     * kind `METHOD`, a Kotlin constructor has the kind of its class).
+     */
+    fun declaredConstructors(classLike: PsiElement): List<PsiElement> =
+        classLike.children.filter { isMethodLike(it) && LanguageServices.getKind(it) == "CONSTRUCTOR" }
 }
