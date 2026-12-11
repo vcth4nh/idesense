@@ -39,6 +39,11 @@ when they are absent. The product ignores `.idea` and `vendor` in its own `.giti
   `build/scripts/phar-set-timestamps/vendor`. The canary row
   `canary-def-Differ-into-dependency`, which resolves into the root `vendor` folder, passed.
   The next two runs of the product, each with a new start of PhpStorm, passed.
+  The same fault came in one open of 2026-12-11 (start of PhpStorm at 17:48:50): the three
+  `IncludePathApplier` lines came, the canary row gave the same answer for the full time (904 s
+  in that run), and `idea.log` has the same `ProjectIndexableFilesFilterHealthCheck` line, 5
+  minutes after the start. In the next run of the product, with a new start of PhpStorm, the
+  canary rows passed. So after this `MISCONFIGURED`, run the product one more time.
 - The composer sync sets the language level from `composer.json` (8.4). At a first open, the
   check of the used language features of PhpStorm can set 8.5 before the sync, because one
   test file uses the pipe operator. `php.xml` fixes 8.4 and turns that check off.
