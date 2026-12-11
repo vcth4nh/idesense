@@ -318,7 +318,7 @@ represented as modules with separate content roots:
 - **Relative path computation** (`ProjectUtils.getRelativePath`): Strips the matching content root prefix
 - **VFS/PSI sync** (`AbstractMcpTool.ensurePsiUpToDate`): Refreshes all content roots, not just basePath. It runs only when `syncExternalChanges` is on.
 - **Error responses**: `ProjectResolver` builds `available_projects`. The setting `availableProjectsMode` selects the expanded or the compact list (see "Settings" in [README.md](../README.md#settings)).
-- **All open projects at once**: with no `project_path`, a tool that implements `AllProjectsTool` (today `ide_index_status`) answers for each open project instead of `multiple_projects_open`. It is a separate interface, not a default method of `McpTool`, because `McpTool` is the interface of the public extension point `mcpTool`.
+- **All open projects at once**: with no `project_path`, a tool that implements `AllProjectsTool` (today `ide_index_status`) answers for each open project instead of `multiple_projects_open`. It is a separate interface that a tool implements when it can answer for each open project, not a default method of `McpTool`.
 
 Key utility: `ProjectUtils.getModuleContentRoots(project)` returns all module content root paths.
 

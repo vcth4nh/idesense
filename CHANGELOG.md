@@ -14,6 +14,9 @@ The changelog of the older project, from before the rebrand to IdeSense, is in
   `ide_refactor_rename`, `ide_move_file`, `ide_sync_files`, `ide_install_plugin` and
   `ide_restart`; these tools have no annotation (#449).
 
+### Removed
+- The extension point `mcpTool` is removed. It had no effect, because no code read it (#456).
+
 ### Fixed
 - `ide_call_hierarchy` at a position that no method encloses, and `ide_type_hierarchy` at a
   position outside each class, no longer give the text of a `ClassCastException`. At the name of a
