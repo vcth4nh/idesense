@@ -62,7 +62,7 @@ class CallHierarchyTool : AbstractMcpTool() {
         its own path from the root (a recursion) gets no children.
 
         Gotchas: requires smart mode. Languages: Java, Kotlin, Python, JS/TS, Go, PHP, Rust. Rust
-        "callees" may be incomplete due to PSI resolution limits. The tree holds at most $MAX_NODES
+        "callees" may be incomplete due to PSI resolution limits. The tree holds at most ${HierarchyTreeWalker.MAX_NODES}
         nodes below the root. Only this node limit sets truncated=true. If it cuts the tree, the
         nodes after that point show no children, even if they have some. Then lower maxDepth or
         use ide_find_usages for a paginated list of direct usages.
@@ -88,8 +88,6 @@ class CallHierarchyTool : AbstractMcpTool() {
         private val LOG = logger<CallHierarchyTool>()
         private const val DEFAULT_DEPTH = 3
         private const val MAX_DEPTH = 20
-        // Bounds the response: a callers tree of a frequently called function can hold thousands of nodes.
-        private const val MAX_NODES = 200
         /** The class error lists this number of constructors. It gives only the count of the others. */
         internal const val MAX_LISTED_CONSTRUCTORS = 5
     }
@@ -149,7 +147,7 @@ class CallHierarchyTool : AbstractMcpTool() {
 
             ProgressManager.checkCanceled()
 
-            val walkResult = HierarchyTreeWalker.walk(project, element, kind, scope, depth, MAX_NODES).getOrElse {
+            val walkResult = HierarchyTreeWalker.walk(project, element, kind, scope, depth, HierarchyTreeWalker.MAX_NODES).getOrElse {
                 if (ClassLikePsi.isClassLike(element)) {
                     // The agent gets the actionable text below; keep the provider's own failure in the log.
                     LOG.info("Call hierarchy rejected class-like anchor '${ClassLikePsi.describeQualifiedName(element)}' (${element.javaClass.simpleName}, ${element.language.id}): ${it.message}")

@@ -125,6 +125,7 @@ pins first — appending to a pinned file drifts its blessed row.
 | java | Broken.java | deliberate compile errors (ERROR-diagnostics probe) |
 | java | Extras.java | Plain (toString override → library super) |
 | java | NameAnchors.java | Verifier (a field and a method with one name), Lookup (a field and two overloads with one name), record Token (name anchors of the `symbol` parameter) |
+| java | SharedSuper.java | SharedRoot, SharedBase, SharedLeft, SharedRight, SharedBoth, SharedSub (a supertype with a supertype of its own that two branches share; a subtype that two branches share) |
 | kotlin | Normal.kt | Shape hierarchy, Drawable, ShapeCollection |
 | kotlin | Quirks.kt | Coercer/Coercion/AbsCoerce/IntCoerce, quirk* dispatch fns (incl. quirkDispatchMap) |
 | kotlin | Modern.kt | Counter, Printer delegation trio, Channel enum, Plain toString |

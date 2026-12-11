@@ -201,15 +201,22 @@ internal object IdentityElementResolver : LogicalElementResolver {
  * `HierarchyBrowserBaseEx` headlessly on the calling thread, and reflectively invokes
  * the `protected createHierarchyTreeStructure(typeName, element)` to
  * obtain a walkable `HierarchyTreeStructure`. The walk is depth-limited.
- * Type walks also stop at previously visited PSI elements. Call walks give no children to a
- * node whose logical element is already on its own path from the root. Type strings are sourced
- * from the localized `CallHierarchyBrowserBase.getCallerType()` etc. —
+ * Subtypes walks also stop at previously visited PSI elements. Call walks and supertypes walks
+ * give no children to a node whose logical element is already on its own path from the root.
+ * Type strings are sourced from the localized `CallHierarchyBrowserBase.getCallerType()` etc. —
  * NEVER `getTypeHierarchyType()` (combined view) since multiple languages
  * either return null or call EDT-only modal-window analysis for it.
  */
 internal object HierarchyTreeWalker {
 
     private val LOG = logger<HierarchyTreeWalker>()
+
+    /**
+     * The node limit of a call tree and of a supertypes tree: the most nodes below the root. It bounds
+     * the response: a callers tree of a frequently called function can hold thousands of nodes, and a
+     * supertypes tree doubles at each level of a lattice of interfaces.
+     */
+    const val MAX_NODES = 200
 
     /**
      * Walks the IDE's hierarchy tree for [element] in the [kind] direction.
@@ -289,7 +296,7 @@ internal object HierarchyTreeWalker {
         if (provider == null) {
             // Strategy II fallback: Rust type hierarchy has no IDE provider.
             if (kind.isType && language.id.equals("Rust", ignoreCase = true)) {
-                return runCatching { RustTypeHierarchyFallback.walk(project, element, kind, scope, maxDepth) }
+                return runCatching { RustTypeHierarchyFallback.walk(project, element, kind, scope, maxDepth, maxNodes) }
                     .getOrElse { Result.failure(it) }
             }
             return Result.failure(
@@ -380,11 +387,15 @@ internal object HierarchyTreeWalker {
         runCatching { structure.baseDescriptor.update() }.onFailure(::rethrowIfCancellation)
         val budget = NodeBudget(maxNodes)
         val resolver = BrowserBackedResolver(browser)
-        // A call can occur in several branches. The language provider determines the children
-        // of each occurrence (#424). A recursion stops at the first repeat on the path from the root.
-        val visitedTypes = if (kind.isType) mutableSetOf<PsiElement>() else null
-        val callResolver = if (kind.isCall) resolver else null
-        walkRecursive(structure, structure.baseDescriptor, maxDepth, visitedTypes, callResolver, emptyList(), budget)
+        // A call or a supertype can occur in several branches. The language provider determines the
+        // children of each occurrence (#424, #451). A recursion, or a cycle of types in code with an
+        // error, stops at the first repeat on the path from the root.
+        // The subtypes walk keeps one set of visited elements for the whole tree. TypeHierarchyTool
+        // makes this tree a flat list, and the list is complete when each type is expanded one time.
+        // A later occurrence of a type is still a node, with no children.
+        val visitedTypes = if (kind == HierarchyKind.SUBTYPES) mutableSetOf<PsiElement>() else null
+        val pathResolver = if (kind == HierarchyKind.SUBTYPES) null else resolver
+        walkRecursive(structure, structure.baseDescriptor, maxDepth, visitedTypes, pathResolver, emptyList(), budget)
         return Result.success(
             HierarchyWalkResult(structure.baseDescriptor, resolver, budget.truncated, browser)
         )
@@ -527,8 +538,8 @@ internal object HierarchyTreeWalker {
         node: HierarchyNodeDescriptor,
         depthLeft: Int,
         visitedTypes: MutableSet<PsiElement>?,
-        callResolver: LogicalElementResolver?,
-        callPath: List<PsiElement>,
+        pathResolver: LogicalElementResolver?,
+        path: List<PsiElement>,
         budget: NodeBudget
     ) {
         if (depthLeft <= 0) {
@@ -542,10 +553,10 @@ internal object HierarchyTreeWalker {
                 return
             }
         }
-        // A recursion: the element of this node is already on its own path from the root.
-        // Checked before the node limit, so that this stop does not set truncated.
-        val element = callResolver?.resolve(node)
-        if (element != null && element in callPath) {
+        // A recursion or a cycle of types: the element of this node is already on its own path from
+        // the root. Checked before the node limit, so that this stop does not set truncated.
+        val element = pathResolver?.resolve(node)
+        if (element != null && element in path) {
             node.cachedChildren = emptyArray()
             return
         }
@@ -565,12 +576,12 @@ internal object HierarchyTreeWalker {
         }
         budget.nodesLeft -= descriptorChildren.size
         node.cachedChildren = descriptorChildren.toTypedArray<Any>()
-        val childPath = if (element != null) callPath + element else callPath
+        val childPath = if (element != null) path + element else path
         for (child in descriptorChildren) {
             // Trigger the descriptor's presentation update so getHighlightedText()
             // is populated — the IDE normally does this in the UI tree renderer.
             runCatching { child.update() }.onFailure(::rethrowIfCancellation)
-            walkRecursive(structure, child, depthLeft - 1, visitedTypes, callResolver, childPath, budget)
+            walkRecursive(structure, child, depthLeft - 1, visitedTypes, pathResolver, childPath, budget)
         }
     }
 }
