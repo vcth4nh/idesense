@@ -140,7 +140,8 @@ class TypeHierarchyTool : AbstractMcpTool() {
                     }
             } else null
 
-            // The subtypes walk has no node limit (#281) and expands each type one time (HierarchyTreeWalker.buildTree).
+            // The subtypes walk has no node limit (#281). It expands a type again only when more levels are
+            // left than at each earlier expansion of the type (HierarchyTreeWalker.buildTree, #469).
             val subResult = if (includeSubtypes) {
                 HierarchyTreeWalker
                     .walk(project, element, HierarchyKind.SUBTYPES, scope, maxDepth)
@@ -164,8 +165,8 @@ class TypeHierarchyTool : AbstractMcpTool() {
                 if (subResult != null) {
                     val resolver = subResult.resolver
                     // The list has no parent links, so it holds each type one time, at its first node (#467).
-                    // The key is the PSI element of the node, as in the visited set of the walk. The children
-                    // of a later node stay: the walk expands that node when the first node is at the depth limit.
+                    // The key is the PSI element of the node, as in the walk. The children of a later node stay:
+                    // the walk expands that node when more levels are left there than at each earlier node (#469).
                     val listed = mutableSetOf<PsiElement>()
                     fun collectSubtypes(desc: HierarchyNodeDescriptor) {
                         val psi = desc.psiElement

@@ -201,7 +201,8 @@ internal object IdentityElementResolver : LogicalElementResolver {
  * `HierarchyBrowserBaseEx` headlessly on the calling thread, and reflectively invokes
  * the `protected createHierarchyTreeStructure(typeName, element)` to
  * obtain a walkable `HierarchyTreeStructure`. The walk is depth-limited.
- * Subtypes walks also stop at previously visited PSI elements. Call walks and supertypes walks
+ * A subtypes walk expands a node of a type again only when more levels are left than at each earlier
+ * expansion of the type. Call walks and supertypes walks
  * give no children to a node whose logical element is already on its own path from the root.
  * Type strings are sourced from the localized `CallHierarchyBrowserBase.getCallerType()` etc. —
  * NEVER `getTypeHierarchyType()` (combined view) since multiple languages
@@ -390,12 +391,14 @@ internal object HierarchyTreeWalker {
         // A call or a supertype can occur in several branches. The language provider determines the
         // children of each occurrence (#424, #451). A recursion, or a cycle of types in code with an
         // error, stops at the first repeat on the path from the root.
-        // The subtypes walk keeps one set of visited elements for the whole tree. TypeHierarchyTool
-        // makes this tree a flat list, and the list is complete when each type is expanded one time.
-        // A later occurrence of a type is still a node, with no children.
-        val visitedTypes = if (kind == HierarchyKind.SUBTYPES) mutableSetOf<PsiElement>() else null
+        // The subtypes walk records for each type the levels that were left when it expanded the type.
+        // It expands a later node of a type only when more levels are left there (#469). The walk goes
+        // depth-first, so it can meet a type first deep in the tree. TypeHierarchyTool makes this tree
+        // a flat list, and the list then has each subtype inside maxDepth, in each order of the
+        // branches. A later node with no more levels left is still a node, with no children.
+        val expandedTypes = if (kind == HierarchyKind.SUBTYPES) mutableMapOf<PsiElement, Int>() else null
         val pathResolver = if (kind == HierarchyKind.SUBTYPES) null else resolver
-        walkRecursive(structure, structure.baseDescriptor, maxDepth, visitedTypes, pathResolver, emptyList(), budget)
+        walkRecursive(structure, structure.baseDescriptor, maxDepth, expandedTypes, pathResolver, emptyList(), budget)
         return Result.success(
             HierarchyWalkResult(structure.baseDescriptor, resolver, budget.truncated, browser)
         )
@@ -537,7 +540,7 @@ internal object HierarchyTreeWalker {
         structure: HierarchyTreeStructure,
         node: HierarchyNodeDescriptor,
         depthLeft: Int,
-        visitedTypes: MutableSet<PsiElement>?,
+        expandedTypes: MutableMap<PsiElement, Int>?,
         pathResolver: LogicalElementResolver?,
         path: List<PsiElement>,
         budget: NodeBudget
@@ -546,11 +549,16 @@ internal object HierarchyTreeWalker {
             node.cachedChildren = emptyArray()
             return
         }
-        if (visitedTypes != null) {
+        if (expandedTypes != null) {
+            // Each new expansion of a type needs more levels than the earlier ones, and the levels
+            // are 1 to maxDepth. So a type is expanded at most maxDepth times, also in a cycle of types.
             val psi = node.psiElement
-            if (psi != null && !visitedTypes.add(psi)) {
-                node.cachedChildren = emptyArray()
-                return
+            if (psi != null) {
+                if ((expandedTypes[psi] ?: 0) >= depthLeft) {
+                    node.cachedChildren = emptyArray()
+                    return
+                }
+                expandedTypes[psi] = depthLeft
             }
         }
         // A recursion or a cycle of types: the element of this node is already on its own path from
@@ -581,7 +589,7 @@ internal object HierarchyTreeWalker {
             // Trigger the descriptor's presentation update so getHighlightedText()
             // is populated — the IDE normally does this in the UI tree renderer.
             runCatching { child.update() }.onFailure(::rethrowIfCancellation)
-            walkRecursive(structure, child, depthLeft - 1, visitedTypes, pathResolver, childPath, budget)
+            walkRecursive(structure, child, depthLeft - 1, expandedTypes, pathResolver, childPath, budget)
         }
     }
 }

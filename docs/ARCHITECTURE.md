@@ -88,8 +88,8 @@ repository, and an entry here.
   in the same way. The Type Hierarchy window has no limit. The tool expands all levels in one call,
   and each occurrence of a shared supertype gets its own supertypes, as in the window (#451). So a
   lattice of interfaces gives a tree that doubles at each level. The `subtypes` list has no limit
-  (#281), and its walk expands each type one time (`TypeHierarchyTool`,
-  `HierarchyTreeWalker.MAX_NODES`).
+  (#281), and its walk expands a type at most one time for each level of `maxDepth` (#469)
+  (`TypeHierarchyTool`, `HierarchyTreeWalker.MAX_NODES`).
 - **`ide_type_hierarchy`: the `subtypes` list.** The Subtypes Hierarchy view of the IDE shows a
   tree. The tool gives `subtypes` as one flat list, and an entry has no link to its parent. The flat
   form comes from the first version of the tool, and the decision of #467 keeps it. A tree, choice 4
@@ -427,10 +427,14 @@ window. Code in `tools/navigation/hierarchy/`:
   builds the provider's browser, reflectively invokes the protected
   `createHierarchyTreeStructure(typeName, element)`, and walks the resulting
   `HierarchyNodeDescriptor` tree up to `maxDepth` and an optional node budget (`maxNodes`).
-  The subtypes walk stops at a PSI element already visited: `ide_type_hierarchy` makes that tree
-  a flat list, and the list has all subtypes when each type is expanded one time. A later
-  occurrence of a type is still a node of the tree, with no subtypes below it. The list holds each
-  type one time, at its first node (#467). Call walks and the
+  The subtypes walk records for each PSI element the levels that were left when it expanded the
+  element. It expands a later node of the element only when more levels are left there. The walk
+  goes depth-first, so it can meet a type first deep in the tree, with few levels left. With this
+  rule, the flat list of `ide_type_hierarchy` has each subtype inside `maxDepth`, in each order of
+  the branches (#469). Each new expansion of a type needs more levels than the earlier ones, so a
+  type is expanded at most `maxDepth` times, and a cycle of types in code with an error ends. A
+  later node with no more levels left is still a node of the tree, with no subtypes below it. The
+  list holds each type one time, at its first node (#467). Call walks and the
   supertypes walk ask the language provider for the children of each occurrence. The Call Hierarchy windows of
   IntelliJ IDEA (IU-263.7307.200) and RustRover (RR-263.7307.313) both expanded a shared caller
   under each of two branches. For a self-call, IDEA showed a leaf and RustRover allowed repeated

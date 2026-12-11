@@ -44,6 +44,11 @@ The changelog of the older project, from before the rebrand to IdeSense, is in
   list one time only. The list has no link from an entry to its parent, so a second entry of the
   same type gave no information. The Subtypes Hierarchy of the IDE is a tree, and it shows such a
   subtype below each branch (#467).
+- The `subtypes` list of `ide_type_hierarchy` holds each subtype that is inside `maxDepth`. Before,
+  a subtype inside `maxDepth` could be absent from the list when the walk first met one of its
+  supertypes through a longer path, and two equal calls could give different lists. The order in
+  which the IDE gives the direct subtypes of a type changes between runs, and this order decided
+  which path the walk took first (#469).
 - `ide_call_hierarchy` expands a shared caller or callee in each branch where it
   appears. Previously, one branch could stop early because another branch had already
   visited the same call. A recursion stops at the first repeat: a node whose method is
