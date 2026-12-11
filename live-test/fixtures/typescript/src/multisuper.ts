@@ -47,8 +47,8 @@ export abstract class AbstractMethodHolder {
     abstract m(): string;
 }
 
-// Ground truth: subtypes of DiamondTop list DiamondBottom TWICE — once per
-// inheritance edge (via DiamondLeft, via DiamondRight); the IDE does not dedupe.
+// Ground truth: the IDE tree shows DiamondBottom below DiamondLeft and below
+// DiamondRight. The flat subtypes list of the tool holds it one time (#467).
 export interface DiamondTop {
     m(): string;
 }
