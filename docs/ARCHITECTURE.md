@@ -526,8 +526,11 @@ A position on the name of a declaration that no method encloses gives the provid
 (`PsiUtils.resolveTargetElement`), as the editor does with `TargetElementUtil` and
 `ELEMENT_NAME_ACCEPTED` (#443). When the anchor is a class-like element
 (`ClassLikePsi.isClassLike`), `CallHierarchyTool` replaces the failure of the walker with an error
-that names the class and asks for a constructor or a method. The check looks at the input, not at
-the cause of the failure. The message of the walker goes to the log at INFO. Another anchor with no
+that names the class and asks for a constructor or a method. The error ends with the constructors
+that the class declares, with the position of each name (`ClassLikePsi.declaredConstructors`: the
+method-like children with the kind `CONSTRUCTOR`). A PHP `__construct` has the kind `METHOD`, so the
+error of a PHP class lists no constructor. The check looks at the input, not at the cause of the
+failure. The message of the walker goes to the log at INFO. Another anchor with no
 target gets the "no method" error. `ide_type_hierarchy` gives its "no class" error for a position
 with no target, for example on a `package` or `import` line.
 
