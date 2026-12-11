@@ -18,6 +18,9 @@ Run `bootstrap.sh`. It needs mise. It installs the JDK `temurin-17.0.21.1+2` wit
 scope, no global version), runs the Gradle wrapper on that JDK to resolve the dependencies,
 and writes three files that git ignores. There is no lockfile to create: the version catalog
 `gradle/libs.versions.toml` pins each dependency version, and it has no dynamic version.
+The script also fetches the sources jar of each library (the task `resolveSourcesForIde` of
+`resolve-dependencies.init.gradle`), so one run also repairs the product after a loss of the
+Gradle cache (see "Troubleshooting" in `live-test/README.md`).
 
 - The JDK. Each module sets `jvmToolchain(17)`, and `settings.gradle.kts` has no toolchain
   resolver. Gradle does not detect a JDK that mise installed, except the JVM that runs Gradle

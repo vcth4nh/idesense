@@ -19,6 +19,14 @@ The changelog of the older project, from before the rebrand to IdeSense, is in
   `ide_refactor_rename`, `ide_move_file`, `ide_sync_files`, `ide_install_plugin` and
   `ide_restart`; these tools have no annotation (#449).
 
+### Changed
+- The walk of `ide_data_flow` stops after 45 seconds, not after 60 seconds, and returns the rows
+  that it has. Claude Code ends a request to an HTTP MCP server after 60 seconds by default, so a
+  walk that stopped at 60 seconds returned its rows after the client had left (#450).
+
+### Removed
+- The extension point `mcpTool` is removed. It had no effect, because no code read it (#456).
+
 ### Fixed
 - `ide_call_hierarchy` at a position that no method encloses, and `ide_type_hierarchy` at a
   position outside each class, no longer give the text of a `ClassCastException`. At the name of a
@@ -26,9 +34,16 @@ The changelog of the older project, from before the rebrand to IdeSense, is in
   same result as the `symbol` of the class: for a Java class that declares no constructor, the tree
   of the default constructor (IntelliJ IDEA 2026.1 and later). Where the IDE builds no hierarchy,
   the error names the class and asks for a constructor or a method, for a position and for a
-  `symbol`. Examples are a Java class that declares a constructor and a Kotlin interface. Before, the
-  `symbol` of such a class gave the class with no calls. `ide_type_hierarchy` at a `package` or
-  `import` line gives the error "No class found" (#443).
+  `symbol`; it also lists the constructors of the class with their positions. Examples are a Java
+  class that declares a constructor and a Kotlin interface. Before, the `symbol` of such a class
+  gave the class with no calls. `ide_type_hierarchy` at a `package` or `import` line gives the
+  error "No class found" (#443).
+- `ide_type_hierarchy` gives each occurrence of a supertype its own supertypes, as the Supertypes
+  Hierarchy of the IDE does. Before, a supertype that two branches share had its supertypes in the
+  first branch only, with no mark. A type that is already on its own path from the root gets no
+  supertypes. The `supertypes` tree holds at most 200 nodes below the root, as the tree of
+  `ide_call_hierarchy` does, and the result has the field `truncated`, which is `true` when this
+  limit cuts the tree. The `subtypes` list does not change (#451).
 - `ide_call_hierarchy` expands a shared caller or callee in each branch where it
   appears. Previously, one branch could stop early because another branch had already
   visited the same call. A recursion stops at the first repeat: a node whose method is
@@ -42,6 +57,13 @@ The changelog of the older project, from before the rebrand to IdeSense, is in
 - `ide_find_super_methods` gives each super method in a chain of Java local classes. Before, it
   gave only the first one, because the methods of two local classes had the same key in the walk.
   The base methods that `ide_find_usages` searches for such a method are now complete too (#442).
+- A Java or Kotlin name with a parameter list selects a method, also when the class has a field
+  or a property with the same name. Before, `demo.Verifier#key(java.lang.String)` selected the field
+  `key`. A name without a parameter list that a field and a method share now gives both as
+  `candidates`. When the `qualifiedName` of a candidate gives the same list again, the message names
+  it and asks for the position. A dotted member name such as `demo.Greeter.greet` now keeps only the
+  members of `demo.Greeter`. Before, it also listed the members of other classes, for example
+  `demo.LoudGreeter#greet` (#448, #447).
 
 ## [2.3.0] - 2026-12-09
 

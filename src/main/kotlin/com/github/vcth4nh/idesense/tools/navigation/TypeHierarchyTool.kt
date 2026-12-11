@@ -1,6 +1,5 @@
 package com.github.vcth4nh.idesense.tools.navigation
 
-import com.github.vcth4nh.idesense.constants.ErrorMessages
 import com.github.vcth4nh.idesense.constants.ParamNames
 import com.github.vcth4nh.idesense.server.models.ToolCallResult
 import com.github.vcth4nh.idesense.tools.AbstractMcpTool
@@ -40,13 +39,17 @@ class TypeHierarchyTool : AbstractMcpTool() {
     override val readOnly = true
 
     override val description = """
-        Get a depth-limited inheritance hierarchy for a class or interface (up to maxDepth, default 5 / max 20) — supertypes, subtypes, or both. Use
+        Get a depth-limited inheritance hierarchy for a class or interface (up to maxDepth, default $DEFAULT_DEPTH / max $MAX_DEPTH) — supertypes, subtypes, or both. Use
         when you need the tree of ancestors or descendants; prefer ide_find_super_methods for a
         single element's direct super (cheaper), or ide_find_implementations for a flat list of
         implementors.
 
         Returns: root class info, recursive supertypes chain, and flat subtypes list — per direction.
-        "both" unions the two walks rather than producing the IDE's combined tree view.
+        "both" unions the two walks rather than producing the IDE's combined tree view. A supertype
+        that two branches share has its own supertypes in each branch. The supertypes tree holds at
+        most ${HierarchyTreeWalker.MAX_NODES} nodes below the root. Only this node limit sets truncated=true. If it cuts
+        the tree, the nodes after that point show no supertypes, even if they have some. Then lower
+        maxDepth. The subtypes list has no node limit.
 
         Gotchas: requires smart mode. Languages: Java, Kotlin, Python, JS/TS, Go, PHP, Rust. Kotlin K2:
         direction=both/supertypes requires EDT context; may show empty for some Kotlin classes.
@@ -67,7 +70,7 @@ class TypeHierarchyTool : AbstractMcpTool() {
             "Which direction to traverse: 'supertypes' (ancestors), 'subtypes' (descendants), or 'both'. Default: both. 'both' returns the union of the supertypes and subtypes walks, not the IDE's single merged Type Hierarchy tree.",
             listOf("supertypes", "subtypes", "both")
         )
-        .intProperty("maxDepth", "How many levels deep to traverse the hierarchy (default: 5, max: 20).")
+        .intProperty("maxDepth", "How many levels deep to traverse the hierarchy (default: $DEFAULT_DEPTH, max: $MAX_DEPTH).")
         .build()
 
     companion object {
@@ -107,7 +110,7 @@ class TypeHierarchyTool : AbstractMcpTool() {
                     is SymbolResolution.Ambiguous -> return@suspendingReadAction createJsonResult(
                         SymbolCandidatesResult(
                             candidates = resolution.candidates,
-                            message = ErrorMessages.ambiguousSymbol(className, resolution.matchCount),
+                            message = resolution.message(className),
                         )
                     )
                     is SymbolResolution.SearchLocation -> return@suspendingReadAction createErrorResult(resolution.message)
@@ -132,12 +135,13 @@ class TypeHierarchyTool : AbstractMcpTool() {
             // behavior: supertypes recurse up to maxDepth, subtypes are flattened.
             val superResult = if (includeSupertypes) {
                 HierarchyTreeWalker
-                    .walk(project, element, HierarchyKind.SUPERTYPES, scope, maxDepth)
+                    .walk(project, element, HierarchyKind.SUPERTYPES, scope, maxDepth, HierarchyTreeWalker.MAX_NODES)
                     .getOrElse {
                         return@suspendingReadAction createErrorResult(walkError(it, className, "Failed to build supertype hierarchy"))
                     }
             } else null
 
+            // The subtypes walk has no node limit (#281) and expands each type one time (HierarchyTreeWalker.buildTree).
             val subResult = if (includeSubtypes) {
                 HierarchyTreeWalker
                     .walk(project, element, HierarchyKind.SUBTYPES, scope, maxDepth)
@@ -181,7 +185,8 @@ class TypeHierarchyTool : AbstractMcpTool() {
                 createJsonResult(TypeHierarchyResult(
                     element = rootTypeElement,
                     supertypes = supertypes,
-                    subtypes = subtypes
+                    subtypes = subtypes,
+                    truncated = superResult?.truncated ?: false
                 ))
             } finally {
                 superResult?.close()

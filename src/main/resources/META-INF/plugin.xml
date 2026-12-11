@@ -93,9 +93,6 @@
             <with attribute="implementationClass"
                   implements="com.github.vcth4nh.idesense.tools.intelligence.ClosedFileDiagnosticsProvider"/>
         </extensionPoint>
-        <extensionPoint name="mcpTool"
-                        interface="com.github.vcth4nh.idesense.tools.McpTool"
-                        dynamic="true"/>
         <extensionPoint name="languageKindResolver"
                         beanClass="com.intellij.lang.LanguageExtensionPoint">
             <with attribute="implementationClass"

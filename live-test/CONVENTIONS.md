@@ -125,12 +125,15 @@ pins first — appending to a pinned file drifts its blessed row.
 | java | GenericSuper.java, LambdaSuper.java, StaticSuper.java, NegativeSuper.java | super-methods campaign fixtures (BaseRepo/Repo, LambdaHost, StaticBase/Derived, Standalone) |
 | java | Broken.java | deliberate compile errors (ERROR-diagnostics probe) |
 | java | Extras.java | Plain (toString override → library super) |
+| java | NameAnchors.java | Verifier (a field and a method with one name), Lookup (a field and two overloads with one name), record Token (name anchors of the `symbol` parameter) |
+| java | SharedSuper.java | SharedRoot, SharedBase, SharedLeft, SharedRight, SharedBoth, SharedSub (a supertype with a supertype of its own that two branches share; a subtype that two branches share) |
 | kotlin | Normal.kt | Shape hierarchy, Drawable, ShapeCollection |
 | kotlin | Quirks.kt | Coercer/Coercion/AbsCoerce/IntCoerce, quirk* dispatch fns (incl. quirkDispatchMap) |
 | kotlin | Modern.kt | Counter, Printer delegation trio, Channel enum, Plain toString |
 | kotlin | MultiSuper.kt, GenericSuper.kt, CompanionSuper.kt, AsyncSuper.kt, OperatorSuper.kt, SetterSuper.kt, NegativeSuper.kt | super-methods campaign fixtures |
 | kotlin | Probes.kt | Probe/ProbeProdChild (scope fixtures) |
 | kotlin | Recursion.kt | countDown (calls itself), tick/tock (call each other), one outside caller of each (call hierarchy) |
+| kotlin | NameAnchors.kt | KVerifier (a property and a function with one name), KLookup (a property and two overloads with one name) (name anchors of the `symbol` parameter) |
 | javascript | src/normal.js | Shape hierarchy, Drawable, ShapeCollection, makeDefaultShapes |
 | javascript | src/quirks.js | q* dispatch functions (qBind/qCond/qComputed/…) |
 | javascript | src/probes.js | Probe, freeProdCaller, ProbeProdChild |

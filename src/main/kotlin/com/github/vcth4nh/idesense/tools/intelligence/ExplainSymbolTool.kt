@@ -197,7 +197,7 @@ class ExplainSymbolTool : AbstractMcpTool() {
                     is SymbolResolution.Ambiguous -> return@suspendingReadAction Complete(createJsonResult(
                         ExplainSymbolResult(
                             candidates = resolution.candidates,
-                            message = ErrorMessages.ambiguousSymbol(anchor.symbol, resolution.matchCount),
+                            message = resolution.message(anchor.symbol),
                         )
                     ))
                     is SymbolResolution.SearchLocation -> return@suspendingReadAction backend(project, resolution.position)

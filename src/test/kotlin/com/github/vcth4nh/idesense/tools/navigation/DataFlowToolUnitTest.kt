@@ -91,6 +91,15 @@ class DataFlowToolUnitTest : TestCase() {
         assertEquals(listOf("3 rows have duplicate=true: $DUPLICATE_HOLDER"), notes)
     }
 
+    fun testWalkTimeBudgetIsBelowTheDefaultRequestLimitOfClaudeCode() {
+        val requestLimitMs = 60_000L
+
+        assertTrue(
+            "The walk limit ${DataFlowTool.WALK_TIME_BUDGET_MS} ms must be at least 10 s below $requestLimitMs ms",
+            DataFlowTool.WALK_TIME_BUDGET_MS <= requestLimitMs - 10_000L,
+        )
+    }
+
     private companion object {
         val SECONDS = DataFlowTool.WALK_TIME_BUDGET_MS / 1000
         const val AT_ROW = "call the tool at the file, line and column of the row"

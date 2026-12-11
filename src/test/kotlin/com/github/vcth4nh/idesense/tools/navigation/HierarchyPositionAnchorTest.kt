@@ -90,14 +90,35 @@ class HierarchyPositionAnchorTest : BasePlatformTestCase() {
         )
     }
 
-    fun testJavaPositionOnClassWithDeclaredConstructorGivesAnErrorThatNamesTheClass() {
+    fun testJavaPositionOnClassWithDeclaredConstructorGivesAnErrorThatNamesTheClassAndItsConstructor() {
         val byPosition = callHierarchy(position(JAVA_FILE, JAVA_SOURCE, "class Circle", "Circle"))
 
-        assertEquals(classErrorAtPosition("demo.Circle"), errorMessage(byPosition))
+        assertEquals(classErrorAtPosition("demo.Circle") + circleConstructors(), errorMessage(byPosition))
     }
 
-    fun testJavaSymbolOfClassWithDeclaredConstructorGivesAnErrorThatNamesTheClass() {
-        assertEquals(classErrorForSymbol("demo.Circle"), errorMessage(callHierarchy(symbol("demo.Circle"))))
+    fun testJavaSymbolOfClassWithDeclaredConstructorGivesAnErrorThatNamesTheClassAndItsConstructor() {
+        assertEquals(
+            classErrorForSymbol("demo.Circle") + circleConstructors(),
+            errorMessage(callHierarchy(symbol("demo.Circle"))),
+        )
+    }
+
+    fun testJavaClassWithMoreConstructorsThanTheLimitGivesTheCountOfTheOthers() {
+        val max = CallHierarchyTool.MAX_LISTED_CONSTRUCTORS
+        // Constructor n has n int parameters: Many(), Many(int a0), Many(int a0, int a1), ...
+        val parameterCounts = 0 until max + 2
+        val declarations = parameterCounts.map { n -> "Many(" + (0 until n).joinToString(", ") { "int a$it" } + ")" }
+        val source = "package demo;\n\nclass Many {\n" + declarations.joinToString("") { "    $it {}\n" } + "}\n"
+        roots.write(MANY_FILE, source)
+
+        val listed = parameterCounts.take(max).joinToString(", ") { n ->
+            "Many(" + List(n) { "int" }.joinToString(", ") + ") at " +
+                location(MANY_FILE, source, declarations[n], "Many")
+        }
+        assertEquals(
+            classErrorAtPosition("demo.Many") + " Constructors of this class: $listed and 2 more.",
+            errorMessage(callHierarchy(position(MANY_FILE, source, "class Many", "Many"))),
+        )
     }
 
     // A reference that no method encloses: the leaf is no target of the Java provider.
@@ -195,6 +216,16 @@ class HierarchyPositionAnchorTest : BasePlatformTestCase() {
         }
     }
 
+    /** The `file:line:column` of [name] in the first occurrence of [context] in [source]. */
+    private fun location(file: String, source: String, context: String, name: String): String {
+        val position = position(file, source, context, name)
+        return "$file:${position["line"]!!.jsonPrimitive.content}:${position["column"]!!.jsonPrimitive.content}"
+    }
+
+    /** The end of the class error for `demo.Circle`: its one constructor with the position of its name. */
+    private fun circleConstructors() =
+        " Constructors of this class: Circle(double) at ${location(JAVA_FILE, JAVA_SOURCE, "Circle(double radius)", "Circle")}."
+
     private fun classErrorAtPosition(name: String) =
         "No method/function found at position: '$name' is a class-like declaration and this language's call " +
             "hierarchy does not accept this class. Put the position on a constructor or method/function, or pass " +
@@ -209,6 +240,7 @@ class HierarchyPositionAnchorTest : BasePlatformTestCase() {
         const val SRC = "hierarchy-anchor-src"
         const val JAVA_FILE = "$SRC/demo/Normal.java"
         const val KOTLIN_FILE = "$SRC/demo/Boxes.kt"
+        const val MANY_FILE = "$SRC/demo/Many.java"
         const val NO_CLASS = "No class found at the specified file/line/column position."
 
         // Shaped like live-test/fixtures/java/src/main/java/demo/Normal.java.

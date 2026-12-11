@@ -21,6 +21,7 @@ import com.github.vcth4nh.idesense.tools.schema.SchemaBuilder
 import com.github.vcth4nh.idesense.util.ProjectUtils
 import com.github.vcth4nh.idesense.util.PsiUtils
 import com.intellij.ide.hierarchy.HierarchyNodeDescriptor
+import com.intellij.navigation.NavigationItem
 import com.intellij.openapi.diagnostic.logger
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.project.Project
@@ -61,7 +62,7 @@ class CallHierarchyTool : AbstractMcpTool() {
         its own path from the root (a recursion) gets no children.
 
         Gotchas: requires smart mode. Languages: Java, Kotlin, Python, JS/TS, Go, PHP, Rust. Rust
-        "callees" may be incomplete due to PSI resolution limits. The tree holds at most $MAX_NODES
+        "callees" may be incomplete due to PSI resolution limits. The tree holds at most ${HierarchyTreeWalker.MAX_NODES}
         nodes below the root. Only this node limit sets truncated=true. If it cuts the tree, the
         nodes after that point show no children, even if they have some. Then lower maxDepth or
         use ide_find_usages for a paginated list of direct usages.
@@ -87,8 +88,8 @@ class CallHierarchyTool : AbstractMcpTool() {
         private val LOG = logger<CallHierarchyTool>()
         private const val DEFAULT_DEPTH = 3
         private const val MAX_DEPTH = 20
-        // Bounds the response: a callers tree of a frequently called function can hold thousands of nodes.
-        private const val MAX_NODES = 200
+        /** The class error lists this number of constructors. It gives only the count of the others. */
+        internal const val MAX_LISTED_CONSTRUCTORS = 5
     }
 
     override suspend fun doExecute(project: Project, arguments: JsonObject): ToolCallResult {
@@ -121,7 +122,7 @@ class CallHierarchyTool : AbstractMcpTool() {
                     is SymbolResolution.Ambiguous -> return@suspendingReadAction createJsonResult(
                         SymbolCandidatesResult(
                             candidates = resolution.candidates,
-                            message = ErrorMessages.ambiguousSymbol(anchor.symbol, resolution.matchCount),
+                            message = resolution.message(anchor.symbol),
                         )
                     )
                     is SymbolResolution.SearchLocation -> return@suspendingReadAction createErrorResult(resolution.message)
@@ -147,7 +148,7 @@ class CallHierarchyTool : AbstractMcpTool() {
 
             ProgressManager.checkCanceled()
 
-            val walkResult = HierarchyTreeWalker.walk(project, element, kind, scope, depth, MAX_NODES).getOrElse {
+            val walkResult = HierarchyTreeWalker.walk(project, element, kind, scope, depth, HierarchyTreeWalker.MAX_NODES).getOrElse {
                 if (ClassLikePsi.isClassLike(element)) {
                     // The agent gets the actionable text below; keep the provider's own failure in the log.
                     LOG.info("Call hierarchy rejected class-like anchor '${ClassLikePsi.describeQualifiedName(element)}' (${element.javaClass.simpleName}, ${element.language.id}): ${it.message}")
@@ -184,14 +185,42 @@ class CallHierarchyTool : AbstractMcpTool() {
         if (anchor is SymbolAnchor.BySymbol) "No method/function found for symbol '${anchor.symbol}'."
         else "No method/function found at position." + caretHint(element, arguments)
 
-    /** The error for a class-like anchor that the call hierarchy of its language does not accept (#443). */
-    private fun classLikeError(anchor: SymbolAnchor, element: PsiElement): String =
-        if (anchor is SymbolAnchor.BySymbol) {
+    /**
+     * The error for a class-like anchor that the call hierarchy of its language does not accept (#443).
+     * It ends with the constructors that the class declares and their positions, so that the caller
+     * can call again at one of them.
+     */
+    private fun classLikeError(anchor: SymbolAnchor, element: PsiElement): String {
+        val text = if (anchor is SymbolAnchor.BySymbol) {
             "No method/function found for symbol '${anchor.symbol}': it is a class-like declaration and this language's call hierarchy does not accept this class. Pass a constructor or method/function name (e.g. '${anchor.symbol}.method') or the file/line/column position of one."
         } else {
             val name = ClassLikePsi.describeQualifiedName(element) ?: (element as? PsiNamedElement)?.name
             "No method/function found at position: '$name' is a class-like declaration and this language's call hierarchy does not accept this class. Put the position on a constructor or method/function, or pass the name of one in 'symbol'."
         }
+        return text + constructorList(element)
+    }
+
+    /** ` Constructors of this class: <name> at <file>:<line>:<column>, ...` for [classLike], or empty when it declares none. */
+    private fun constructorList(classLike: PsiElement): String {
+        val constructors = ClassLikePsi.declaredConstructors(classLike)
+        if (constructors.isEmpty()) return ""
+        val listed = constructors.take(MAX_LISTED_CONSTRUCTORS).joinToString(", ") { describeConstructor(it) }
+        val more = if (constructors.size > MAX_LISTED_CONSTRUCTORS) " and ${constructors.size - MAX_LISTED_CONSTRUCTORS} more" else ""
+        return " Constructors of this class: $listed$more."
+    }
+
+    /** The name of [constructor] with its parameter types (Java: `Circle(double)`), and the position of its name. */
+    private fun describeConstructor(constructor: PsiElement): String {
+        val name = (constructor as? NavigationItem)?.presentation?.presentableText ?: (constructor as? PsiNamedElement)?.name
+        val psiFile = constructor.containingFile
+        val document = PsiDocumentManager.getInstance(constructor.project).getDocument(psiFile)
+        val virtualFile = psiFile.virtualFile
+        if (document == null || virtualFile == null) return "$name"
+        val offset = PsiUtils.identifierOffset(constructor)
+        val line = document.getLineNumber(offset) + 1
+        val column = offset - document.getLineStartOffset(line - 1) + 1
+        return "$name at ${ProjectUtils.getToolFilePath(constructor.project, virtualFile)}:$line:$column"
+    }
 
     /**
      * Converts an IDE [HierarchyNodeDescriptor] tree (as returned by [HierarchyTreeWalker])

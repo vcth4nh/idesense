@@ -47,9 +47,7 @@ import kotlinx.serialization.json.JsonObject
  *
  * ## Tool Registration
  *
- * Tools can be registered via:
- * - Built-in registration in [ToolRegistry.registerBuiltInTools]
- * - Extension point `com.github.vcth4nh.idesense.mcpTool`
+ * Tools are registered in [ToolRegistry.registerBuiltInTools].
  *
  * @see AbstractMcpTool
  * @see AbstractMcpTool.doExecute

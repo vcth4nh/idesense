@@ -119,8 +119,14 @@ repository, and an entry here.
 - **`ide_call_hierarchy` limits.** The default depth is 3 (maximum 20). The tree holds at most 200
   nodes below the root, because a callers tree can hold thousands of nodes. The walk adds a node’s
   immediate children before expanding each branch in order. A cut sets
-  `truncated`, and the nodes after the cut show no children (`CallHierarchyTool`). `ide_type_hierarchy`
-  has a depth (default 5, maximum 20) and no node budget.
+  `truncated`, and the nodes after the cut show no children (`CallHierarchyTool`).
+- **`ide_type_hierarchy` limits.** The default depth is 5 (maximum 20). The `supertypes` tree holds
+  at most 200 nodes below the root, the limit of `ide_call_hierarchy`, and a cut sets `truncated`
+  in the same way. The Type Hierarchy window has no limit. The tool expands all levels in one call,
+  and each occurrence of a shared supertype gets its own supertypes, as in the window (#451). So a
+  lattice of interfaces gives a tree that doubles at each level. The `subtypes` list has no limit
+  (#281), and its walk expands each type one time (`TypeHierarchyTool`,
+  `HierarchyTreeWalker.MAX_NODES`).
 - **`ide_call_hierarchy` stops a recursion at the first repeat.** The walk gives no children to a
   node whose element is already on its own path from the root. Such a node has `children: null`
   (`HierarchyTreeWalker.walkRecursive`). The Java provider of the IDE has a rule of this kind
@@ -355,7 +361,7 @@ represented as modules with separate content roots:
 - **Relative path computation** (`ProjectUtils.getRelativePath`): Strips the matching content root prefix
 - **VFS/PSI sync** (`AbstractMcpTool.ensurePsiUpToDate`): Refreshes all content roots, not just basePath. It runs only when `syncExternalChanges` is on.
 - **Error responses**: `ProjectResolver` builds `available_projects`. The setting `availableProjectsMode` selects the expanded or the compact list (see "Settings" in [README.md](../README.md#settings)).
-- **All open projects at once**: with no `project_path`, a tool that implements `AllProjectsTool` (today `ide_index_status`) answers for each open project instead of `multiple_projects_open`. It is a separate interface, not a default method of `McpTool`, because `McpTool` is the interface of the public extension point `mcpTool`.
+- **All open projects at once**: with no `project_path`, a tool that implements `AllProjectsTool` (today `ide_index_status`) answers for each open project instead of `multiple_projects_open`. It is a separate interface that a tool implements when it can answer for each open project, not a default method of `McpTool`.
 
 Key utility: `ProjectUtils.getModuleContentRoots(project)` returns all module content root paths.
 
@@ -450,13 +456,18 @@ window. Code in `tools/navigation/hierarchy/`:
   builds the provider's browser, reflectively invokes the protected
   `createHierarchyTreeStructure(typeName, element)`, and walks the resulting
   `HierarchyNodeDescriptor` tree up to `maxDepth` and an optional node budget (`maxNodes`).
-  Type walks stop at a PSI element already visited. Call walks ask the language provider for the
-  children of each occurrence. The Call Hierarchy windows of IntelliJ IDEA (IU-263.7307.200) and
-  RustRover (RR-263.7307.313) both expanded a shared caller under each of two branches. For a
-  self-call, IDEA showed a leaf and RustRover allowed repeated expansion (#424). A call walk gives
-  no children to a node whose element is already on its own path from the root (see
-  "`ide_call_hierarchy` stops a recursion at the first repeat" in
+  The subtypes walk stops at a PSI element already visited: `ide_type_hierarchy` makes that tree
+  a flat list, and the list has all subtypes when each type is expanded one time. A later
+  occurrence of a type is still in the list, with no subtypes below it. Call walks and the
+  supertypes walk ask the language provider for the children of each occurrence. The Call Hierarchy windows of
+  IntelliJ IDEA (IU-263.7307.200) and RustRover (RR-263.7307.313) both expanded a shared caller
+  under each of two branches. For a self-call, IDEA showed a leaf and RustRover allowed repeated
+  expansion (#424). The Supertypes Hierarchy view of IntelliJ IDEA (IU-263.7307.200) showed a
+  shared supertype with its own supertypes under each of two branches (#451). A call walk or a
+  supertypes walk gives no children to a node whose element is already on its own path from the
+  root (see "`ide_call_hierarchy` stops a recursion at the first repeat" in
   [Where a tool differs from the IDE on purpose](#where-a-tool-differs-from-the-ide-on-purpose)).
+  For types, only code with an error has such a cycle.
   **Strategy I.**
 - **`BrowserBackedResolver`** (in the walker) — resolves each descriptor's logical
   element, preferring `descriptor.getEnclosingElement()` (the IDE's own "logical owner"
@@ -563,8 +574,11 @@ A position on the name of a declaration that no method encloses gives the provid
 (`PsiUtils.resolveTargetElement`), as the editor does with `TargetElementUtil` and
 `ELEMENT_NAME_ACCEPTED` (#443). When the anchor is a class-like element
 (`ClassLikePsi.isClassLike`), `CallHierarchyTool` replaces the failure of the walker with an error
-that names the class and asks for a constructor or a method. The check looks at the input, not at
-the cause of the failure. The message of the walker goes to the log at INFO. Another anchor with no
+that names the class and asks for a constructor or a method. The error ends with the constructors
+that the class declares, with the position of each name (`ClassLikePsi.declaredConstructors`: the
+method-like children with the kind `CONSTRUCTOR`). A PHP `__construct` has the kind `METHOD`, so the
+error of a PHP class lists no constructor. The check looks at the input, not at the cause of the
+failure. The message of the walker goes to the log at INFO. Another anchor with no
 target gets the "no method" error. `ide_type_hierarchy` gives its "no class" error for a position
 with no target, for example on a `package` or `import` line.
 
@@ -632,7 +646,7 @@ citations below are of intellij-community at the tag `idea/263.7307.200`
   read action (`StructureTreeModel` with `Invoker.forBackgroundThreadWithReadAction`,
   `platform/ui.tree/src/com/intellij/ui/tree/StructureTreeModel.java:70`).
 - **Limits.** `DataFlowTool.DEFAULT_MAX_NODES` (200), `MAX_NODES_LIMIT` (1000) and
-  `WALK_TIME_BUDGET_MS` (60 s); `maxDepth` has no default. The IDE has no limit: no class of the
+  `WALK_TIME_BUDGET_MS` (45 s); `maxDepth` has no default. The IDE has no limit: no class of the
   slicer has a depth limit or a node limit, and the window computes the children of a row on
   demand. A row that a limit stops gets `truncated` (`SliceTruncation`: `NODE_BUDGET`, `DEPTH`,
   `TIME`), and the note gives the count and the advice for each limit (`DataFlowTool.notes`).
@@ -758,16 +772,37 @@ blank name and an incomplete position (`invalid_arguments`). The `className` of
    reverse of Copy Reference), then the PHP index for an interface or a trait. A file or a directory
    (`PsiFileSystemItem`) is no symbol and goes to step 2: the last fallback of the Java provider
    resolves a file path. A method given without a parameter list that has same-name overloads gives
-   the overloads as candidates, because the provider selects one of them silently.
+   the overloads as candidates, because the provider selects one of them silently. The Java provider
+   returns a field with the member name before it looks at the methods
+   (`JavaQualifiedNameProvider.qualifiedNameToElement`, `plugins/java/lib/java-impl.jar`,
+   IC-251.26927.53). So a name without a parameter list that a field and methods share gives the
+   field and the methods next to it in the source as candidates. A name with a parameter list never
+   gives the field: the resolver runs the method branch of the provider without the field. It finds
+   the class of the text before the `#` (`JavaPsiFacade.findClass` in all scope) and takes the first
+   method of `findMethodsByName(member, false)` whose parameter list (the canonical texts of the
+   parameter types, joined by `, `) equals the text from the `(`. The result is the navigation
+   element of that method, as for a hit of the provider: the record component for the accessor of a
+   record, the Kotlin function for a method of a Kotlin light class. A class with no such method
+   gives `NotFound` (#448). When no Java class has the name (another language, or no Java plugin),
+   the hit stays. A class is left as it is: the default constructor of a Kotlin class with no
+   constructor in the source leads to the class.
 2. **Go to Symbol popup.** `PopupFaithfulSymbolSearch.searchExactName` in the project files, the case
    of the query first (`exactCaseFirst`), at most 200 exact matches. The platform matches the
    qualifier of the query as a pattern against the full name of an item, and the exact-name filter
    compares only the name of an item with the text after the last separator, so a match can have
    another qualified name than the query. For a query with a qualifier and more than one match the
    resolver keeps the matches whose printed qualified name equals the query (#273). When no match has
-   that name, all matches stay.
+   that name, it keeps the matches whose printed name has the owner of the query: the text before
+   the member name, with `#` read as `.` and with no parameter list. A Java member prints as
+   `demo.Greeter#greet`, so the query `demo.Greeter.greet` equals no printed name (#447). The
+   comparison leaves out the member name, because the popup has compared it already and a Kotlin
+   property prints as the name of its getter (`demo.KVerifier#getKey`). When no match has that
+   owner either, all matches stay.
 3. **Result.** No match gives `NotFound`, one match `Resolved`, more matches `Ambiguous` with up to 10
-   candidates in the order of `SameNameSymbolOrder` (`SymbolCandidatesResult`).
+   candidates in the order of `SameNameSymbolOrder` (`SymbolCandidatesResult`). A `qualifiedName`
+   that two or more candidates have, or that is the text of the call, selects no single candidate.
+   The message names the first such name and the position (`SymbolResolution.Ambiguous.message`,
+   `ErrorMessages.ambiguousSymbol`).
 
 The resolver is in `tools`, because it returns `tools.models.SymbolMatch`. A Go or a Rust name never
 resolves in step 1, so the popup decides it: `RsQualifiedNameProvider.qualifiedNameToElement` returns

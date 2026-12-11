@@ -762,14 +762,49 @@ rule "Mimic the IDE" in the root [AGENTS.md](../AGENTS.md)).
   jars of the fixture. The fixture pins Kotlin 2.0.0 (`fixtures/kotlin/build.gradle.kts`);
   its Gradle wrapper is local and git-ignored. Only the IDE uses these jars, so Gradle can
   clean them out, and the IDE sees the loss at its next start. Resolve the compile classpath
-  of the fixture again (`dependencies` gets only the metadata, not the jars):
+  of the fixture again (`dependencies` gets only the metadata, not the jars), and the source
+  archives of the same libraries. A walk of `ide_data_flow` goes into the source of a library:
+  with the class jars only, the rows `flow-from-quirkLambda-x` and `flow-from-quirkLet-x` still
+  fail, because they lose the nodes in `StringNumberConversionsJVM.kt` and `Integer.java`. Put
+  this init script into `<scratch>/resolve.init.gradle.kts`:
+
+  ```kotlin
+  allprojects {
+      tasks.register("resolveCompileClasspath") {
+          doLast {
+              val classpath = configurations.getByName("compileClasspath")
+              println(classpath.resolve())
+              val sources = org.gradle.language.base.artifact.SourcesArtifact::class.java
+              dependencies.createArtifactResolutionQuery()
+                  .forComponents(classpath.incoming.resolutionResult.allComponents.map { it.id })
+                  .withArtifacts(org.gradle.jvm.JvmLibrary::class.java, sources)
+                  .execute().resolvedComponents
+                  .flatMap { it.getArtifacts(sources) }
+                  .filterIsInstance<org.gradle.api.artifacts.result.ResolvedArtifactResult>()
+                  .forEach { println(it.file) }
+          }
+      }
+  }
+  ```
 
   ```bash
-  echo 'allprojects { tasks.register("resolveCompileClasspath") { doLast { println(configurations.getByName("compileClasspath").resolve()) } } }' > <scratch>/resolve.init.gradle.kts
   cd <fleet checkout>/live-test/fixtures/kotlin && ./gradlew --no-daemon -q --no-configuration-cache -I <scratch>/resolve.init.gradle.kts resolveCompileClasspath
   ```
 
-  Seen on IntelliJ IDEA 2026.2: the IDE used the jars again about 20 s later, with no restart.
+  The task prints `kotlin-stdlib-2.0.0.jar` and `kotlin-stdlib-2.0.0-sources.jar` with their
+  paths in the Gradle cache. Seen on IntelliJ IDEA 2026.2 and 2026.3: the IDE used the files
+  again after about 30 s of indexing, with no restart. Wait until `ide_index_status` shows no
+  dumb mode before the run.
+- **The canary rows of a Gradle product differ after a loss of the Gradle cache, or a
+  definition into a library gives a `.class` file where the expected row has a `.java` or
+  `.kt` file** (for example `LoggerFactory.class` for `LoggerFactory.java` in the product
+  `exposed`) — the product lost the class jars or the sources jars of its libraries in
+  `~/.gradle/caches/modules-2`. The first Gradle sync of the IDE downloaded the sources jars.
+  A later start of the IDE did not download them again (seen with `exposed`). Run the
+  `bootstrap.sh` of the product: it resolves the class jars and fetches the sources jars
+  again. Seen on IntelliJ IDEA 2026.3 with the products `exposed`, `ideavim` and
+  `spring-framework`: the IDE used the files again with no restart. Run the product after the
+  bootstrap has ended: a row that ran during the download failed.
 - **Kotlin rows fail after an IDE restart with empty results (`"classes": []`,
   `"qualifiedName": null`), and `idea.log` has `Initial load of project-level (project=kotlin)
   libraries. There are 0 libraries to load.`** — the Kotlin fixture lost its Gradle model. The

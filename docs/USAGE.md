@@ -130,8 +130,9 @@ When `ide_find_usages`, `ide_call_hierarchy`, `ide_find_implementations` or `ide
 
 - A declaration with the case of the name wins: `Handler` does not match a field `handler`. When no declaration has that case, the name is compared without case.
 - When more than one declaration has the name, the tool returns a `candidates` list instead of a result. The list holds at most 10 declarations. The `message` gives the number of the matches, for example `103 matches, the first 10 are listed`. The search stops at 200 matches, and the message then gives a minimum: `200 or more matches`.
-- A member name has the form of the `qualifiedName` that the tools return for it. For a Java member, use the fully qualified class name, `#` and the member name, for example `demo.UserService#authenticate`. To list overloads of a method in project files, omit the parameter list. For a library overload, use its exact `qualifiedName` or its declaration position.
-- Choose a candidate and copy its `qualifiedName` exactly, or pass its `file`, `line` and `column`. A Java overload name includes the fully qualified parameter types and their type arguments, with a comma and a space between parameters, for example `demo.Quirks#parse(java.lang.String, int)`.
+- A member name has the form of the `qualifiedName` that the tools return for it. For a Java member, use the fully qualified class name, `#` and the member name, for example `demo.UserService#authenticate`. In project files, a dot in place of the `#` (`demo.UserService.authenticate`) gives the members with that name of the same class. To list overloads of a method in project files, omit the parameter list. For a library overload, use its exact `qualifiedName` or its declaration position.
+- A field and a method of a Java or Kotlin class can have the same name. A name without a parameter list then gives the field (or the property) and the methods as candidates. A name with a parameter list selects a method and never the field, for example `demo.Verifier#key(java.lang.String)`. A Kotlin function takes the Java parameter types, as in the `qualifiedName` of a Kotlin overload: `demo.KPair#key(java.lang.String)`. The accessor of a Java record gives the record component: `demo.User#name()`. When no method has that parameter list, the tool finds no symbol.
+- Choose a candidate and copy its `qualifiedName` exactly, or pass its `file`, `line` and `column`. A Java overload name includes the fully qualified parameter types and their type arguments, with a comma and a space between parameters, for example `demo.Quirks#parse(java.lang.String, int)`. A `qualifiedName` that two or more candidates have, or that is the text of the call, gives the same list again. The `message` then names it. Pass the position of the candidate, or for a Java or Kotlin method its name with the Java parameter types. A method with no parameters ends with `()`.
 
 ### Pagination and Result Size
 
@@ -1300,13 +1301,16 @@ Retrieves a depth-limited type hierarchy (supertypes and subtypes) for a class o
       "kind": "CLASS",
       "file": "src/main/java/com/example/AdminUserServiceImpl.java"
     }
-  ]
+  ],
+  "truncated": false
 }
 ```
 
 **Response Notes:**
 - `supertypes` is a tree. Each entry has its own `supertypes` list, down to `maxDepth` levels. The list is `null` when the entry has none.
-- `subtypes` is one flat list of the subtypes, up to `maxDepth` levels. Its entries have no `supertypes` and no link to their parent.
+- A supertype that two branches share is in each branch with its own `supertypes`, as in the Supertypes Hierarchy of the IDE. A type that is already on its own path from the root (a cycle of types in code with an error) has `supertypes: null`.
+- The `supertypes` tree holds at most 200 nodes below the root. The walk adds each node’s immediate supertypes before expanding their branches in order. Only this node limit sets `truncated: true`. If it cuts the tree, the nodes after that point show no supertypes, even if they have some. Then lower `maxDepth`, or start a new call at one of these nodes.
+- `subtypes` is one flat list of the subtypes, up to `maxDepth` levels, with no node limit. Its entries have no `supertypes` and no link to their parent.
 - Each entry also has `line`, `column` and `enclosingScope`. `enclosingScope` is `null` when `qualifiedName` has a value. An entry for a file or a directory (no qualified name) has an empty list. A class with no qualified name of its own, for example an anonymous class or a class in a function, has `qualifiedName` `null` and an `enclosingScope`; as in Copy Reference of the IDE, it does not get the name of a parent element.
 - `name` is the text of the node in the type hierarchy of the IDE, else the name of the class. A class with neither, for example a TypeScript class expression, has the name `anonymous`, as Go to Implementation shows it.
 
@@ -1562,7 +1566,7 @@ class WW {
 - `line` and `column` are the position of the row element in the host file (also for injected code). They are `0` for a row with no position in a text document. A row can be in a library file, when the flow goes through a call into the library.
 - The children of a row have the order of the IDE window: the rows of one file by position, the rows of different files by file name (case-sensitive), and a row with no file last.
 - When the same usage is in the tree more than once, the first row in breadth-first order holds the children. Each other row has `duplicate: true` and no children. The row that holds the children has the same `file`, `line` and `column`, and it can come later in the result than the duplicate row, because the JSON nests the rows depth first. The IDE window shows such a row with no children and no mark.
-- The tool fills the rows breadth first: each level before the next level. The IDE has no limit. The tool stops at `maxNodes` rows, at `maxDepth`, or after 60 seconds, and returns the rows that it has. A row that a limit stops has `truncated: true`: its children are not computed, or only some of them are in the result. A row whose analysis fails with an error of the IDE also has `truncated: true`, and the other rows stay in the result; when the row text failed, `text` is empty. The top-level `truncated` is `true` when a row has the mark. `nodeCount` is the number of rows in the result.
+- The tool fills the rows breadth first: each level before the next level. The IDE has no limit. The tool stops at `maxNodes` rows, at `maxDepth`, or after 45 seconds, and returns the rows that it has. The time limit is below the 60 second request limit that Claude Code has by default, so that the rows of a stopped walk reach the caller. A row that a limit stops has `truncated: true`: its children are not computed, or only some of them are in the result. A row whose analysis fails with an error of the IDE also has `truncated: true`, and the other rows stay in the result; when the row text failed, `text` is empty. The top-level `truncated` is `true` when a row has the mark. `nodeCount` is the number of rows in the result.
 - `notes` (absent when it has no entry) give the number of rows with `truncated: true` for each reason (`maxNodes`, `maxDepth`, the time limit, a failed analysis) and the advice for each limit: raise `maxNodes` while it is below the maximum, raise or omit `maxDepth`, or call the tool at the `file`, `line` and `column` of the row. They also give the number of rows with `duplicate: true`. A note also says when the IDE updated its index during the analysis: then rows can be missing, and a new call can give more rows.
 - A call at the position of a row starts a new analysis there. So its tree can differ from the children of that row: the context of the path above the row (for example the tracking of container contents or of a lambda parameter) is not part of the new call.
 - `filter` with `"from_here"`, `showDereferences` with `"to_here"`, a `maxDepth` below 1 and a `maxNodes` outside 1 to 1000 give `invalid_arguments`. A filter for a language that takes no filter, and a filter that does not parse, give `tool_error` with the reason. The IDE dialog drops a filter that does not parse.
@@ -1843,7 +1847,7 @@ A `file` that the IDE does not find gives the message `File not found: <path>`. 
 
 A client can end a tool call before the server answers. The agent then gets a text of the client, not a JSON error of the server.
 
-- **Claude Code** stops a request to an HTTP MCP server when no response comes in 60 seconds. This is a default of the client. The tool call ends with the text `The operation timed out.` The server sends its answer in one piece at the end of a call, so each call that takes more than 60 seconds is lost with this default.
+- **Claude Code** stops a request to an HTTP MCP server when no response comes in 60 seconds. This is a default of the client. The tool call ends with the text `The operation timed out.` The server sends its answer in one piece at the end of a call, so each call that takes more than 60 seconds is lost with this default. A walk of `ide_data_flow` that reaches its own time limit of 45 seconds returns its rows before this default ends the request.
 - To raise the limit, set the environment variable `MCP_TOOL_TIMEOUT` to a value above `60000` (milliseconds), or give the entry of the server in `.mcp.json` a `timeout` field with such a value. [README.md](../README.md#claude-code-cli) has an example of each.
 - The calls that can take that long are mainly `ide_call_hierarchy` with a large `maxDepth` and `ide_data_flow` on a widely used symbol. After a timeout, the same call with a smaller `maxDepth` or `maxNodes` can answer in time.
 - The IDE does not stop the work of a call that the client left.
