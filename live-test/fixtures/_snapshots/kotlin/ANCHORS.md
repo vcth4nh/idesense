@@ -164,6 +164,11 @@ fails when this file is stale.
 
 | probe id | tool | params |
 |---|---|---|
+| explain-KLookup.key-ambiguous | explain_symbol | `{"symbol":"demo.KLookup#key"}` |
+| explain-KLookup.key-int | explain_symbol | `{"symbol":"demo.KLookup#key(int)"}` |
+| explain-KVerifier.getKey-property | explain_symbol | `{"symbol":"demo.KVerifier#getKey"}` |
+| explain-KVerifier.key-ambiguous | explain_symbol | `{"symbol":"demo.KVerifier#key"}` |
+| explain-KVerifier.key-method | explain_symbol | `{"symbol":"demo.KVerifier#key(java.lang.String)"}` |
 | explain-Shape-name | explain_symbol | `{"symbol":"Shape"}` |
 | find-class-Channel-enum | find_class | `{"query":"Channel"}` |
 | find-class-Circle | find_class | `{"query":"Circle"}` |
@@ -194,4 +199,5 @@ fails when this file is stale.
 | find-symbol-totalArea | find_symbol | `{"query":"totalArea"}` |
 | hier-caller-Shape.area-bysymbol | call_hierarchy | `{"direction":"callers","maxDepth":2,"symbol":"Shape.area"}` |
 | hier-type-Shape-byname | type_hierarchy | `{"className":"demo.Shape"}` |
+| usage-KVerifier.key-method-bysymbol | find_usages | `{"symbol":"demo.KVerifier#key(java.lang.String)"}` |
 | usage-Shape-bysymbol | find_usages | `{"symbol":"demo.Shape"}` |

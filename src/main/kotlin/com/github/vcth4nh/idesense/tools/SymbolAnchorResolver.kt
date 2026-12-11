@@ -1,5 +1,6 @@
 package com.github.vcth4nh.idesense.tools
 
+import com.github.vcth4nh.idesense.constants.ErrorMessages
 import com.github.vcth4nh.idesense.handlers.BuiltInSearchScope
 import com.github.vcth4nh.idesense.handlers.BuiltInSearchScopeResolver
 import com.github.vcth4nh.idesense.handlers.PopupFaithfulSymbolSearch
@@ -11,11 +12,13 @@ import com.github.vcth4nh.idesense.tools.models.SymbolMatch
 import com.github.vcth4nh.idesense.tools.navigation.hierarchy.ClassLikePsi
 import com.github.vcth4nh.idesense.util.ClassResolver
 import com.intellij.navigation.NavigationItem
+import com.intellij.openapi.progress.ProcessCanceledException
 import com.intellij.openapi.project.Project
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFileSystemItem
 import com.intellij.psi.PsiNamedElement
 import com.intellij.psi.search.GlobalSearchScope
+import java.lang.reflect.InvocationTargetException
 
 /** Outcome of [SymbolAnchorResolver.resolve]. */
 internal sealed interface SymbolResolution {
@@ -36,6 +39,19 @@ internal sealed interface SymbolResolution {
                 totalMatches > candidates.size -> "$totalMatches matches, the first ${candidates.size} are listed"
                 else -> "$totalMatches matches"
             }
+
+        /**
+         * The first qualified name of a candidate that selects no single candidate: two or more
+         * candidates have it, or it is [symbol], the text that gave this list (#448). Null when the
+         * name of each candidate selects it.
+         */
+        fun nameThatSelectsNoCandidate(symbol: String): String? {
+            val names = candidates.mapNotNull { it.qualifiedName }
+            return names.firstOrNull { name -> name == symbol || names.count { it == name } > 1 }
+        }
+
+        /** The message of a tool for this list, which the tool got for [symbol]. */
+        fun message(symbol: String): String = ErrorMessages.ambiguousSymbol(symbol, matchCount, nameThatSelectsNoCandidate(symbol))
     }
     data object NotFound : SymbolResolution
 }
@@ -50,10 +66,15 @@ internal sealed interface SymbolResolution {
  * Shared by ide_explain_symbol (#41), the ide_type_hierarchy className shortcut (#59) and
  * the symbol anchor of ide_call_hierarchy / ide_find_usages (#40). Call inside a read action.
  *
- * Two provider quirks are corrected on the exact-name path: a file or directory hit (the Java
- * provider's last fallback resolves paths) is not a symbol and falls through to the popup, and
- * a qualified method name without a parameter list that has same-name overloads returns the
- * overloads as candidates instead of the provider's first element.
+ * Four provider quirks are corrected on the exact-name path:
+ * - A file or directory hit (the Java provider's last fallback resolves paths) is not a symbol and
+ *   falls through to the popup.
+ * - A qualified method name without a parameter list that has same-name overloads returns the
+ *   overloads as candidates instead of the provider's first element.
+ * - The Java provider returns a field before it looks at the methods with the same name (#448). A
+ *   name without a parameter list returns the field and these methods as candidates.
+ * - A name with a parameter list never resolves to a field: the resolver runs the method branch
+ *   of the provider without the field, so it selects a method or finds nothing (#448).
  */
 internal object SymbolAnchorResolver {
     internal const val MAX_CANDIDATES = 10
@@ -78,8 +99,10 @@ internal object SymbolAnchorResolver {
      * separator. So the query `a::plugin::Plugin` can also accept the item
      * `b::plugin_timings::Kind::Plugin` (#273). When the query has a qualifier and several items
      * stay, keep the items whose printed qualified name equals the query. When no item has that
-     * name (the path of a re-export), keep all items. The case counts: in Rust a module and a type
-     * can differ only in case.
+     * name, keep the items whose printed name has the owner of the query ([ownerOf]): a Java
+     * member prints as `demo.Greeter#greet`, so the query `demo.Greeter.greet` equals no printed
+     * name (#447). When no item has that owner either (the path of a re-export), keep all items.
+     * The case counts: in Rust a module and a type can differ only in case.
      */
     internal fun <T> keepExactQualifiedName(
         matches: List<T>,
@@ -88,15 +111,29 @@ internal object SymbolAnchorResolver {
         qualifiedNameOf: (T) -> String?,
     ): List<T> {
         if (!isQualifiedQuery || matches.size < 2) return matches
-        return matches.filter { qualifiedNameOf(it) == query }.ifEmpty { matches }
+        val exact = matches.filter { qualifiedNameOf(it) == query }
+        if (exact.isNotEmpty()) return exact
+        val owner = ownerOf(query).ifEmpty { return matches }
+        return matches.filter { qualifiedNameOf(it)?.let(::ownerOf) == owner }.ifEmpty { matches }
     }
+
+    /**
+     * The text before the member name, with `#` read as `.` and with no parameter list: `demo.Greeter`
+     * for `demo.Greeter#greet(int)` and for `demo.Greeter.greet`. Empty for a name with no `#` and no
+     * `.`. The popup has already compared the member name, and the printed name of a member can end
+     * with another name: a Kotlin property prints as the name of its getter (`demo.KVerifier#getKey`).
+     */
+    private fun ownerOf(name: String): String = name.substringBefore('(').replace('#', '.').substringBeforeLast('.', "")
 
     fun resolve(project: Project, symbol: String): SymbolResolution {
         val scope = BuiltInSearchScopeResolver.resolveGlobalScope(project, BuiltInSearchScope.PROJECT_FILES)
 
         val exact = ClassResolver.findClassByName(project, symbol)
         if (exact != null && exact !is PsiFileSystemItem) {
-            overloadsOf(exact, symbol, project, scope)?.let { return it }
+            if ('(' in symbol && isMember(exact) && !ClassLikePsi.isMethodLike(exact)) {
+                javaMethodByParameterList(project, symbol)?.let { return it }
+            }
+            sameNameDeclarations(exact, symbol, project, scope)?.let { return it }
             return SymbolResolution.Resolved(exact)
         }
 
@@ -120,22 +157,108 @@ internal object SymbolAnchorResolver {
     }
 
     /**
-     * Same-name method-like siblings of a qualified-name hit given without a parameter list
-     * (e.g. `demo.Quirks#parse`): the provider picked one overload silently, so report them all.
-     * A pattern with a parameter list (`demo.Quirks#parse(java.lang.String)`) selects exactly.
+     * The same-name method-like siblings of a qualified-name hit given without a parameter list:
+     * the overloads of a method (`demo.Quirks#parse`), or the methods with the name of a field
+     * (`demo.Verifier#key`, #448). The provider picked one of them silently, so report them all. A
+     * pattern with a parameter list (`demo.Quirks#parse(java.lang.String)`) selects exactly. A symbol
+     * that does not end with the name of the hit names another declaration: `demo.KVerifier#getKey`
+     * names the getter of the Kotlin property `key`, which no function shares.
      */
-    private fun overloadsOf(hit: PsiElement, symbol: String, project: Project, scope: GlobalSearchScope): SymbolResolution? {
-        if (symbol.contains('(') || !ClassLikePsi.isMethodLike(hit)) return null
-        val name = (hit as? PsiNamedElement)?.name ?: return null
-        val siblings = hit.parent?.children.orEmpty().filter {
-            it !== hit && it is PsiNamedElement && it.name == name && ClassLikePsi.isMethodLike(it)
-        }
+    private fun sameNameDeclarations(hit: PsiElement, symbol: String, project: Project, scope: GlobalSearchScope): SymbolResolution? {
+        if (symbol.contains('(') || !isMember(hit) || !endsWithNameOf(symbol, hit)) return null
+        val siblings = methodLikeSiblings(hit)
         if (siblings.isEmpty()) return null
         val matches = (listOf(hit) + siblings).mapNotNull { element ->
             val item = element as? NavigationItem ?: return@mapNotNull null
             SymbolDataConverter.convert(item, project, scope)?.let { Match(element, it) }
         }
         return if (matches.size > 1) ambiguous(matches) else null
+    }
+
+    /**
+     * A class is no member that shares its name with a method. The provider can also give a class
+     * for a constructor name: the default constructor of a Kotlin class with no constructor in the
+     * source leads to the class (`demo.KPlain#KPlain()`).
+     */
+    private fun isMember(hit: PsiElement): Boolean = !ClassLikePsi.isClassLike(hit)
+
+    /** True when the last name in [symbol] is the name of [hit]. */
+    private fun endsWithNameOf(symbol: String, hit: PsiElement): Boolean {
+        val name = (hit as? PsiNamedElement)?.name ?: return false
+        return symbol.endsWith(name) && symbol.getOrNull(symbol.length - name.length - 1)?.let(Character::isJavaIdentifierPart) != true
+    }
+
+    private fun methodLikeSiblings(hit: PsiElement): List<PsiElement> {
+        val name = (hit as? PsiNamedElement)?.name ?: return emptyList()
+        return hit.parent?.children.orEmpty().filter {
+            it !== hit && it is PsiNamedElement && it.name == name && ClassLikePsi.isMethodLike(it)
+        }
+    }
+
+    /**
+     * A name with a parameter list names a method, but the Java provider returns a field with the
+     * member name before it looks at the methods (#448). This runs the method branch of
+     * `JavaQualifiedNameProvider.qualifiedNameToElement` without the field: the class of the text
+     * before the `#` (`JavaPsiFacade.findClass` in all scope), then the first method of
+     * `findMethodsByName(member, false)` whose parameter list equals the text from the `(`. The
+     * result is the navigation element of the method, as [ClassResolver.findClassByName] gives it:
+     * the record component for the accessor of a record, the Kotlin function for a method of a
+     * light class. No such method gives `NotFound`. Null when the lookup cannot run: no `#` before
+     * the `(`, no Java PSI, or no class with that name.
+     */
+    private fun javaMethodByParameterList(project: Project, symbol: String): SymbolResolution? {
+        val hash = symbol.indexOf('#')
+        val open = symbol.indexOf('(', hash)
+        if (hash < 0 || open < 0) return null
+        val facade = javaPsiFacadeClass ?: return null
+        val psiClass = psiClassClass ?: return null
+        return reflectively {
+            val instance = facade.getMethod("getInstance", Project::class.java).invoke(null, project)
+            val owner = facade.getMethod("findClass", String::class.java, GlobalSearchScope::class.java)
+                .invoke(instance, symbol.substring(0, hash), GlobalSearchScope.allScope(project)) ?: return null
+            val methods = psiClass.getMethod("findMethodsByName", String::class.java, Boolean::class.javaPrimitiveType)
+                .invoke(owner, symbol.substring(hash + 1, open), false) as Array<*>
+            val parameterList = symbol.substring(open)
+            val method = methods.filterIsInstance<PsiElement>().firstOrNull { javaParameterList(it) == parameterList }
+            method?.let { SymbolResolution.Resolved(it.navigationElement) } ?: SymbolResolution.NotFound
+        }
+    }
+
+    private val javaPsiFacadeClass: Class<*>? by lazy { loadClass("com.intellij.psi.JavaPsiFacade") }
+    private val psiClassClass: Class<*>? by lazy { loadClass("com.intellij.psi.PsiClass") }
+    private val psiMethodClass: Class<*>? by lazy { loadClass("com.intellij.psi.PsiMethod") }
+    private val psiParameterListClass: Class<*>? by lazy { loadClass("com.intellij.psi.PsiParameterList") }
+    private val psiVariableClass: Class<*>? by lazy { loadClass("com.intellij.psi.PsiVariable") }
+    private val psiTypeClass: Class<*>? by lazy { loadClass("com.intellij.psi.PsiType") }
+
+    private fun loadClass(name: String): Class<*>? = runCatching { Class.forName(name) }.getOrNull()
+
+    /**
+     * The parameter list of a Java method as `JavaQualifiedNameProvider` writes it: the canonical
+     * texts of the parameter types, joined by a comma and a space, in parentheses. Null for an
+     * element that is no Java method. Reflection, because the Java plugin is optional.
+     */
+    private fun javaParameterList(element: PsiElement): String? {
+        val method = psiMethodClass?.takeIf { it.isInstance(element) } ?: return null
+        val parameterList = psiParameterListClass ?: return null
+        val variable = psiVariableClass ?: return null
+        val type = psiTypeClass ?: return null
+        return reflectively {
+            val parameters = parameterList.getMethod("getParameters").invoke(method.getMethod("getParameterList").invoke(element)) as Array<*>
+            parameters.joinToString(", ", "(", ")") { parameter ->
+                type.getMethod("getCanonicalText").invoke(variable.getMethod("getType").invoke(parameter)) as String
+            }
+        }
+    }
+
+    /** The result of a reflective [call], or null when the call fails. A cancellation still ends the read action. */
+    private inline fun <T> reflectively(call: () -> T): T? = try {
+        call()
+    } catch (e: InvocationTargetException) {
+        (e.cause as? ProcessCanceledException)?.let { throw it }
+        null
+    } catch (_: ReflectiveOperationException) {
+        null
     }
 
     private fun ambiguous(matches: List<Match>, searchWasCut: Boolean = false): SymbolResolution.Ambiguous =

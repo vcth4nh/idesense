@@ -15,6 +15,7 @@
 {"id":"hier-caller-Shape-decl","tool":"ide_call_hierarchy","params":{"column":16,"direction":"callers","file":"src/main/java/demo/Normal.java","line":15}}
 {"id":"hier-caller-Shape.area-bysymbol","tool":"ide_call_hierarchy","params":{"direction":"callers","maxDepth":2,"symbol":"demo.Shape.area"}}
 {"id":"hier-caller-ShapeCollection-decl","tool":"ide_call_hierarchy","params":{"column":7,"direction":"callers","file":"src/main/java/demo/Normal.java","line":73}}
+{"id":"hier-caller-Verifier.key-method-bysymbol","tool":"ide_call_hierarchy","params":{"direction":"callers","symbol":"demo.Verifier#key(java.lang.String)"}}
 {"id":"hier-caller-area","tool":"ide_call_hierarchy","params":{"column":21,"direction":"callers","file":"src/main/java/demo/Normal.java","line":18,"maxDepth":2}}
 {"id":"hier-caller-describe","tool":"ide_call_hierarchy","params":{"column":12,"direction":"callers","file":"src/main/java/demo/Normal.java","line":20,"maxDepth":2}}
 {"id":"hier-caller-noSuchFunction-bysymbol","tool":"ide_call_hierarchy","params":{"direction":"callers","symbol":"noSuchFunction"}}
