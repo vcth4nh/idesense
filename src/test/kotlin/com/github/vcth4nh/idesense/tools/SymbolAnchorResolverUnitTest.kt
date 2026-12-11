@@ -32,6 +32,54 @@ class SymbolAnchorResolverUnitTest : TestCase() {
         assertEquals("200 or more matches, the first 10 are listed", ambiguous.matchCount)
     }
 
+    private val field = SymbolMatch(name = "key", qualifiedName = "demo.Pair#key", kind = "FIELD", file = "demo/Pair.java", line = 3, column = 12)
+
+    // A field and a method can have the same printed name: that name selects neither (#448).
+    fun testANameOfTwoCandidatesSelectsNoCandidate() {
+        val method = field.copy(kind = "METHOD", line = 4)
+
+        assertEquals("demo.Pair#key", SymbolResolution.Ambiguous(listOf(field, method)).nameThatSelectsNoCandidate("demo.Pair.key"))
+    }
+
+    // The name of the field is the text that gave the list, so it gives the list again (#448).
+    fun testTheNameOfTheTextSelectsNoCandidate() {
+        val overload = field.copy(qualifiedName = "demo.Pair#key(int)", kind = "METHOD", line = 4)
+
+        assertEquals("demo.Pair#key", SymbolResolution.Ambiguous(listOf(overload, field)).nameThatSelectsNoCandidate("demo.Pair#key"))
+    }
+
+    fun testOtherNamesEachSelectTheirCandidate() {
+        assertNull(SymbolResolution.Ambiguous(candidates(2)).nameThatSelectsNoCandidate("Provision"))
+        assertNull(SymbolResolution.Ambiguous(listOf(field.copy(qualifiedName = null), field.copy(qualifiedName = null))).nameThatSelectsNoCandidate("key"))
+    }
+
+    fun testTheMessageNamesTheNameThatSelectsNoCandidate() {
+        val method = field.copy(kind = "METHOD", line = 4)
+
+        assertEquals(
+            "Ambiguous symbol 'demo.Pair.key': 2 matches. Pass the qualifiedName of one candidate, or its file/line/column position. " +
+                "The qualifiedName 'demo.Pair#key' does not select one candidate: pass the position of the chosen candidate, " +
+                "or for a Java or Kotlin method its name with the Java parameter types " +
+                "(e.g. demo.Quirks#parse(java.lang.String, int); a method with no parameters ends with ()).",
+            SymbolResolution.Ambiguous(listOf(field, method)).message("demo.Pair.key"),
+        )
+        assertEquals(
+            "Ambiguous symbol 'Provision': 2 matches. Pass the qualifiedName of one candidate, or its file/line/column position.",
+            SymbolResolution.Ambiguous(candidates(2)).message("Provision"),
+        )
+    }
+
+    // The parameter form is a form of Java names, which print with '#'. Another name gets only the position advice.
+    fun testANameWithNoHashGetsOnlyThePositionAdvice() {
+        val first = SymbolMatch(name = "load", qualifiedName = "pkg.mod.load", kind = "FUNCTION", file = "pkg/mod.py", line = 3, column = 5)
+
+        assertEquals(
+            "Ambiguous symbol 'pkg.mod.load': 2 matches. Pass the qualifiedName of one candidate, or its file/line/column position. " +
+                "The qualifiedName 'pkg.mod.load' does not select one candidate: pass the position of the chosen candidate.",
+            SymbolResolution.Ambiguous(listOf(first, first.copy(line = 9))).message("pkg.mod.load"),
+        )
+    }
+
     private fun popupResult(vararg names: String) = PopupSearchResult(
         candidates = names.map { name -> PopupSearchCandidate(item = mockk<NavigationItem>(), fullName = name) },
         isQualifiedQuery = false,
@@ -104,6 +152,52 @@ class SymbolAnchorResolverUnitTest : TestCase() {
         assertEquals(
             listOf("mycrate::foo::Foo::new", "mycrate::foo::new"),
             keep("mycrate::Foo::new", true, "mycrate::foo::Foo::new", "mycrate::foo::new"),
+        )
+    }
+
+    // A Java member prints as `demo.Greeter#greet`. The query `demo.Greeter.greet` names it too (#447).
+    fun testADotBeforeTheMemberMatchesTheHashOfThePrintedName() {
+        assertEquals(
+            listOf("demo.Greeter#greet"),
+            keep("demo.Greeter.greet", true, "demo.LoudGreeter#greet", "demo.Greeter#greet"),
+        )
+    }
+
+    // A query with no parameter list names each overload of its class (#447).
+    fun testAQueryWithNoParameterListKeepsEachOverloadOfItsClass() {
+        assertEquals(
+            listOf("demo.Speaker#say(int)", "demo.Speaker#say(java.lang.String)"),
+            keep("demo.Speaker.say", true, "demo.Speaker#say(int)", "demo.LoudSpeaker#say", "demo.Speaker#say(java.lang.String)"),
+        )
+    }
+
+    // A Kotlin property prints as the name of its getter. The popup has compared the name `key`
+    // already, so the second comparison compares the owner only.
+    fun testTheSecondComparisonKeepsAMemberWhosePrintedNameEndsWithAnotherName() {
+        assertEquals(
+            listOf("demo.KVerifier#getKey", "demo.KVerifier#key"),
+            keep("demo.KVerifier.key", true, "demo.KVerifier#getKey", "demo.KVerifier#key", "demo.KVerifier2#key"),
+        )
+    }
+
+    // The second comparison runs only when no printed name equals the query.
+    fun testAnEqualNameWinsOverTheSecondComparison() {
+        assertEquals(listOf("a.B.c"), keep("a.B.c", true, "a.B#c", "a.B.c"))
+    }
+
+    // With no name in the second comparison either, all matches stay (#273).
+    fun testNoNameInTheSecondComparisonKeepsAllMatches() {
+        assertEquals(
+            listOf("demo.Greeter#greet", "demo.LoudGreeter#greet"),
+            keep("demo.Other.greet", true, "demo.Greeter#greet", "demo.LoudGreeter#greet"),
+        )
+    }
+
+    // The case counts in the second comparison too.
+    fun testTheSecondComparisonKeepsTheCase() {
+        assertEquals(
+            listOf("demo.greeter#greet", "demo.LoudGreeter#greet"),
+            keep("demo.Greeter.greet", true, "demo.greeter#greet", "demo.LoudGreeter#greet"),
         )
     }
 }

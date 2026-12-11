@@ -339,7 +339,7 @@ class DataFlowTool : AbstractMcpTool() {
                 createJsonResult(
                     SymbolCandidatesResult(
                         candidates = resolution.candidates,
-                        message = ErrorMessages.ambiguousSymbol(symbol, resolution.matchCount),
+                        message = resolution.message(symbol),
                     )
                 )
             )

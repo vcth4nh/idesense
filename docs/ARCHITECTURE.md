@@ -721,16 +721,37 @@ blank name and an incomplete position (`invalid_arguments`). The `className` of
    reverse of Copy Reference), then the PHP index for an interface or a trait. A file or a directory
    (`PsiFileSystemItem`) is no symbol and goes to step 2: the last fallback of the Java provider
    resolves a file path. A method given without a parameter list that has same-name overloads gives
-   the overloads as candidates, because the provider selects one of them silently.
+   the overloads as candidates, because the provider selects one of them silently. The Java provider
+   returns a field with the member name before it looks at the methods
+   (`JavaQualifiedNameProvider.qualifiedNameToElement`, `plugins/java/lib/java-impl.jar`,
+   IC-251.26927.53). So a name without a parameter list that a field and methods share gives the
+   field and the methods next to it in the source as candidates. A name with a parameter list never
+   gives the field: the resolver runs the method branch of the provider without the field. It finds
+   the class of the text before the `#` (`JavaPsiFacade.findClass` in all scope) and takes the first
+   method of `findMethodsByName(member, false)` whose parameter list (the canonical texts of the
+   parameter types, joined by `, `) equals the text from the `(`. The result is the navigation
+   element of that method, as for a hit of the provider: the record component for the accessor of a
+   record, the Kotlin function for a method of a Kotlin light class. A class with no such method
+   gives `NotFound` (#448). When no Java class has the name (another language, or no Java plugin),
+   the hit stays. A class is left as it is: the default constructor of a Kotlin class with no
+   constructor in the source leads to the class.
 2. **Go to Symbol popup.** `PopupFaithfulSymbolSearch.searchExactName` in the project files, the case
    of the query first (`exactCaseFirst`), at most 200 exact matches. The platform matches the
    qualifier of the query as a pattern against the full name of an item, and the exact-name filter
    compares only the name of an item with the text after the last separator, so a match can have
    another qualified name than the query. For a query with a qualifier and more than one match the
    resolver keeps the matches whose printed qualified name equals the query (#273). When no match has
-   that name, all matches stay.
+   that name, it keeps the matches whose printed name has the owner of the query: the text before
+   the member name, with `#` read as `.` and with no parameter list. A Java member prints as
+   `demo.Greeter#greet`, so the query `demo.Greeter.greet` equals no printed name (#447). The
+   comparison leaves out the member name, because the popup has compared it already and a Kotlin
+   property prints as the name of its getter (`demo.KVerifier#getKey`). When no match has that
+   owner either, all matches stay.
 3. **Result.** No match gives `NotFound`, one match `Resolved`, more matches `Ambiguous` with up to 10
-   candidates in the order of `SameNameSymbolOrder` (`SymbolCandidatesResult`).
+   candidates in the order of `SameNameSymbolOrder` (`SymbolCandidatesResult`). A `qualifiedName`
+   that two or more candidates have, or that is the text of the call, selects no single candidate.
+   The message names the first such name and the position (`SymbolResolution.Ambiguous.message`,
+   `ErrorMessages.ambiguousSymbol`).
 
 The resolver is in `tools`, because it returns `tools.models.SymbolMatch`. A Go or a Rust name never
 resolves in step 1, so the popup decides it: `RsQualifiedNameProvider.qualifiedNameToElement` returns
