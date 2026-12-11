@@ -44,6 +44,22 @@ when they are absent. The product ignores `.idea` and `vendor` in its own `.giti
   in that run), and `idea.log` has the same `ProjectIndexableFilesFilterHealthCheck` line, 5
   minutes after the start. In the next run of the product, with a new start of PhpStorm, the
   canary rows passed. So after this `MISCONFIGURED`, run the product one more time.
+  A third open with the fault came on the same day (start of PhpStorm at 19:48:01). In these
+  three opens the canary row failed from its first try, about 30 s after the start.
+- The same fault can also start later in a session (seen on 2026-12-11 with direct calls of the
+  canary row `canary-def-Timestamps-into-vendored`). PhpStorm writes the line of
+  `ProjectIndexableFilesFilterHealthCheck` 5 minutes after its start. In one session the row
+  resolved 10 s after the start. The line of that session had "Errors count: 30" and an example
+  below `build/scripts/phar-set-timestamps/vendor`. From then on the row answered "Could not
+  resolve symbol definition" (9 calls in 3 minutes), and `canary-def-Differ-into-dependency`
+  still resolved. An `--open-product phpunit` for a product that is open makes no restart, and
+  it did not repair the session. In the next session, after a new start, the row resolved 22 s
+  after the start. The line of that session had "Errors count: 4" and no file of the product,
+  and the row still resolved after it. Why a start gets the line with the folder is not
+  established. In no observation did a wait repair the session. For this reason
+  `readyTimeoutSeconds` of phpunit is 300 in `products.json`, not the 900 of the other
+  products: the product stops with `MISCONFIGURED` after 5 minutes, and the next run of the
+  product makes a new start.
 - The composer sync sets the language level from `composer.json` (8.4). At a first open, the
   check of the used language features of PhpStorm can set 8.5 before the sync, because one
   test file uses the pipe operator. `php.xml` fixes 8.4 and turns that check off.
