@@ -155,6 +155,7 @@ reason of each rule.
 | A Gradle wrapper bump also changes `gradleVersion` in `gradle.properties`. `tasks.wrapper` reads this property, so with the old value the next `./gradlew wrapper` writes the old wrapper again. A Dependabot wrapper pull request does not change the property. | `build.gradle.kts`, `tasks.wrapper` |
 | `verifyPlugin` fails only on compatibility problems (`failureLevel`). The hierarchy tools use internal API on purpose (open as #74). Keep this pin when you lift the pin of the IntelliJ Platform Gradle Plugin. | `build.gradle.kts`, `pluginVerification` |
 | The IDE list of the Plugin Verifier is fixed. It does not follow the JetBrains releases. When JetBrains releases a new IntelliJ IDEA version, add `create("IU", "<year>.<number>")` to the list. | `build.gradle.kts`, `pluginVerification` |
+| `mavenCentral()` has a content filter. Maven Central gets no request for the IntelliJ Platform modules that only the JetBrains repositories serve. Do not add a module that Maven Central serves for this build to the filter. | `build.gradle.kts`, `repositories` |
 
 Judge a dependency by its resolved version, not by the catalog. A transitive dependency can raise
 a version above the catalog value:
@@ -312,6 +313,12 @@ the newer push tests both commits.
   `gh run rerun <run id> --failed`. It runs the failed jobs again, and then the jobs that wait for
   them, for example Release draft. Find the run with `gh run list --workflow Build --branch main`:
   other workflows also run on `main`.
+
+The Gradle steps of the jobs Build, Test and Verify plugin, and the steps Build Plugin and Publish
+Plugin of `release.yml`, run through `.github/scripts/retry-on-429.sh`. When a repository answers
+a Gradle request with the status 429 (Too Many Requests), the script waits 60 seconds and runs the
+Gradle command again, at most three times in total. A failure without this status, for example a
+failed test, ends the step at once (#474).
 
 No job has a step that frees disk space, although the Build workflow of the
 [IntelliJ Platform Plugin Template](https://github.com/JetBrains/intellij-platform-plugin-template)
