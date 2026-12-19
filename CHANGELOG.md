@@ -74,13 +74,13 @@ The changelog of the older project, from before the rebrand to IdeSense, is in
   failed, for example the name of a PHP method, and other names where the tool finds no value. A
   line with no such element gives "Line N has no named element with a value to analyze". The error
   no longer asks for the position of a method, because the analysis of Groovy and PHP takes no
-  method.
+  method (#481).
 - The texts of `ide_data_flow` say that Java and Kotlin take a method, and that Groovy and PHP
   take no method. Before, they said that each language takes a method. `docs/USAGE.md` says that
   with `includeTests: false` and the scope `project`, the searches of the analysis take only the
   files below a source root that is not a test source root. So in a project with no source root,
   the result loses each row that comes from such a search. Before, the document said that the
-  parameter has an effect only when the project has test source roots.
+  parameter has an effect only when the project has test source roots (#482).
 
 ## [2.3.0] - 2026-12-09
 
