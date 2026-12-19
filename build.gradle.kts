@@ -42,6 +42,10 @@ repositories {
             excludeGroup("idea")
             excludeGroup("bundledModule")
             excludeGroup("bundledPlugin")
+            // The compile-only modules of the CLion Nova adapters.
+            excludeGroup("com.jetbrains.intellij.clion")
+            excludeGroup("com.jetbrains.intellij.rider")
+            excludeGroup("com.jetbrains.intellij.rd")
             excludeModule("com.jetbrains", "jbr-api")
             excludeModule("org.jetbrains.intellij.deps", "asm-all")
             excludeModule("org.jetbrains.intellij.deps.fastutil", "intellij-deps-fastutil")
