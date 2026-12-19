@@ -9,6 +9,7 @@
 {"id":"usage-Shape-bysymbol","tool":"ide_find_usages","params":{"symbol":"Shape"}}
 {"id":"usage-Shape-class","tool":"ide_find_usages","params":{"column":16,"file":"src/Normal.php","line":11}}
 {"id":"usage-Status-enum","tool":"ide_find_usages","params":{"column":6,"file":"src/Modern.php","line":6}}
+{"id":"usage-Ticket.code-field-bysymbol","tool":"ide_find_usages","params":{"symbol":"\\Demo\\Ticket::$code"}}
 {"id":"usage-area-from-totalArea","tool":"ide_find_usages","params":{"column":30,"file":"src/Normal.php","line":12}}
 {"id":"usage-area-libraries-scope","tool":"ide_find_usages","params":{"column":30,"file":"src/Normal.php","line":12,"scope":"project_and_libraries"}}
 {"id":"usage-fccTarget-first-class-callable","tool":"ide_find_usages","params":{"column":10,"file":"src/Php8.php","line":39}}

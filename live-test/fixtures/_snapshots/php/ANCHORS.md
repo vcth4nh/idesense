@@ -156,7 +156,15 @@ fails when this file is stale.
 
 | probe id | tool | params |
 |---|---|---|
+| explain-HasTag.tag-field | explain_symbol | `{"symbol":"\\Demo\\HasTag::$tag"}` |
+| explain-HasTag.tag-method | explain_symbol | `{"symbol":"\\Demo\\HasTag::tag"}` |
 | explain-Shape-name | explain_symbol | `{"symbol":"Shape"}` |
+| explain-Ticket.code-dotted | explain_symbol | `{"symbol":"\\Demo\\Ticket.code"}` |
+| explain-Ticket.code-field | explain_symbol | `{"symbol":"\\Demo\\Ticket::$code"}` |
+| explain-Ticket.code-field-short | explain_symbol | `{"symbol":"Ticket::$code"}` |
+| explain-Ticket.code-method | explain_symbol | `{"symbol":"\\Demo\\Ticket::code"}` |
+| explain-Ticket.issued-static | explain_symbol | `{"symbol":"\\Demo\\Ticket::$issued"}` |
+| explain-TicketCode.code-field | explain_symbol | `{"symbol":"\\Demo\\TicketCode::$code"}` |
 | find-class-Circle | find_class | `{"query":"Circle"}` |
 | find-class-Circle-exact | find_class | `{"fuzzySearch":false,"query":"Circle"}` |
 | find-class-Coercer | find_class | `{"query":"Coercer"}` |
@@ -186,3 +194,4 @@ fails when this file is stale.
 | hier-caller-Shape.area-bysymbol | call_hierarchy | `{"direction":"callers","maxDepth":2,"symbol":"Shape.area"}` |
 | hier-type-Shape-byname | type_hierarchy | `{"className":"\\Demo\\Shape"}` |
 | usage-Shape-bysymbol | find_usages | `{"symbol":"Shape"}` |
+| usage-Ticket.code-field-bysymbol | find_usages | `{"symbol":"\\Demo\\Ticket::$code"}` |
