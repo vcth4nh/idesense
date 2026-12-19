@@ -20,6 +20,13 @@ file is stale.
 | 82:16 | super-VimShortcutKeyAction.actionPerformed-platform | find_super_methods | `actionPerformed` |
 | 131:15 | super-VimShortcutKeyAction.handlePythonConsoleKey-negative | find_super_methods | `handlePythonConsoleKey` |
 
+## src/main/java/com/maddyhome/idea/vim/group/HistoryGroup.java
+
+| line:col | probe id | tool | identifier |
+|---|---|---|---|
+| 69:14 | flow-from-HistoryGroup.readData-key | data_flow | `key` |
+| 98:41 | flow-to-HistoryGroup.typeToKey-getId | data_flow | `getId` |
+
 ## src/main/java/com/maddyhome/idea/vim/group/KeyGroup.java
 
 | line:col | probe id | tool | identifier |
@@ -161,6 +168,7 @@ file is stale.
 | find-symbol-scrollVertically | find_symbol | `{"pageSize":50,"query":"scrollVertically"}` |
 | find-symbol-scrollVertically-lang-java | find_symbol | `{"language":"Java","pageSize":50,"query":"scrollVertically"}` |
 | find-symbol-scrollVertically-lang-kotlin | find_symbol | `{"language":"Kotlin","pageSize":50,"query":"scrollVertically"}` |
+| flow-from-VimHistory.Type.getTypeByLabel-bysymbol | data_flow | `{"direction":"from_here","symbol":"com.maddyhome.idea.vim.history.VimHistory.Type#getTypeByLabel"}` |
 | hier-caller-EditorHelper.scrollVertically-bysymbol | call_hierarchy | `{"direction":"callers","maxDepth":1,"symbol":"EditorHelper.scrollVertically"}` |
 | hier-super-Mode-byname | type_hierarchy | `{"className":"Mode","direction":"supertypes"}` |
 | status-Status | index_status | `{}` |

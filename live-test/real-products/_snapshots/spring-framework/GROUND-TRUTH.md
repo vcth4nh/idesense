@@ -90,3 +90,12 @@ The window observations used IntelliJ IDEA 2026.3 (IU-263.7307.200).
   `Anonymous class` for an anonymous class or an object expression. The rows with the suffix
   `-production-scope` give the same trees with the scope `production`, with none of these
   classes.
+- **spring-framework: the data-flow rows.** Each `flow-` row was compared with the Dataflow
+  window of IntelliJ IDEA 2026.3 (IU-263.7307.200) on 2026-12-19: the window showed the same rows
+  with the same nesting and the same order.
+  `flow-to-AntPathMatcher.setPathSeparator-pathSeparator-filter-slash` has the Java value filter
+  `"/"` (the field "Filter value:" of the dialog) and 1 row with `duplicate: true`. The same
+  anchor with no filter is no row. In the fleet IDE its result has 25 rows, and one of them is
+  in a Spring XML file. A start of IntelliJ IDEA with a window ran without the plugin "JetBrains
+  Ultimate", so it had no Spring support: its window and its tool result had the 24 other rows.
+  So no window showed the XML row.

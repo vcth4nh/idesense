@@ -53,6 +53,18 @@ The window observations used IntelliJ IDEA 2026.3 (IU-263.7307.200).
   `Anonymous in getRtcpEventNotifier() in RelayedEndpoint`, with the kind `CLASS` and no
   `qualifiedName`. These are the texts of the list entries; the list shows the package
   `(org.jitsi.videobridge.relay)` as the location.
+- **jitsi-videobridge: the data-flow rows.** Each `flow-` row was compared with the Dataflow
+  window of IntelliJ IDEA 2026.3 (IU-263.7307.200, the Kotlin plugin in K2 mode) on 2026-12-19:
+  the window showed the same rows with the same nesting and the same order.
+  - A Kotlin call of a Java method is a leaf row at the name of the called method, not at the
+    argument of the call.
+  - `flow-from-GoogleCcEstimator.GoogleCcEstimator-diagnosticContext` has 12 rows with the
+    `remark` "Variable dereferenced". The window shows each of them in gray, with no remark
+    text. The row with `-no-dereferences` is the same tree without these 12 rows: the checkbox
+    "Show method calls and field accesses on variable being analyzed" of the dialog is off.
+  - `flow-to-GoogleCcEstimator.getCurrentBw-latestEstimate` has 5 rows with `duplicate: true`.
+    The window shows such a row with no children and no mark, and after Expand All it gives the
+    children to the same copies as the tool.
 - **jitsi-videobridge: parked rows.** Each of these rows shows an open defect (see "Parked
   rows" in `live-test/CONVENTIONS.md`).
 

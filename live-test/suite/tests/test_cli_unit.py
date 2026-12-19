@@ -9,6 +9,7 @@ must not silently replace a previously non-error expected row.
 import contextlib
 import http.client
 import io
+import json
 import os
 import shutil
 import sys
@@ -305,6 +306,48 @@ class RowSnapshotTest(unittest.TestCase):
                                           "/p", product=True))
 
 
+DF = "ide_data_flow"
+
+
+class DataFlowRowSnapshotTest(unittest.TestCase):
+    RAW = {"direction": "backward",
+           "root": {"file": "/p/a.go", "line": 3, "column": 5, "text": "a.go:3  x := y()", "expression": "y()",
+                    "children": [{"file": "/p/b.go", "line": 7, "column": 2, "text": "b.go:7  return 1",
+                                  "expression": "1", "remark": "r", "duplicate": True, "truncated": False,
+                                  "children": [{"file": "/p/c.go", "line": 1, "column": 1, "text": "c.go:1  z",
+                                                "expression": "z"}]}]},
+           "nodeCount": 3, "truncated": False, "notes": ["n"]}
+    KEPT = {"direction": "backward",
+            "root": {"file": "a.go", "line": 3, "column": 5,
+                     "children": [{"file": "b.go", "line": 7, "column": 2, "remark": "r", "duplicate": True,
+                                   "truncated": False,
+                                   "children": [{"file": "c.go", "line": 1, "column": 1}]}]},
+            "nodeCount": 3, "truncated": False, "notes": ["n"]}
+
+    def test_product_snapshot_drops_text_and_expression_at_each_depth(self):
+        for mode in ("exact", "ordered", "shape"):
+            snap = row_snapshot({"id": "d", "tool": DF, "compare": mode}, self.RAW, "/p", product=True)
+            self.assertNotIn('"text"', json.dumps(snap), mode)
+            self.assertNotIn('"expression"', json.dumps(snap), mode)
+        self.assertEqual(self.KEPT, row_snapshot({"id": "d", "tool": DF}, self.RAW, "/p", product=True))
+        self.assertEqual(self.KEPT, row_snapshot({"id": "d", "tool": DF, "compare": "ordered"}, self.RAW, "/p", product=True))
+
+    def test_product_snapshot_of_another_tool_keeps_text_and_expression(self):
+        raw = {"matches": [{"file": "a.go", "line": 1, "column": 1, "text": "t", "expression": "e"}]}
+        for mode in ("exact", "ordered"):
+            self.assertEqual({"matches": [{"file": "a.go", "line": 1, "column": 1, "text": "t", "expression": "e"}]},
+                             row_snapshot({"id": "s", "tool": U, "compare": mode}, raw, "/p", product=True))
+
+    def test_fixture_snapshot_keeps_text_and_expression(self):
+        snap = row_snapshot({"id": "d", "tool": DF}, self.RAW, "/p", product=False)
+        self.assertEqual("a.go:3  x := y()", snap["root"]["text"])
+        self.assertEqual("z", snap["root"]["children"][0]["children"][0]["expression"])
+
+    def test_product_error_result_keeps_its_message(self):
+        raw = {"error": "no_value", "message": "m"}
+        self.assertEqual(raw, row_snapshot({"id": "d", "tool": DF}, raw, "/p", product=True))
+
+
 class NormalizeCompiledClassTest(unittest.TestCase):
     CLASS_REF = {"column": 20, "enclosingScope": None,
                  "file": "spring-core/build/libs/spring-javapoet-repack-0.10.0.jar!/org/springframework/javapoet/ClassName.class",
@@ -448,6 +491,7 @@ ANSWERS = {
             "hasMore": False, "totalCollected": 4, "offset": 2, "pageSize": 2, "nextCursor": None, "stale": False, "truncated": False},
     "bug": {"error": "internal_error", "message": "boom"},
 }
+WITH_NOTE = dict(ANSWERS["Zed"], notes=[run.INDEX_UPDATE_NOTE + ", so rows can be missing. Call the tool again."])
 NOT_READY = {"error": "index_not_ready", "message": "IDE is in dumb mode, indexes not available. Wait for the end of "
              "the indexing (ide_index_status shows isDumbMode: false), then call again."}
 
@@ -703,6 +747,49 @@ class ProductRunTest(unittest.TestCase):
         first = iter([NOT_READY])
         self.go(dict(ANSWERS, Zed=lambda: next(first, dict(ANSWERS["Zed"], totalCollected=7))), bless=True)
         self.assertEqual(7, self.expected()["find-class-Zed"]["totalCollected"])
+
+    def test_row_with_an_index_update_note_waits_and_runs_again(self):
+        first = iter([WITH_NOTE])
+        with mock.patch.object(run.time, "sleep") as sleep:
+            result, seen = self.go(dict(ANSWERS, Zed=lambda: next(first, ANSWERS["Zed"])))
+        self.assertEqual((4, 0), result)
+        self.assertEqual(2, seen.count((FC, {"query": "Zed"})))
+        sleep.assert_called_once_with(run.INDEX_UPDATE_PAUSE_S)
+        met = [line for line in self.printed if " met an index update: " in line]
+        self.assertEqual(1, len(met), self.printed)
+        self.assertRegex(met[0], r"^  find-class-Zed met an index update: waited \d+ s, the row runs again$")
+
+    def test_row_with_an_index_update_note_in_each_result_stops_when_the_readiness_time_is_used(self):
+        waits = []
+
+        def wait(check, timeout_s):
+            waits.append(timeout_s)
+            return None, 400.0
+
+        with mock.patch.object(run, "wait_until", wait), mock.patch.object(run.time, "sleep"):
+            result, seen = self.go(dict(ANSWERS, Zed=WITH_NOTE))
+        self.assertEqual((3, 1), result)
+        self.assertEqual(4, seen.count((FC, {"query": "Zed"})))
+        self.assertEqual([DEMO.ready_timeout - run.INDEX_UPDATE_PAUSE_S * n - 400.0 * (n - 1) for n in (1, 2, 3)], waits)
+        self.assertIn("  find-class-Zed FAIL", self.printed)
+
+    def test_row_with_another_note_runs_one_time(self):
+        other = dict(ANSWERS["Zed"], notes=["2 rows have duplicate=true: ..."])
+        result, seen = self.go(dict(ANSWERS, Zed=other))
+        self.assertEqual((3, 1), result)
+        self.assertEqual(1, seen.count((FC, {"query": "Zed"})))
+
+    def test_parked_row_with_an_index_update_note_runs_one_time(self):
+        result, seen = self.go(dict(ANSWERS, bug=dict(WITH_NOTE, error="internal_error")))
+        self.assertEqual((4, 0), result)
+        self.assertEqual(1, seen.count((U, {"query": "bug"})))
+
+    def test_bless_writes_the_second_result_of_a_row_with_an_index_update_note(self):
+        first = iter([dict(WITH_NOTE, totalCollected=5)])
+        with mock.patch.object(run.time, "sleep"):
+            self.go(dict(ANSWERS, Zed=lambda: next(first, dict(ANSWERS["Zed"], totalCollected=7))), bless=True)
+        self.assertEqual(7, self.expected()["find-class-Zed"]["totalCollected"])
+        self.assertNotIn("notes", self.expected()["find-class-Zed"])
 
 
 class ResolveSuiteTest(unittest.TestCase):

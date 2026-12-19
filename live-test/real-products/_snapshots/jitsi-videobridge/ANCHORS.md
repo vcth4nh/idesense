@@ -26,6 +26,14 @@ file is stale.
 | — | file-structure-RtcpListener.java | file_structure | — |
 | 30:18 | impls-RtcpListener | find_implementations | `RtcpListener` |
 
+## jitsi-media-transform/src/main/kotlin/org/jitsi/nlj/rtp/bandwidthestimation/GoogleCcEstimator.kt
+
+| line:col | probe id | tool | identifier |
+|---|---|---|---|
+| 32:25 | flow-from-GoogleCcEstimator.GoogleCcEstimator-diagnosticContext | data_flow | `diagnosticContext` |
+| 32:25 | flow-from-GoogleCcEstimator.GoogleCcEstimator-diagnosticContext-no-dereferences | data_flow | `diagnosticContext` |
+| 105:44 | flow-to-GoogleCcEstimator.getCurrentBw-latestEstimate | data_flow | `latestEstimate` |
+
 ## jitsi-media-transform/src/main/kotlin/org/jitsi/nlj/transform/node/Node.kt
 
 | line:col | probe id | tool | identifier |

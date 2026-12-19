@@ -55,6 +55,12 @@ file is stale.
 | 56:6 | def-RefineServlet.registerCommand-from-js | find_definition | `registerCommand` |
 | 377:3 | def-registerCommands-js | find_definition | `registerCommands` |
 
+## modules/core/src/main/java/com/google/refine/ProjectMetadata.java
+
+| line:col | probe id | tool | identifier |
+|---|---|---|---|
+| 171:36 | flow-from-ProjectMetadata.setEncoding-encoding | data_flow | `encoding` |
+
 ## modules/core/src/main/java/com/google/refine/RefineServlet.java
 
 | line:col | probe id | tool | identifier |
@@ -79,6 +85,8 @@ file is stale.
 | line:col | probe id | tool | identifier |
 |---|---|---|---|
 | — | file-structure-Column.java | file_structure | — |
+| 118:16 | flow-to-Column.getReconStats-_reconStats | data_flow | `_reconStats` |
+| 118:16 | flow-to-Column.getReconStats-_reconStats-filter-null | data_flow | `_reconStats` |
 
 ## modules/core/src/main/java/com/google/refine/model/ColumnModel.java
 

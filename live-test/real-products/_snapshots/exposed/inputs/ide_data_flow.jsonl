@@ -1,0 +1,2 @@
+{"id":"flow-to-ResultRowCache.cached-columnTypes","tool":"ide_data_flow","params":{"column":34,"direction":"to_here","file":"exposed-core/src/main/kotlin/org/jetbrains/exposed/v1/core/ResultRow.kt","line":291}}
+{"id":"flow-to-Transaction.queryTimeout-bysymbol","tool":"ide_data_flow","params":{"direction":"to_here","symbol":"org.jetbrains.exposed.v1.core.Transaction#queryTimeout"}}

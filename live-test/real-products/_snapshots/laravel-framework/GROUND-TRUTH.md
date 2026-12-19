@@ -52,6 +52,13 @@ These results look wrong, but the IDE returns the same. Do not change the probe 
   receiver. Examples: `static::accessible(...)` of `src/Illuminate/Collections/Arr.php:442` has
   column 53 (`accessible`), not 45 (`static`). `Cache::remember(...)` of
   `tests/Integration/Cache/FileCacheLockTest.php:109` has column 25, not 18 (`Cache`).
+- **laravel-framework: the data-flow rows.** Each `flow-` row was compared with the Dataflow
+  window of PhpStorm 2026.3 (PS-263.7307.215) on 2026-12-19: the window showed the same rows with
+  the same nesting. Each row has `includeTests: false`: in the window, "Include test sources" is
+  off in the dialog of the action. With the test sources, the window of
+  `flow-to-Route.__construct-methods-no-tests` has 263 rows, which is more than the default node
+  limit of the tool, and the window of `flow-to-PendingResourceRegistration.controller-bysymbol`
+  has 66 rows.
 - **laravel-framework: parked rows.** Each of these rows shows an open defect (see "Parked
   rows" in `live-test/CONVENTIONS.md`).
 
