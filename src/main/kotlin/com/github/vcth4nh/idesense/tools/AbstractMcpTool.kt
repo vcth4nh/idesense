@@ -414,6 +414,38 @@ abstract class AbstractMcpTool : McpTool {
         private const val INDEX_WAIT_LIMIT_MESSAGE =
             "The call waited ${INDEX_WAIT_LIMIT_MS / 1000} seconds for access to the IDE indexes. " +
                 "A file scan can delay this call even when ide_index_status shows isDumbMode: false. Try again later."
+
+        /**
+         * Waits with no read lock until the engine of the popup items of [project] is ready, when the
+         * IDE has such an engine ([PopupSearchLock]). A request by position to the C/C++ engine of
+         * CLion Nova reads the same symbols (`NovaBackend`), and before the end of the load it gave a
+         * part of the usages. The wait counts in the waits of the call ([waitForSearchEngine]).
+         */
+        internal suspend fun waitForSearchEngine(project: Project) {
+            val session = project.getService(PopupSearchLock::class.java) ?: return
+            waitForSearchEngine(session, currentCoroutineContext()[IndexAccess]?.searchEngineWaitedNanos ?: AtomicLong())
+        }
+
+        /**
+         * Waits until the engine of [session] is ready. In CLion Nova the C/C++ symbols load after the
+         * end of dumb mode, and a search before the end gives no items or only a part of them. [waited]
+         * holds the waits of the call; when it comes to [searchEngineWaitLimitMs], this function throws
+         * [IndexNotReadyException].
+         */
+        private suspend fun waitForSearchEngine(session: PopupSearchLock, waited: AtomicLong) {
+            val limit = TimeUnit.MILLISECONDS.toNanos(searchEngineWaitLimitMs)
+            var start = System.nanoTime()
+            while (!session.engineReady) {
+                val now = System.nanoTime()
+                val total = waited.addAndGet(now - start)
+                start = now
+                if (total >= limit) {
+                    throw IndexNotReadyException(session.engineNotReadyMessage(SEARCH_ENGINE_WAIT_LIMIT_MS / 1000))
+                }
+                delay(TimeUnit.NANOSECONDS.toMillis(limit - total).coerceIn(1, SEARCH_ENGINE_POLL_MS))
+            }
+            waited.addAndGet(System.nanoTime() - start)
+        }
     }
 
     /**
@@ -507,27 +539,6 @@ abstract class AbstractMcpTool : McpTool {
                 waitForSearchEngine(e.session, searchEngineWaitedNanos)
             }
         }
-    }
-
-    /**
-     * Waits until the engine of [session] is ready. In CLion Nova the C/C++ symbols load after the
-     * end of dumb mode, and a search before the end gives no items or only a part of them. [waited]
-     * holds the waits of the call; when it comes to [searchEngineWaitLimitMs], this function throws
-     * [IndexNotReadyException].
-     */
-    private suspend fun waitForSearchEngine(session: PopupSearchLock, waited: AtomicLong) {
-        val limit = TimeUnit.MILLISECONDS.toNanos(searchEngineWaitLimitMs)
-        var start = System.nanoTime()
-        while (!session.engineReady) {
-            val now = System.nanoTime()
-            val total = waited.addAndGet(now - start)
-            start = now
-            if (total >= limit) {
-                throw IndexNotReadyException(session.engineNotReadyMessage(SEARCH_ENGINE_WAIT_LIMIT_MS / 1000))
-            }
-            delay(TimeUnit.NANOSECONDS.toMillis(limit - total).coerceIn(1, SEARCH_ENGINE_POLL_MS))
-        }
-        waited.addAndGet(System.nanoTime() - start)
     }
 
     /**

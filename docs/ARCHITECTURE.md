@@ -63,7 +63,11 @@ no read lock, and runs the read action again when the engine is ready. This also
 update of the cache. The wait of a call is at most `SEARCH_ENGINE_WAIT_LIMIT_MS` (30 s) in total;
 after it the call gets `index_not_ready`. `IsPrimaryIdle` of `IPsiCachesState`
 (`JetBrains.ReSharper.Psi.dll`), on which `NovaHost` waits, was true during the load, so it cannot
-show the end of the load.
+show the end of the load. Without a wait in the frontend, `ide_find_usages` at the macro
+`FMT_CONSTEXPR` gave 245 to 433 of its 438 usages as a normal result during the load, in two of
+three cold starts with the same IDE build. Thus `NovaBackend.request` also waits for
+`engineReady` (`AbstractMcpTool.waitForSearchEngine`) before it sends a request by position, and
+this wait counts in the same limit of the call.
 
 For position-based C/C++ analysis, `NovaBackend` sends the file and UTF-16 coordinates through
 the project's RD solution. CLion loads `IdeSense.Nova.dll` from the plugin's `dotnet` directory

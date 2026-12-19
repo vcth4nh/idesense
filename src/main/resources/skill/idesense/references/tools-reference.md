@@ -156,7 +156,7 @@ Supports IDE undo (Ctrl+Z).
 ### ide_index_status
 Check whether the IDE is in dumb mode.
 
-**Returns**: `{ isDumbMode }` — `true` while the IDE is indexing (most tools fail); poll until `false`. A file scan can cause `index_not_ready` even when `isDumbMode` is `false`. In CLion Nova, a search by name also gives `index_not_ready` while CLion loads the C/C++ symbols of the project. Without `project_path` while several projects are open: `{ isDumbMode, projects: [{name, path, isDumbMode}] }`, where the top-level value is `true` when any project is indexing.
+**Returns**: `{ isDumbMode }` — `true` while the IDE is indexing (most tools fail); poll until `false`. A file scan can cause `index_not_ready` even when `isDumbMode` is `false`. In CLion Nova, a search by name and a call at a C/C++ position also give `index_not_ready` while CLion loads the C/C++ symbols of the project. Without `project_path` while several projects are open: `{ isDumbMode, projects: [{name, path, isDumbMode}] }`, where the top-level value is `true` when any project is indexing.
 
 ### ide_sync_files
 Force sync IDE's virtual file system with external file changes.

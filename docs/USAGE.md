@@ -38,9 +38,10 @@ position from CLion's search preview when available. Name anchors use those same
 If CLion lists only one overload by name, pass a position at the call to resolve the overload you
 want. `ide_find_file` searches by filename.
 After the end of dumb mode, CLion can need some seconds more to load the C/C++ symbols, and a
-search by name before the end of this load can miss symbols. Thus `ide_find_class`,
-`ide_find_symbol` and a name anchor wait at most 30 seconds for the end of this load, and then
-give `index_not_ready`.
+search by name before the end of this load can miss symbols. A usage search by position can miss
+usages. Thus `ide_find_class`, `ide_find_symbol`, a name anchor, and `ide_find_definition`,
+`ide_find_usages` and `ide_explain_symbol` at a C/C++ position wait at most 30 seconds for the end
+of this load, and then give `index_not_ready`.
 
 `ide_diagnostics` reports C/C++ errors and warnings for files in the project model, including
 closed files. Quick fixes require an open file. In CLion 2026.3, `ide_file_structure` returns the

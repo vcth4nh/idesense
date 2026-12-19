@@ -2,6 +2,7 @@ package com.github.vcth4nh.idesense.handlers.cpp
 
 import com.github.vcth4nh.idesense.exceptions.InternalErrorException
 import com.github.vcth4nh.idesense.exceptions.ToolAnalysisException
+import com.github.vcth4nh.idesense.tools.AbstractMcpTool
 import com.intellij.openapi.application.EDT
 import com.intellij.openapi.application.readAction
 import com.intellij.openapi.diagnostic.logger
@@ -44,6 +45,9 @@ internal object NovaBackend {
         }
         val response = try {
             withTimeoutOrNull(60_000) {
+                // After the end of dumb mode, CLion still loads the C/C++ symbols. A usage search by
+                // position before the end of this load gave a part of the usages as a normal result.
+                AbstractMcpTool.waitForSearchEngine(project)
                 withContext(Dispatchers.EDT) {
                     project.solution.getOrCreateExtension("IdeSenseNovaV1", ::Endpoint)
                         .query.startSuspending(request.toString())

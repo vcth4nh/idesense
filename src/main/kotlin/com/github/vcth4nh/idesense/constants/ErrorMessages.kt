@@ -91,7 +91,7 @@ object ErrorMessages {
     /** The text of `index_not_ready` when the C/C++ engine of CLion Nova still loads the symbols of the project. */
     fun cppSymbolsNotLoaded(waitSeconds: Long) =
         "The call waited $waitSeconds seconds for the C/C++ engine of the IDE, which still loads the symbols of " +
-            "the project. A symbol search before the end of this load can miss symbols. ${ToolNames.INDEX_STATUS} " +
+            "the project. A search before the end of this load can miss symbols or usages. ${ToolNames.INDEX_STATUS} " +
             "can show isDumbMode: false during this load. Try again later."
 
     // Tool/method errors
