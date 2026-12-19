@@ -55,3 +55,16 @@ These results look wrong, but the IDE returns the same. Do not change the probe 
   implementation where the Go to Implementation popup joins rows" in `docs/ARCHITECTURE.md`).
   When the Kotlin search of the IDE fails, the IDE and the tool give a short list: 58 in place
   of 189, and "55 found" in the popup (#387).
+- **exposed: the data-flow rows.** Each `flow-` row was compared with the Dataflow window of
+  IntelliJ IDEA 2026.3 (IU-263.7307.200) on 2026-12-19: the window showed the same rows with the
+  same nesting. The order of the children of a row was not the same in two calls of the tool
+  and in two runs of the window, so these rows have the compare mode `exact`, which sorts the
+  lists.
+  - `flow-to-ResultRowCache.cached-columnTypes` has 8 rows with `duplicate: true`. The window
+    shows such a row with no children and no mark, and after Expand All it gives the children
+    to the same copies as the tool. The row also has one row in the sources of the Kotlin
+    standard library (`Library.kt`, `kotlin-stdlib` 2.3.20). A library row keeps only the base
+    name of its file. Without the sources jar, the result changes: run `bootstrap.sh`.
+  - `from_here` at the return value of `ResultRow.columnTypesOf` (`ResultRow.kt`, 203:13) is no
+    row. The window after Expand All gave the children of a repeated row to another copy than
+    the tool. Both had the same 42 rows, and another order of clicks gave the tree of the tool.

@@ -49,3 +49,11 @@ These results look wrong, but the IDE returns the same. Do not change the probe 
   are not in the list. Find Usages of PhpStorm shows "Usages in Project Files 13 results".
   The class `ShellExitCodeCalculator` (no row) gives 4 usages and the count 16; PhpStorm shows
   4 results.
+- **phpunit: the data-flow rows.** Each `flow-` row was compared with the Dataflow window of
+  PhpStorm 2026.3 (PS-263.7307.215) on 2026-12-19: the window showed the same rows with the same
+  nesting. `flow-from-TestCase.setStatus-status` has 5 rows with the `remark` "Variable
+  dereferenced": the window shows such a row in another style and with no remark text. No row
+  goes through a call of a PHP function that has two declarations in the index (the stub of
+  PhpStorm, and a polyfill in the `.phar` file of a tool). A `from_here` at the parameter of
+  `TestSuite::addTest` goes through such a call (`array_all`): one start of PhpStorm gave 16
+  rows, with one row in the stub, and the fleet IDE gave 14 rows.

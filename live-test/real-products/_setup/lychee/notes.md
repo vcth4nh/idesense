@@ -86,3 +86,4 @@ PhpStorm 2026.3 (PS-263.7307.215), plugin 2.1.1-dev.23, `-Xmx2048m`, 2026-11-22.
 | `find-class-UrlGenerator-libraries-scope` | `laravel/framework` v12.65.0, `symfony/routing` v7.4.15, `rector/rector` 2.6.1 (its scoped copy of `illuminate/contracts`) |
 | `find-file-FormRequest.php-libraries-scope` | `laravel/framework` v12.65.0, `dedoc/scramble` v0.13.39, `larastan/larastan` v3.10.0, `spatie/laravel-data` 4.23.0 |
 | `super-FlushOldOrdersTest.setUp`, `hier-super-FlushOldOrdersTest` | `laravel/framework` v12.65.0, `phpunit/phpunit` 11.5.56 |
+| `flow-from-Create.create-parent_album` | `lychee-org/nestedset` 11.0.1 (`composer.lock`) |

@@ -5,11 +5,24 @@ Maps every probe input to the product position it anchors, with the identifier
 at that position and never the source line. `--check-fixtures` fails when this
 file is stale.
 
+## .github/workflows/v3.sql
+
+| line:col | probe id | tool | identifier |
+|---|---|---|---|
+| 48:37 | flow-to-v3.sql-lychee_albums.title | data_flow | `title` |
+
 ## app/Actions/Album/Archive64.php
 
 | line:col | probe id | tool | identifier |
 |---|---|---|---|
 | 13:13 | impls-Archive64-empty | find_implementations | `Archive64` |
+
+## app/Actions/Album/Create.php
+
+| line:col | probe id | tool | identifier |
+|---|---|---|---|
+| 38:47 | flow-from-Create.create-parent_album | data_flow | `$parent_album` |
+| 38:47 | flow-to-Create.create-parent_album-no-tests | data_flow | `$parent_album` |
 
 ## app/Actions/Diagnostics/Pipes/Checks/ImageOptCheck.php
 
@@ -149,6 +162,7 @@ file is stale.
 | find-symbol-getValueAs-fuzzy | find_symbol | `{"fuzzySearch":true,"pageSize":50,"query":"getValueAs"}` |
 | find-symbol-getValueAsBool | find_symbol | `{"query":"getValueAsBool"}` |
 | find-symbol-rules-paged | find_symbol | `{"pageSize":50,"query":"rules"}` |
+| flow-from-ImportDTO.root_folder-bysymbol-no-dereferences | data_flow | `{"direction":"from_here","showDereferences":false,"symbol":"\\App\\DTO\\ImportDTO::root_folder"}` |
 | hier-caller-getValueAsByteSize-bysymbol | call_hierarchy | `{"direction":"callers","maxDepth":1,"symbol":"ConfigManager::getValueAsByteSize"}` |
 | hier-super-Album-byname | type_hierarchy | `{"className":"Album","direction":"supertypes"}` |
 | status-Status | index_status | `{}` |

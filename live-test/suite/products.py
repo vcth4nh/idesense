@@ -103,6 +103,10 @@ def changed_ide_owned(repo_root: Path, rel_path: str, ide_owned: tuple[str, ...]
 # product pins.
 PRODUCT_DROP_FIELDS = {"preview", "context", "documentation", "nextCursor", "stale"}
 
+# Extra fields of one tool that never reach a product snapshot. In a result of
+# `ide_data_flow`, `text` is the source line of a node and `expression` is a part of it.
+PRODUCT_TOOL_DROP_FIELDS = {"ide_data_flow": {"text", "expression"}}
+
 COMPARE_MODES = ("exact", "ordered", "shape")
 
 # Keys whose list value is a result list.

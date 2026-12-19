@@ -21,3 +21,12 @@ These results look wrong, but the IDE returns the same. Do not change the probe 
   gives the same 10 usages. This row has no window observation of its own; IntelliJ IDEA
   searches the deepest super methods of a Java method (see the note on Java and Kotlin
   `find_usages` in `live-test/fixtures/_snapshots/GROUND-TRUTH.md`).
+- **openrefine: the data-flow rows.** Each `flow-` row was compared with the Dataflow window of
+  IntelliJ IDEA 2026.3 (IU-263.7307.200) on 2026-12-19: the window showed the same rows with the
+  same nesting and the same order. `flow-to-Column.getReconStats-_reconStats` has 6 rows with
+  `duplicate: true`, and the row with the filter `null` has 1. The window shows such a row with
+  no children and no mark. For these anchors, the window after Expand All gives the children
+  to the same copies as the tool. This is not so for each anchor. For `from_here` at the return
+  value of `ReconStats.create` (`ReconStats.java`, 69:30), the window after Expand All gave the
+  children of the repeated rows to other copies than the tool. Both had the same 36 rows, and
+  another order of clicks gave the tree of the tool. No row pins that anchor.

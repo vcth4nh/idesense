@@ -1,0 +1,3 @@
+{"id":"flow-from-Router.resource-controller","tool":"ide_data_flow","params":{"column":37,"direction":"from_here","file":"src/Illuminate/Routing/Router.php","includeTests":false,"line":347}}
+{"id":"flow-to-PendingResourceRegistration.controller-bysymbol","tool":"ide_data_flow","params":{"direction":"to_here","includeTests":false,"symbol":"\\Illuminate\\Routing\\PendingResourceRegistration::controller"}}
+{"id":"flow-to-Route.__construct-methods-no-tests","tool":"ide_data_flow","params":{"column":33,"direction":"to_here","file":"src/Illuminate/Routing/Route.php","includeTests":false,"line":179}}

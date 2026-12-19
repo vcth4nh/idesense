@@ -1,0 +1,3 @@
+{"id":"flow-from-HistoryGroup.readData-key","tool":"ide_data_flow","params":{"column":14,"direction":"from_here","file":"src/main/java/com/maddyhome/idea/vim/group/HistoryGroup.java","line":69}}
+{"id":"flow-from-VimHistory.Type.getTypeByLabel-bysymbol","tool":"ide_data_flow","params":{"direction":"from_here","symbol":"com.maddyhome.idea.vim.history.VimHistory.Type#getTypeByLabel"}}
+{"id":"flow-to-HistoryGroup.typeToKey-getId","tool":"ide_data_flow","params":{"column":41,"direction":"to_here","file":"src/main/java/com/maddyhome/idea/vim/group/HistoryGroup.java","line":98}}

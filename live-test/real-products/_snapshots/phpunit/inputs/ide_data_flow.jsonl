@@ -1,0 +1,3 @@
+{"id":"flow-from-TestCase.setStatus-status","tool":"ide_data_flow","params":{"column":48,"direction":"from_here","file":"src/Framework/TestCase.php","line":1076}}
+{"id":"flow-to-TestSuite.fromClassReflector-groups","tool":"ide_data_flow","params":{"column":77,"direction":"to_here","file":"src/Framework/TestSuite.php","line":114}}
+{"id":"flow-to-TestSuite.requiredTests-bysymbol","tool":"ide_data_flow","params":{"direction":"to_here","symbol":"\\PHPUnit\\Framework\\TestSuite::requiredTests"}}

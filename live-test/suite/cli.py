@@ -608,7 +608,8 @@ def row_snapshot(entry: dict, raw: Any, project_root: str, product: bool) -> Any
     if not product:
         return normalize(raw, project_root)
     mode = entry.get("compare", "exact")
-    normalized = normalize(raw, project_root, drop_fields=products.PRODUCT_DROP_FIELDS, sort_arrays=mode != "ordered")
+    drop_fields = products.PRODUCT_DROP_FIELDS | products.PRODUCT_TOOL_DROP_FIELDS.get(entry.get("tool"), set())
+    normalized = normalize(raw, project_root, drop_fields=drop_fields, sort_arrays=mode != "ordered")
     return products.snapshot_form(mode, normalized)
 
 
@@ -660,6 +661,18 @@ def met_dumb_mode(raw: Any, differs: bool, is_dumb: Callable[[], bool]) -> bool:
     if isinstance(raw, dict) and raw.get("error") == "index_not_ready":
         return True
     return differs and is_dumb()
+
+
+# The start of the note that ide_data_flow adds when the index changed during the walk
+# (DataFlowTool.kt, the line with `indexChanged`).
+INDEX_UPDATE_NOTE = "The IDE updated its index during the analysis"
+INDEX_UPDATE_PAUSE_S = 5.0
+
+
+def met_index_update(raw: Any) -> bool:
+    """True when the result of a row has the note that asks to call the tool again."""
+    notes = raw.get("notes") if isinstance(raw, dict) else None
+    return isinstance(notes, list) and any(isinstance(n, str) and n.startswith(INDEX_UPDATE_NOTE) for n in notes)
 
 
 def _run_product_rows(
@@ -734,13 +747,22 @@ def _run_product_rows(
         raw, snapshot = fetch(entry, request)
         eid = entry["id"]
         differs = bless or eid not in expected_by_id or snapshot != expected_by_id[eid]
-        if "parked" in entry or wait_left <= 0 or not met_dumb_mode(
-                raw, differs, lambda: check_ready(url, project_root) is not None):
+        if "parked" in entry:
             return raw, snapshot
-        _, waited = wait_until(lambda: check_ready(url, project_root), wait_left)
-        wait_left -= waited
-        print(f"  {eid} met dumb mode: waited {waited:.0f} s, the row runs again")
-        return fetch(entry, request)
+        if wait_left > 0 and met_dumb_mode(raw, differs, lambda: check_ready(url, project_root) is not None):
+            _, waited = wait_until(lambda: check_ready(url, project_root), wait_left)
+            wait_left -= waited
+            print(f"  {eid} met dumb mode: waited {waited:.0f} s, the row runs again")
+            raw, snapshot = fetch(entry, request)
+        # The note of ide_data_flow asks the caller to call the tool again.
+        while wait_left > 0 and met_index_update(raw):
+            time.sleep(INDEX_UPDATE_PAUSE_S)
+            _, waited = wait_until(lambda: check_ready(url, project_root), wait_left - INDEX_UPDATE_PAUSE_S)
+            waited += INDEX_UPDATE_PAUSE_S
+            wait_left -= waited
+            print(f"  {eid} met an index update: waited {waited:.0f} s, the row runs again")
+            raw, snapshot = fetch(entry, request)
+        return raw, snapshot
 
     snapshots: dict[str, Any] = {}
     fresh_results: dict[str, Any] = {}
