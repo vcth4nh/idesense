@@ -23,6 +23,12 @@ The changelog of the older project, from before the rebrand to IdeSense, is in
 - The extension point `mcpTool` is removed. It had no effect, because no code read it (#456).
 
 ### Fixed
+- `docs/USAGE.md` and the companion skill (`tools-reference.md`) say that the Dataflow window of
+  the IDE can show the children of a repeated row of `ide_data_flow` below another copy than the
+  tool. The window gives them to the copy that it loads first, and Expand All loads the rows depth
+  first. The tool still gives them to the first copy in breadth-first order, and this is a
+  deviation on purpose. Before, `docs/USAGE.md` said that the window shows the copy with
+  `duplicate: true` with no children (#480).
 - `ide_call_hierarchy` at a position that no method encloses, and `ide_type_hierarchy` at a
   position outside each class, no longer give the text of a `ClassCastException`. At the name of a
   field, `ide_call_hierarchy` gives the tree of the field. At the name of a class, it gives the
