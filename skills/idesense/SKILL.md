@@ -47,7 +47,7 @@ Before using a tool that requires smart mode, check for dumb mode:
 
 ```
 ide_index_status -> if isDumbMode: true, wait a few seconds and retry
-index_not_ready  -> wait a few seconds and retry, even when isDumbMode is false (a file scan can delay the call)
+index_not_ready  -> wait a few seconds and retry, even when isDumbMode is false (a file scan can delay the call; in CLion, a C/C++ call also gives it while CLion loads the C/C++ symbols of the project)
 ide_service_timeout -> a service of the IDE did not answer in its time limit; call again later
 ```
 
