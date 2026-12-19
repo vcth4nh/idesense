@@ -12,7 +12,8 @@ import com.intellij.openapi.application.ApplicationManager
 import com.intellij.testFramework.IndexingTestUtil
 import com.intellij.testFramework.LoggedErrorProcessor
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
-import com.intellij.testFramework.registerOrReplaceServiceInstance
+import com.intellij.testFramework.registerServiceInstance
+import com.intellij.testFramework.unregisterService
 import java.util.EnumSet
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.TimeUnit
@@ -41,13 +42,16 @@ class PopupSearchEngineWaitTest : BasePlatformTestCase() {
         myFixture.addFileToProject("demo/Greeter.java", "package demo;\n\npublic class Greeter {\n    public void greet() {}\n}\n")
         myFixture.addFileToProject("demo/Caller.java", "package demo;\n\npublic class Caller {\n    void run() { new Greeter().greet(); }\n}\n")
         IndexingTestUtil.waitUntilIndexesAreReady(project)
-        project.registerOrReplaceServiceInstance(PopupSearchLock::class.java, engine, testRootDisposable)
+        // The light project outlives the test, and registerOrReplaceServiceInstance unregisters a
+        // component, not a service, so tearDown unregisters the service.
+        project.registerServiceInstance(PopupSearchLock::class.java, engine)
         AbstractMcpTool.searchEngineWaitLimitMs = TEST_WAIT_LIMIT_MS
     }
 
     override fun tearDown() {
         try {
             AbstractMcpTool.searchEngineWaitLimitMs = AbstractMcpTool.SEARCH_ENGINE_WAIT_LIMIT_MS
+            project.unregisterService(PopupSearchLock::class.java)
         } finally {
             super.tearDown()
         }
