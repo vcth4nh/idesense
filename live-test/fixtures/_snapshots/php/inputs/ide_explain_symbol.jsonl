@@ -1,2 +1,10 @@
 {"id":"explain-Circle-pos","tool":"ide_explain_symbol","params":{"column":7,"file":"src/Normal.php","line":19}}
+{"id":"explain-HasTag.tag-field","tool":"ide_explain_symbol","params":{"symbol":"\\Demo\\HasTag::$tag"}}
+{"id":"explain-HasTag.tag-method","tool":"ide_explain_symbol","params":{"symbol":"\\Demo\\HasTag::tag"}}
 {"id":"explain-Shape-name","tool":"ide_explain_symbol","params":{"symbol":"Shape"}}
+{"id":"explain-Ticket.code-dotted","tool":"ide_explain_symbol","params":{"symbol":"\\Demo\\Ticket.code"}}
+{"id":"explain-Ticket.code-field","tool":"ide_explain_symbol","params":{"symbol":"\\Demo\\Ticket::$code"}}
+{"id":"explain-Ticket.code-field-short","tool":"ide_explain_symbol","params":{"symbol":"Ticket::$code"}}
+{"id":"explain-Ticket.code-method","tool":"ide_explain_symbol","params":{"symbol":"\\Demo\\Ticket::code"}}
+{"id":"explain-Ticket.issued-static","tool":"ide_explain_symbol","params":{"symbol":"\\Demo\\Ticket::$issued"}}
+{"id":"explain-TicketCode.code-field","tool":"ide_explain_symbol","params":{"symbol":"\\Demo\\TicketCode::$code"}}

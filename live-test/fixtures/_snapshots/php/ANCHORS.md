@@ -98,6 +98,7 @@ fails when this file is stale.
 | 52:7 | hier-type-ShapeCollection | type_hierarchy | `class ShapeCollection {` |
 | 54:18 | usage-shapes-field | find_usages | `public array $shapes = [];` |
 | 60:21 | hier-callee-totalArea | call_hierarchy | `public function totalArea(): float {` |
+| 68:21 | flow-to-ShapeCollection.largest-decl | data_flow | `public function largest(): ?Shape {` |
 | 68:21 | hier-callee-largest | call_hierarchy | `public function largest(): ?Shape {` |
 | 82:10 | def-makeDefaultShapes | find_definition | `function makeDefaultShapes(): array {` |
 | 82:10 | hier-callee-makeDefault | call_hierarchy | `function makeDefaultShapes(): array {` |
@@ -156,7 +157,15 @@ fails when this file is stale.
 
 | probe id | tool | params |
 |---|---|---|
+| explain-HasTag.tag-field | explain_symbol | `{"symbol":"\\Demo\\HasTag::$tag"}` |
+| explain-HasTag.tag-method | explain_symbol | `{"symbol":"\\Demo\\HasTag::tag"}` |
 | explain-Shape-name | explain_symbol | `{"symbol":"Shape"}` |
+| explain-Ticket.code-dotted | explain_symbol | `{"symbol":"\\Demo\\Ticket.code"}` |
+| explain-Ticket.code-field | explain_symbol | `{"symbol":"\\Demo\\Ticket::$code"}` |
+| explain-Ticket.code-field-short | explain_symbol | `{"symbol":"Ticket::$code"}` |
+| explain-Ticket.code-method | explain_symbol | `{"symbol":"\\Demo\\Ticket::code"}` |
+| explain-Ticket.issued-static | explain_symbol | `{"symbol":"\\Demo\\Ticket::$issued"}` |
+| explain-TicketCode.code-field | explain_symbol | `{"symbol":"\\Demo\\TicketCode::$code"}` |
 | find-class-Circle | find_class | `{"query":"Circle"}` |
 | find-class-Circle-exact | find_class | `{"fuzzySearch":false,"query":"Circle"}` |
 | find-class-Coercer | find_class | `{"query":"Coercer"}` |
@@ -186,3 +195,4 @@ fails when this file is stale.
 | hier-caller-Shape.area-bysymbol | call_hierarchy | `{"direction":"callers","maxDepth":2,"symbol":"Shape.area"}` |
 | hier-type-Shape-byname | type_hierarchy | `{"className":"\\Demo\\Shape"}` |
 | usage-Shape-bysymbol | find_usages | `{"symbol":"Shape"}` |
+| usage-Ticket.code-field-bysymbol | find_usages | `{"symbol":"\\Demo\\Ticket::$code"}` |

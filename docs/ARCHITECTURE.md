@@ -653,7 +653,9 @@ citations below are of intellij-community at the tag `idea/263.7307.200`
    `SliceHandler.getExpressionAtCaret` does (`SliceHandler.java:43-58`): the offset of the position
    through `TargetElementUtil.adjustOffset`, no element at offset 0, `findElementAt`, the provider of
    the file language, `provider.getExpressionAtCaret(atCaret, dataFlowToThis)`, and only a physical
-   element. A `symbol` goes through `SymbolAnchorResolver` (see "Symbol Anchors"), and the provider
+   element. When a position gives no element, the hint of the error (`PsiUtils.namedElementsOnLine`)
+   keeps only the named elements where the same steps find an element at the first column of the
+   name. A `symbol` goes through `SymbolAnchorResolver` (see "Symbol Anchors"), and the provider
    gets the leaf at the name of the declaration (`PsiUtils.identifierOffset`). The same read action
    makes the `SliceAnalysisParams` (`AnalysisScope` of the project, the module or the file, with
    `setIncludeTestSource`; `valueFilter` from `provider.parseFilter`) and

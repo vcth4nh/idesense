@@ -107,9 +107,13 @@ internal object SymbolAnchorResolver {
      * `b::plugin_timings::Kind::Plugin` (#273). When the query has a qualifier and several items
      * stay, keep the items whose printed qualified name equals the query. When no item has that
      * name, keep the items whose printed name has the owner of the query ([ownerOf]): a Java
-     * member prints as `demo.Greeter#greet`, so the query `demo.Greeter.greet` equals no printed
-     * name (#447). When no item has that owner either (the path of a re-export), keep all items.
-     * The case counts: in Rust a module and a type can differ only in case.
+     * member prints as `demo.Greeter#greet` and a PHP member as `\Demo\Ticket::code`, so the query
+     * `demo.Greeter.greet` or `\Demo\Ticket.code` equals no printed name (#447, #479). When no item
+     * has that owner either (the path of a re-export), keep all items. The case counts: in Rust a
+     * module and a type can differ only in case. For a PHP field name (`\Demo\Ticket::$code`, or
+     * `Ticket::$code`), these rules run only on the items that print as a PHP field, also when one
+     * item stays: the popup got the name with no `$` ([popupPattern]), so it also gives a method
+     * or a constant with the name of the field (#483).
      */
     internal fun <T> keepExactQualifiedName(
         matches: List<T>,
@@ -117,20 +121,36 @@ internal object SymbolAnchorResolver {
         isQualifiedQuery: Boolean,
         qualifiedNameOf: (T) -> String?,
     ): List<T> {
-        if (!isQualifiedQuery || matches.size < 2) return matches
-        val exact = matches.filter { qualifiedNameOf(it) == query }
+        val items = if (PHP_FIELD_SEPARATOR !in query) matches
+            else matches.filter { qualifiedNameOf(it)?.contains(PHP_FIELD_SEPARATOR) == true }
+        if (!isQualifiedQuery || items.size < 2) return items
+        val exact = items.filter { qualifiedNameOf(it) == query }
         if (exact.isNotEmpty()) return exact
-        val owner = ownerOf(query).ifEmpty { return matches }
-        return matches.filter { qualifiedNameOf(it)?.let(::ownerOf) == owner }.ifEmpty { matches }
+        val owner = ownerOf(query).ifEmpty { return items }
+        return items.filter { qualifiedNameOf(it)?.let(::ownerOf) == owner }.ifEmpty { items }
     }
 
     /**
-     * The text before the member name, with `#` read as `.` and with no parameter list: `demo.Greeter`
-     * for `demo.Greeter#greet(int)` and for `demo.Greeter.greet`. Empty for a name with no `#` and no
+     * The text before the member name, with `#` and `::` read as `.` and with no parameter list:
+     * `demo.Greeter` for `demo.Greeter#greet(int)` and for `demo.Greeter.greet`, `\Demo\Ticket` for
+     * `\Demo\Ticket::$code` and for `\Demo\Ticket.code`. Empty for a name with no `#`, no `::` and no
      * `.`. The popup has already compared the member name, and the printed name of a member can end
      * with another name: a Kotlin property prints as the name of its getter (`demo.KVerifier#getKey`).
      */
-    private fun ownerOf(name: String): String = name.substringBefore('(').replace('#', '.').substringBeforeLast('.', "")
+    private fun ownerOf(name: String): String =
+        name.substringBefore('(').replace("::", ".").replace('#', '.').substringBeforeLast('.', "")
+
+    /** The text between the class name and the field name in the printed name of a PHP field. */
+    private const val PHP_FIELD_SEPARATOR = "::\$"
+
+    /**
+     * The pattern of the popup search for [symbol]. A PHP field prints as `\Demo\Ticket::$code`:
+     * `PhpQualifiedNameProvider.getQualifiedName` gives the FQN of the field, `\Demo\Ticket.$code`,
+     * with `::` for the `.`. Its reverse lookup (`qualifiedNameToElement`) and the popup take no `$`:
+     * they know the field by its name with no `$`. So the popup gets `\Demo\Ticket::code`, and
+     * [keepExactQualifiedName] keeps only the fields (#483). Another name stays as it is.
+     */
+    internal fun popupPattern(symbol: String): String = symbol.replace(PHP_FIELD_SEPARATOR, "::")
 
     fun resolve(project: Project, symbol: String): SymbolResolution {
         val scope = BuiltInSearchScopeResolver.resolveGlobalScope(project, BuiltInSearchScope.PROJECT_FILES)
@@ -146,7 +166,7 @@ internal object SymbolAnchorResolver {
 
         return withPopupSearch(project) { disposable ->
             val popup = exactCaseFirst { ignoreCase ->
-                PopupFaithfulSymbolSearch.searchExactName(project, symbol, scope, MAX_EXACT_MATCHES, ignoreCase, disposable)
+                PopupFaithfulSymbolSearch.searchExactName(project, popupPattern(symbol), scope, MAX_EXACT_MATCHES, ignoreCase, disposable)
             }
             val matches = popup.candidates
                 .mapNotNull { candidate ->

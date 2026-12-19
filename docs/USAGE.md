@@ -132,7 +132,7 @@ Most tools operate on a specific location in code and require these parameters:
 | `line` | integer | 1-based line number |
 | `column` | integer | 1-based column number. For dotted expressions like `json.dumps()` or `os.path.join()`, point to the member token (`dumps`, `join`) when targeting the member definition. |
 
-When `ide_find_usages`, `ide_call_hierarchy`, `ide_find_implementations` or `ide_data_flow` finds no symbol at `line`/`column`, the error message names up to 3 named elements of that line with their columns (or says that the line is blank). Retry with one of these columns.
+When `ide_find_usages`, `ide_call_hierarchy`, `ide_find_implementations` or `ide_data_flow` finds no symbol at `line`/`column`, the error message names up to 3 named elements of that line with their columns (or says that the line is blank). `ide_data_flow` names only the named elements where it finds a value to analyze. Retry with one of these columns.
 
 ### Name Anchors
 
@@ -141,6 +141,7 @@ When `ide_find_usages`, `ide_call_hierarchy`, `ide_find_implementations` or `ide
 - A declaration with the case of the name wins: `Handler` does not match a field `handler`. When no declaration has that case, the name is compared without case.
 - When more than one declaration has the name, the tool returns a `candidates` list instead of a result. The list holds at most 10 declarations. The `message` gives the number of the matches, for example `103 matches, the first 10 are listed`. The search stops at 200 matches, and the message then gives a minimum: `200 or more matches`.
 - A member name has the form of the `qualifiedName` that the tools return for it. For a Java member, use the fully qualified class name, `#` and the member name, for example `demo.UserService#authenticate`. In project files, a dot in place of the `#` (`demo.UserService.authenticate`) gives the members with that name of the same class. To list overloads of a method in project files, omit the parameter list. For a library overload, use its exact `qualifiedName` or its declaration position.
+- For a PHP member, use the fully qualified class name, `::` and the member name, for example `\Demo\Ticket::code` for a method. The name of a PHP field has a `$` before the field name: `\Demo\Ticket::$code`. In project files, this name selects the field, also when the class has a method with the same name. In project files, a dot in place of the `::` (`\Demo\Ticket.code`) gives the members with that name of the same class.
 - A field and a method of a Java or Kotlin class can have the same name. A name without a parameter list then gives the field (or the property) and the methods as candidates. A name with a parameter list selects a method and never the field, for example `demo.Verifier#key(java.lang.String)`. A Kotlin function takes the Java parameter types, as in the `qualifiedName` of a Kotlin overload: `demo.KPair#key(java.lang.String)`. The accessor of a Java record gives the record component: `demo.User#name()`. When no method has that parameter list, the tool finds no symbol.
 - Choose a candidate and copy its `qualifiedName` exactly, or pass its `file`, `line` and `column`. A Java overload name includes the fully qualified parameter types and their type arguments, with a comma and a space between parameters, for example `demo.Quirks#parse(java.lang.String, int)`. A `qualifiedName` that two or more candidates have, or that is the text of the call, gives the same list again. The `message` then names it. Pass the position of the candidate, or for a Java or Kotlin method its name with the Java parameter types. A method with no parameters ends with `()`.
 
@@ -1445,13 +1446,13 @@ The tool description names the languages of the running IDE. Groovy and SQL have
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `symbol` | string | No* | Name or qualified name of a field, a variable or a method (e.g. `demo.Holder#value`). A method stands for its return value (see "The anchor" below). For overloads, see [Name Anchors](#name-anchors). A local variable or a method parameter needs `file`/`line`/`column`. |
+| `symbol` | string | No* | Name or qualified name of a field, a variable or a method (e.g. `demo.Holder#value`). Java and Kotlin take a method, and it stands for its return value; Groovy and PHP take no method (see "The anchor" below). For overloads, see [Name Anchors](#name-anchors). A local variable or a method parameter needs `file`/`line`/`column`. |
 | `file` | string | No* | Project-relative file path, or a dependency/library absolute path or `jar://` URL previously returned by the plugin. |
 | `line` | integer | No* | 1-based line number. |
-| `column` | integer | No* | 1-based column number. The position of an expression, a variable, a method parameter or a method. |
+| `column` | integer | No* | 1-based column number. The position of an expression, a variable, a method parameter or a method (Java, Kotlin). |
 | `direction` | string | Yes | `"to_here"`: where the value can come from. `"from_here"`: where the value goes. |
 | `scope` | string | No | Where to look for the flow: `project` (default, the whole project), `module` (the module of the element) or `file` (the file of the element). |
-| `includeTests` | boolean | No | Also look in test sources. Default: `true`. It has an effect only when the project has test source roots. |
+| `includeTests` | boolean | No | Also look in test sources. Default: `true`. With `false` and the scope `project`, the searches of the analysis (for example the search for the references to a variable) take only the files below a source root that is not a test source root. So in a project with no source root, the result loses each row that comes from such a search. |
 | `showDereferences` | boolean | No | Only with `"from_here"`: also list the method calls and field accesses on the value. Default: `true`. |
 | `filter` | string | No | Only with `"to_here"`: keep only the flows of values that match the filter: `null`, `!null`, a comparison such as `>=0` (for an integer type), an enum constant, or a constant expression of the type. Only Java takes a filter. |
 | `maxDepth` | integer | No | The number of levels of rows below the root. Default: no limit. Minimum: 1. |
@@ -1462,9 +1463,10 @@ The tool description names the languages of the running IDE. Groovy and SQL have
 The defaults are the options of the IDE dialog in a new IDE: the whole project, test sources included, the method calls and field accesses shown, no filter. The IDE dialog keeps the options of its last use. The tool uses only its parameters.
 
 **The anchor:**
-- A position takes the element that the IDE action takes at the caret: an expression, a variable, a method parameter or a method. A Java position on a statement keyword takes the enclosing method, as the IDE does. A position on the first character of a file and `to_here` on a Java literal give an error, because the IDE action has no element there.
+- A position takes the element that the IDE action takes at the caret: an expression, a variable, a method parameter or, in Java and Kotlin, a method. A Java position on a statement keyword takes the enclosing method, as the IDE does. A position on the first character of a file and `to_here` on a Java literal give an error, because the IDE action has no element there.
 - A `symbol` resolves as the other name anchors (see [Name Anchors](#name-anchors)). The tool then takes the element at the name of the declaration.
-- A method stands for its return value. `from_here` gives where that value goes. With `to_here`, a Kotlin function gives the values that it returns, but a Java method gives the method row alone, as the IDE does. For Java, anchor on the returned expression.
+- In Java and Kotlin, a method stands for its return value. `from_here` gives where that value goes. With `to_here`, a Kotlin function gives the values that it returns, but a Java method gives the method row alone, as the IDE does. For Java, anchor on the returned expression.
+- Groovy and PHP take no method, by position or by `symbol`: the IDE action takes only an expression or a variable there (in PHP, also a parameter or a field). SQL takes a routine, and with `to_here` only a function.
 
 **Example Request:** the source is `src/main/java/demo/InterMethod.java` (a copy of a test file of the IDE):
 

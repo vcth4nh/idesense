@@ -70,6 +70,11 @@ The changelog of the older project, from before the rebrand to IdeSense, is in
 - `ide_find_super_methods` gives each super method in a chain of Java local classes. Before, it
   gave only the first one, because the methods of two local classes had the same key in the walk.
   The base methods that `ide_find_usages` searches for such a method are now complete too (#442).
+- In project files, the `qualifiedName` of a PHP field, for example `\Demo\Ticket::$code`, works as
+  `symbol` and selects the field, also when the class has a method with the same name. Before, the
+  tools found no symbol for it. A dotted PHP member name such as `\Demo\Ticket.code` now keeps only
+  the members of `\Demo\Ticket`. Before, it also listed the members with that name of other
+  classes, for example `\Demo\TicketCode::$code` (#483, #479).
 - A Java or Kotlin name with a parameter list selects a method, also when the class has a field
   or a property with the same name. Before, `demo.Verifier#key(java.lang.String)` selected the field
   `key`. A name without a parameter list that a field and a method share now gives both as
@@ -77,6 +82,18 @@ The changelog of the older project, from before the rebrand to IdeSense, is in
   it and asks for the position. A dotted member name such as `demo.Greeter.greet` now keeps only the
   members of `demo.Greeter`. Before, it also listed the members of other classes, for example
   `demo.LoudGreeter#greet` (#448, #447).
+- The error of `ide_data_flow` at a position with no value to analyze names only the named
+  elements of the line where the tool finds a value. Before, it also named the position that
+  failed, for example the name of a PHP method, and other names where the tool finds no value. A
+  line with no such element gives "Line N has no named element with a value to analyze". The error
+  no longer asks for the position of a method, because the analysis of Groovy and PHP takes no
+  method (#481).
+- The texts of `ide_data_flow` say that Java and Kotlin take a method, and that Groovy and PHP
+  take no method. Before, they said that each language takes a method. `docs/USAGE.md` says that
+  with `includeTests: false` and the scope `project`, the searches of the analysis take only the
+  files below a source root that is not a test source root. So in a project with no source root,
+  the result loses each row that comes from such a search. Before, the document said that the
+  parameter has an effect only when the project has test source roots (#482).
 
 ## [2.3.0] - 2026-12-09
 
