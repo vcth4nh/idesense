@@ -103,9 +103,10 @@ internal object SymbolAnchorResolver {
      * member prints as `demo.Greeter#greet` and a PHP member as `\Demo\Ticket::code`, so the query
      * `demo.Greeter.greet` or `\Demo\Ticket.code` equals no printed name (#447, #479). When no item
      * has that owner either (the path of a re-export), keep all items. The case counts: in Rust a
-     * module and a type can differ only in case. A PHP field name (`\Demo\Ticket::$code`) keeps
-     * only the items with that printed name, also when one item stays: the popup got the name
-     * with no `$` ([popupPattern]), so it also gives a method with the name of the field (#483).
+     * module and a type can differ only in case. For a PHP field name (`\Demo\Ticket::$code`, or
+     * `Ticket::$code`), these rules run only on the items that print as a PHP field, also when one
+     * item stays: the popup got the name with no `$` ([popupPattern]), so it also gives a method
+     * or a constant with the name of the field (#483).
      */
     internal fun <T> keepExactQualifiedName(
         matches: List<T>,
@@ -113,12 +114,13 @@ internal object SymbolAnchorResolver {
         isQualifiedQuery: Boolean,
         qualifiedNameOf: (T) -> String?,
     ): List<T> {
-        if (PHP_FIELD_SEPARATOR in query) return matches.filter { qualifiedNameOf(it) == query }
-        if (!isQualifiedQuery || matches.size < 2) return matches
-        val exact = matches.filter { qualifiedNameOf(it) == query }
+        val items = if (PHP_FIELD_SEPARATOR !in query) matches
+            else matches.filter { qualifiedNameOf(it)?.contains(PHP_FIELD_SEPARATOR) == true }
+        if (!isQualifiedQuery || items.size < 2) return items
+        val exact = items.filter { qualifiedNameOf(it) == query }
         if (exact.isNotEmpty()) return exact
-        val owner = ownerOf(query).ifEmpty { return matches }
-        return matches.filter { qualifiedNameOf(it)?.let(::ownerOf) == owner }.ifEmpty { matches }
+        val owner = ownerOf(query).ifEmpty { return items }
+        return items.filter { qualifiedNameOf(it)?.let(::ownerOf) == owner }.ifEmpty { items }
     }
 
     /**
@@ -139,7 +141,7 @@ internal object SymbolAnchorResolver {
      * `PhpQualifiedNameProvider.getQualifiedName` gives the FQN of the field, `\Demo\Ticket.$code`,
      * with `::` for the `.`. Its reverse lookup (`qualifiedNameToElement`) and the popup take no `$`:
      * they know the field by its name with no `$`. So the popup gets `\Demo\Ticket::code`, and
-     * [keepExactQualifiedName] keeps the field only (#483). Another name stays as it is.
+     * [keepExactQualifiedName] keeps only the fields (#483). Another name stays as it is.
      */
     internal fun popupPattern(symbol: String): String = symbol.replace(PHP_FIELD_SEPARATOR, "::")
 

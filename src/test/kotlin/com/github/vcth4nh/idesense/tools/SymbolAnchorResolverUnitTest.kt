@@ -221,6 +221,31 @@ class SymbolAnchorResolverUnitTest : TestCase() {
         assertEquals(emptyList<String>(), keep("\\Demo\\Ticket::\$code", true, "\\Demo\\Ticket::code"))
     }
 
+    // `Ticket::$code` (no namespace) equals no printed name. The other rules then run on the fields
+    // only, so the one field stays (#483).
+    fun testAShortPhpFieldNameKeepsTheField() {
+        assertEquals(listOf("\\Demo\\Ticket::\$code"), keep("Ticket::\$code", true, "\\Demo\\Ticket::code", "\\Demo\\Ticket::\$code"))
+    }
+
+    // A PHP class name has no case, so `\demo\ticket::$code` names the field too (#483).
+    fun testAPhpFieldNameInAnotherCaseKeepsTheField() {
+        assertEquals(listOf("\\Demo\\Ticket::\$code"), keep("\\demo\\ticket::\$code", true, "\\Demo\\Ticket::code", "\\Demo\\Ticket::\$code"))
+    }
+
+    // The owner `Ticket` of a short name is the owner of no printed name, so the fields of both
+    // classes stay as candidates, as for the short dot form (#483).
+    fun testAShortPhpFieldNameKeepsTheFieldsOfEachClass() {
+        assertEquals(
+            listOf("\\Demo\\Ticket::\$code", "\\Demo\\TicketCode::\$code"),
+            keep("Ticket::\$code", true, "\\Demo\\Ticket::\$code", "\\Demo\\TicketCode::\$code"),
+        )
+    }
+
+    // A class constant prints with no `$`, so a PHP field name never selects it (#483).
+    fun testAPhpFieldNameDoesNotKeepAConstant() {
+        assertEquals(emptyList<String>(), keep("\\Demo\\Php8::\$VERSION", true, "\\Demo\\Php8::VERSION"))
+    }
+
     // The popup knows a PHP field by its name with no `$` (#483).
     fun testThePopupGetsAPhpFieldNameWithNoDollar() {
         assertEquals("\\Demo\\Ticket::code", SymbolAnchorResolver.popupPattern("\\Demo\\Ticket::\$code"))

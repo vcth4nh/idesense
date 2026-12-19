@@ -161,6 +161,7 @@ fails when this file is stale.
 | explain-Shape-name | explain_symbol | `{"symbol":"Shape"}` |
 | explain-Ticket.code-dotted | explain_symbol | `{"symbol":"\\Demo\\Ticket.code"}` |
 | explain-Ticket.code-field | explain_symbol | `{"symbol":"\\Demo\\Ticket::$code"}` |
+| explain-Ticket.code-field-short | explain_symbol | `{"symbol":"Ticket::$code"}` |
 | explain-Ticket.code-method | explain_symbol | `{"symbol":"\\Demo\\Ticket::code"}` |
 | explain-Ticket.issued-static | explain_symbol | `{"symbol":"\\Demo\\Ticket::$issued"}` |
 | explain-TicketCode.code-field | explain_symbol | `{"symbol":"\\Demo\\TicketCode::$code"}` |
