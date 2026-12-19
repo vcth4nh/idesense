@@ -62,6 +62,11 @@ The changelog of the older project, from before the rebrand to IdeSense, is in
 - `ide_find_super_methods` gives each super method in a chain of Java local classes. Before, it
   gave only the first one, because the methods of two local classes had the same key in the walk.
   The base methods that `ide_find_usages` searches for such a method are now complete too (#442).
+- In project files, the `qualifiedName` of a PHP field, for example `\Demo\Ticket::$code`, works as
+  `symbol` and selects the field, also when the class has a method with the same name. Before, the
+  tools found no symbol for it. A dotted PHP member name such as `\Demo\Ticket.code` now keeps only
+  the members of `\Demo\Ticket`. Before, it also listed the members with that name of other
+  classes, for example `\Demo\TicketCode::$code` (#483, #479).
 - A Java or Kotlin name with a parameter list selects a method, also when the class has a field
   or a property with the same name. Before, `demo.Verifier#key(java.lang.String)` selected the field
   `key`. A name without a parameter list that a field and a method share now gives both as
