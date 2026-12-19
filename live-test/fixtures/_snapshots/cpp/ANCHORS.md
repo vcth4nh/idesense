@@ -17,6 +17,13 @@ fails when this file is stale.
 | — | diagnostics-broken-errors | diagnostics | — |
 | 2:5 | explain-missing_value | explain_symbol | `int missing_value(void) {` |
 
+## dependent.cpp
+
+| line:col | probe id | tool | source |
+|---|---|---|---|
+| 18:23 | def-Instrument.reading-dependent | find_definition | `return instrument.reading();` |
+| 18:23 | explain-Instrument.reading-dependent | explain_symbol | `return instrument.reading();` |
+
 ## overloads.hpp
 
 | line:col | probe id | tool | source |

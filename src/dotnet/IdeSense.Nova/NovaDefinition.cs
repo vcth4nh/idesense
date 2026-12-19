@@ -12,9 +12,11 @@ using JetBrains.ProjectModel.DataContext;
 using JetBrains.ReSharper.Feature.Services.Cpp;
 using JetBrains.ReSharper.Feature.Services.Cpp.Navigation;
 using JetBrains.ReSharper.Feature.Services.Cpp.Search;
+using JetBrains.ReSharper.Feature.Services.Navigation.ContextNavigation;
 using JetBrains.ReSharper.Feature.Services.Occurrences;
 using JetBrains.ReSharper.Psi;
 using JetBrains.ReSharper.Psi.Cpp.Language;
+using JetBrains.ReSharper.Psi.DataContext;
 using JetBrains.ReSharper.Psi.Files;
 using JetBrains.ReSharper.Psi.Tree;
 
@@ -43,8 +45,22 @@ public class NovaDefinition
     internal static IEnumerable<(IDeclaredElement Element, DocumentRange Range, string File)> ResolveTargets(
         ISolution solution, DocumentOffset position, Lifetime lifetime)
     {
-        var locations = from element in NovaSymbols.ResolveAll(solution, position)
-                        from target in Targets(solution, position, element, lifetime)
+        var rules = DataRules.AddRule("IdeSense", ProjectModelDataConstants.SOLUTION, solution)
+            .AddRule("IdeSense", DocumentModelDataConstants.DOCUMENT, position.Document)
+            .AddRule("IdeSense", DocumentModelDataConstants.EDITOR_CONTEXT, new DocumentEditorContext(position))
+            .AddRule("IdeSense", PsiDataConstants.DECLARED_ELEMENTS,
+                (ICollection<IDeclaredElement>)NovaSymbols.ResolveAll(solution, position).ToList());
+        var context = solution.GetComponent<DataContexts>().CreateWithDataRules(lifetime, rules);
+        // Go to Declaration lists the candidates of CppDeclarationSearch, one row per candidate, and
+        // runs the search of the selected candidate. A candidate holds the elements with one target;
+        // Present() and the search use the first element. CppContextSearchUtil.GetDeclaredElements
+        // gives these elements from the references at the caret, also for a dependent name.
+        IRequestContextSearch search = new CppDeclarationSearch();
+        var elements = search.GetCandidates(context)
+            .Select(candidate => (candidate.Present() as IDeclaredElementOccurrence)?.OccurrenceElement.GetValidDeclaredElement())
+            .OfType<IDeclaredElement>();
+        var locations = from element in elements
+                        from target in Targets(solution, context, element, lifetime)
                         select (Element: element, target.Range, target.File);
         return locations.GroupBy(target => (target.File, target.Range.TextRange.StartOffset))
             .Select(group => group.First());
@@ -52,12 +68,9 @@ public class NovaDefinition
 
     // CppDeclarationSearch uses the caret's parser symbol to select a definition at a reference
     // and the corresponding header declaration when invoked on a definition.
-    private static List<(DocumentRange Range, string File)> Targets(ISolution solution, DocumentOffset position,
+    private static List<(DocumentRange Range, string File)> Targets(ISolution solution, IDataContext context,
         IDeclaredElement element, Lifetime lifetime)
     {
-        var rules = DataRules.AddRule("IdeSense", ProjectModelDataConstants.SOLUTION, solution)
-            .AddRule("IdeSense", DocumentModelDataConstants.EDITOR_CONTEXT, new DocumentEditorContext(position));
-        var context = solution.GetComponent<DataContexts>().CreateWithDataRules(lifetime, rules);
         var allowJump = solution.GetSettingsStore(null).GetValue(CppNavigationSettingsAccessor.AllowNavigationFromDefinitionToDeclaration);
         var indicator = NullProgressIndicator.Create(lifetime);
         var request = CppDeclarationSearch.CreateSearchRequest(context, element, allowJump);
