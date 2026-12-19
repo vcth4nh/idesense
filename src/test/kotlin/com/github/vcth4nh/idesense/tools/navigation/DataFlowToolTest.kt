@@ -149,6 +149,36 @@ class DataFlowToolTest : BasePlatformTestCase() {
         assertTrue(message, message.startsWith("Cannot find a value to analyze at this position."))
     }
 
+    // The name of a class is a named element, but JavaSliceProvider.getExpressionAtCaret takes no
+    // element there: no PsiExpression, PsiVariable or PsiMethod is above it. An enum constant is a
+    // PsiVariable. So the hint names the enum constants and not the column that failed.
+    fun testHintNamesOnlyNamedElementsWithAValue() {
+        roots.write("$SRC/demo/Color.java", COLOR)
+
+        // Line 3 is `enum Color { RED, GREEN }`: column 6 is the `C` of `Color`.
+        val message = errorMessage(args(position("$SRC/demo/Color.java", 3, 6), "to_here"), "tool_error")
+
+        assertEquals(
+            "Cannot find a value to analyze at this position. Give the position of an expression, a variable or a method " +
+                "parameter. Named elements on line 3: 'RED' at column 14, 'GREEN' at column 19.",
+            message
+        )
+    }
+
+    // The package name resolves, but the provider takes no element in a package statement.
+    fun testHintOfALineWithNoNamedElementWithAValue() {
+        roots.write("$SRC/demo/Color.java", COLOR)
+
+        // Line 1 is `package demo;`: column 9 is the `d` of `demo`.
+        val message = errorMessage(args(position("$SRC/demo/Color.java", 1, 9), "to_here"), "tool_error")
+
+        assertEquals(
+            "Cannot find a value to analyze at this position. Give the position of an expression, a variable or a method " +
+                "parameter. Line 1 has no named element with a value to analyze.",
+            message
+        )
+    }
+
     fun testOffsetZeroHasNoTarget() {
         roots.write("$SRC/WW.java", INTER_METHOD.replace(CARET, ""))
 
@@ -448,6 +478,12 @@ class DataFlowToolTest : BasePlatformTestCase() {
                     return s.length();
                 }
             }
+        """.trimIndent()
+
+        val COLOR = """
+            package demo;
+
+            enum Color { RED, GREEN }
         """.trimIndent()
 
         val FILTER_SOURCE = """

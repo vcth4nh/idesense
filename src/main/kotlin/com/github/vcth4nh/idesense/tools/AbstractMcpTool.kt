@@ -885,13 +885,14 @@ abstract class AbstractMcpTool : McpTool {
     /**
      * Text to append to a "nothing at this position" error: the named elements on the requested
      * line and their columns (see [PsiUtils.namedElementsOnLine]). [element] is the leaf at the position.
+     * With [hasValue], only the named elements that it accepts.
      */
     @RequiresReadLock
-    protected fun caretHint(element: PsiElement, arguments: JsonObject): String {
+    protected fun caretHint(element: PsiElement, arguments: JsonObject, hasValue: ((PsiElement) -> Boolean)? = null): String {
         val line = arguments[ParamNames.LINE]?.jsonPrimitive?.intOrNull ?: return ""
         val column = arguments[ParamNames.COLUMN]?.jsonPrimitive?.intOrNull ?: return ""
         val file = element.containingFile ?: return ""
-        return PsiUtils.namedElementsOnLine(file, line, column)
+        return PsiUtils.namedElementsOnLine(file, line, column, hasValue)
     }
 
     /**

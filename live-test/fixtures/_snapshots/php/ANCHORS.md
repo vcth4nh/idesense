@@ -98,6 +98,7 @@ fails when this file is stale.
 | 52:7 | hier-type-ShapeCollection | type_hierarchy | `class ShapeCollection {` |
 | 54:18 | usage-shapes-field | find_usages | `public array $shapes = [];` |
 | 60:21 | hier-callee-totalArea | call_hierarchy | `public function totalArea(): float {` |
+| 68:21 | flow-to-ShapeCollection.largest-decl | data_flow | `public function largest(): ?Shape {` |
 | 68:21 | hier-callee-largest | call_hierarchy | `public function largest(): ?Shape {` |
 | 82:10 | def-makeDefaultShapes | find_definition | `function makeDefaultShapes(): array {` |
 | 82:10 | hier-callee-makeDefault | call_hierarchy | `function makeDefaultShapes(): array {` |
