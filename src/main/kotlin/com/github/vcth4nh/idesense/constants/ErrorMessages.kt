@@ -22,6 +22,8 @@ object ErrorMessages {
     const val NO_NAMED_ELEMENT = "No named element at position"
     const val COULD_NOT_RESOLVE_SYMBOL = "Could not resolve symbol"
     const val DEFINITION_DOCUMENT_NOT_FOUND = "Could not get document for definition"
+    /** The error of [tool] for the code of a [language] that only a backend adapter of another tool analyses. */
+    fun noLanguageSupport(tool: String, language: String) = "$tool has no $language support."
 
     // Symbol resolution errors
     fun symbolNotFound(symbol: String): String {

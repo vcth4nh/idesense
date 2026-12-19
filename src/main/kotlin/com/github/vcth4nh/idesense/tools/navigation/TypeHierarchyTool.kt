@@ -1,5 +1,6 @@
 package com.github.vcth4nh.idesense.tools.navigation
 
+import com.github.vcth4nh.idesense.constants.ErrorMessages
 import com.github.vcth4nh.idesense.constants.ParamNames
 import com.github.vcth4nh.idesense.server.models.ToolCallResult
 import com.github.vcth4nh.idesense.tools.AbstractMcpTool
@@ -113,7 +114,7 @@ class TypeHierarchyTool : AbstractMcpTool() {
                             message = resolution.message(className),
                         )
                     )
-                    is SymbolResolution.SearchLocation -> return@suspendingReadAction createErrorResult(resolution.message)
+                    is SymbolResolution.SearchLocation -> return@suspendingReadAction createErrorResult(ErrorMessages.noLanguageSupport(name, resolution.language))
                     SymbolResolution.NotFound -> return@suspendingReadAction createErrorResult(
                         "Class '$className' not found in project '${project.name}'. Verify the fully qualified name is correct and the class is part of this project."
                     )
@@ -128,6 +129,7 @@ class TypeHierarchyTool : AbstractMcpTool() {
                     }
                 )
             }
+            noLanguageSupportMessage(element.containingFile)?.let { return@suspendingReadAction createErrorResult(it) }
 
             ProgressManager.checkCanceled()
 

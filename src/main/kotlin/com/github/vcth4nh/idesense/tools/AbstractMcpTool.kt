@@ -6,6 +6,11 @@ import com.github.vcth4nh.idesense.constants.toArgumentFailure
 import com.github.vcth4nh.idesense.exceptions.IndexNotReadyException
 import com.github.vcth4nh.idesense.handlers.BuiltInSearchScope
 import com.github.vcth4nh.idesense.handlers.BuiltInSearchScopeResolver
+import com.github.vcth4nh.idesense.handlers.DefinitionProvider
+import com.github.vcth4nh.idesense.handlers.PositionUsagesProvider
+import com.github.vcth4nh.idesense.handlers.SearchItemProvider
+import com.github.vcth4nh.idesense.handlers.SymbolExplanationProvider
+import com.github.vcth4nh.idesense.handlers.displayLanguageName
 import com.github.vcth4nh.idesense.server.PaginationService
 import com.github.vcth4nh.idesense.server.ProjectResolver
 import com.github.vcth4nh.idesense.server.McpErrors
@@ -13,6 +18,8 @@ import com.github.vcth4nh.idesense.server.StructuredToolResult
 import com.github.vcth4nh.idesense.server.models.ContentBlock
 import com.github.vcth4nh.idesense.server.models.ToolCallResult
 import com.github.vcth4nh.idesense.settings.McpSettings
+import com.github.vcth4nh.idesense.tools.intelligence.ClosedFileDiagnosticsProvider
+import com.github.vcth4nh.idesense.tools.navigation.structure.DeferredStructureProvider
 import com.github.vcth4nh.idesense.tools.schema.Violation
 import com.github.vcth4nh.idesense.util.ClassResolver
 import com.github.vcth4nh.idesense.util.ProjectUtils
@@ -892,6 +899,22 @@ abstract class AbstractMcpTool : McpTool {
         val column = arguments[ParamNames.COLUMN]?.jsonPrimitive?.intOrNull ?: return ""
         val file = element.containingFile ?: return ""
         return PsiUtils.namedElementsOnLine(file, line, column)
+    }
+
+    /**
+     * The error text of a tool with no backend adapter for [file], when a backend adapter of another
+     * tool serves the language of [file] (C/C++ in CLion Nova): the PSI of such a file holds no
+     * declarations for the platform API of the tool. Null for a file of another language.
+     */
+    @RequiresReadLock
+    protected fun noLanguageSupportMessage(file: PsiFile?): String? {
+        val language = file?.language ?: return null
+        val adapters = listOf(
+            SearchItemProvider.EP, DefinitionProvider.EP, PositionUsagesProvider.EP, SymbolExplanationProvider.EP,
+            DeferredStructureProvider.EP, ClosedFileDiagnosticsProvider.EP,
+        )
+        if (adapters.none { it.forLanguage(language) != null }) return null
+        return ErrorMessages.noLanguageSupport(name, displayLanguageName(language.id, language.displayName))
     }
 
     /**

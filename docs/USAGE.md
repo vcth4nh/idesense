@@ -56,7 +56,9 @@ definition targets, choose one of the returned candidates. Set `includeDiagnosti
 problems within the declaration.
 
 The dedicated implementation, super-method, type-hierarchy, call-hierarchy, data-flow and
-symbol-rename tools are unavailable for Nova C/C++ code. [CLion plugin SDK](https://plugins.jetbrains.com/docs/intellij/clion.html#migrating-to-nova)
+symbol-rename tools are unavailable for Nova C/C++ code. Each of them returns an error that says
+so, for a position and for a `symbol`, for example `ide_call_hierarchy has no C/C++ support.`
+[CLion plugin SDK](https://plugins.jetbrains.com/docs/intellij/clion.html#migrating-to-nova)
 
 ### Extended Tools (Language-Aware)
 

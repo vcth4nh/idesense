@@ -59,6 +59,11 @@ fails when this file is stale.
 
 | line:col | probe id | tool | source |
 |---|---|---|---|
+| 3:17 | flow-to-Base.value-virtual | data_flow | `virtual int value() const { return 1; }` |
+| 3:17 | hier-caller-Base.value-virtual | call_hierarchy | `virtual int value() const { return 1; }` |
+| 3:17 | hier-type-Base.value-virtual | type_hierarchy | `virtual int value() const { return 1; }` |
+| 3:17 | impls-Base.value-virtual | find_implementations | `virtual int value() const { return 1; }` |
+| 3:17 | super-Base.value-virtual | find_super_methods | `virtual int value() const { return 1; }` |
 | 3:17 | usage-Base.value-virtual | find_usages | `virtual int value() const { return 1; }` |
 | 6:9 | usage-Child.value-virtual | find_usages | `int value() const override { return 2; }` |
 

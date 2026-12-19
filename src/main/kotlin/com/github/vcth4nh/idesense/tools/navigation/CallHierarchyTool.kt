@@ -125,13 +125,14 @@ class CallHierarchyTool : AbstractMcpTool() {
                             message = resolution.message(anchor.symbol),
                         )
                     )
-                    is SymbolResolution.SearchLocation -> return@suspendingReadAction createErrorResult(resolution.message)
+                    is SymbolResolution.SearchLocation -> return@suspendingReadAction createErrorResult(ErrorMessages.noLanguageSupport(name, resolution.language))
                     SymbolResolution.NotFound -> return@suspendingReadAction createErrorResult(ErrorMessages.symbolNotFound(anchor.symbol))
                 }
                 is SymbolAnchor.ByPosition -> {
                     val element = resolveElementFromArguments(project, arguments, allowLibraryFilesForPosition = true).getOrElse {
                         return@suspendingReadAction createErrorResult(it.message ?: ErrorMessages.COULD_NOT_RESOLVE_SYMBOL)
                     }
+                    noLanguageSupportMessage(element.containingFile)?.let { return@suspendingReadAction createErrorResult(it) }
                     // Tool-layer gate: reject position-based invocations where the caret is not on a
                     // resolvable navigation target (comment, whitespace, literal).
                     val target = PsiUtils.resolveTargetElement(element)

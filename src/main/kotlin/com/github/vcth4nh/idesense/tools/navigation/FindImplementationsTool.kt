@@ -214,6 +214,7 @@ class FindImplementationsTool : AbstractMcpTool() {
             val element = resolveElementFromArguments(project, arguments, allowLibraryFilesForPosition = true).getOrElse {
                 return@suspendingReadAction null to createErrorResult(it.message ?: ErrorMessages.COULD_NOT_RESOLVE_SYMBOL)
             }
+            noLanguageSupportMessage(element.containingFile)?.let { return@suspendingReadAction null to createErrorResult(it) }
 
             val target = PsiUtils.resolveTargetElement(element)
             if (target == null) {

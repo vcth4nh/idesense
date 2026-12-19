@@ -10,6 +10,7 @@ import com.github.vcth4nh.idesense.handlers.SameNameSymbolOrder
 import com.github.vcth4nh.idesense.handlers.SearchItemProvider
 import com.github.vcth4nh.idesense.handlers.SymbolData
 import com.github.vcth4nh.idesense.handlers.SymbolDataConverter
+import com.github.vcth4nh.idesense.handlers.displayLanguageName
 import com.github.vcth4nh.idesense.tools.models.SymbolMatch
 import com.github.vcth4nh.idesense.tools.navigation.hierarchy.ClassLikePsi
 import com.github.vcth4nh.idesense.util.ClassResolver
@@ -170,7 +171,7 @@ internal object SymbolAnchorResolver {
             val match = matched ?: provider.match(element)
             val source = element.containingFile
             val position = source.virtualFile?.let { SemanticPosition.from(it, match?.line, match?.column) }
-            return SymbolResolution.SearchLocation(symbol, source.language.displayName, position)
+            return SymbolResolution.SearchLocation(symbol, displayLanguageName(source.language.id, source.language.displayName), position)
         }
         return SymbolResolution.Resolved(element)
     }
