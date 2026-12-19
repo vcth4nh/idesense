@@ -28,6 +28,18 @@ These results look wrong, but the IDE returns the same. Do not change the probe 
   `@property` tag of the class doc comment of `app/Models/Photo.php` (line 90), with the kind
   FIELD and the `qualifiedName` `\App\Models\Photo::@$size_variants`. The name comes from the
   `QualifiedNameProvider` of PHP, the same source as the names in phpunit.
+- **lychee: the data-flow rows.** Each `flow-` row was compared with the Dataflow window of
+  PhpStorm 2026.3 (PS-263.7307.215) on 2026-12-19: the window showed the same rows with the same
+  nesting.
+  - `flow-to-Create.create-parent_album-no-tests` has `includeTests: false`. The window gives
+    these 8 rows when "Include test sources" is off in the dialog of the action. With the
+    default of the dialog, the window and the tool give 33 rows.
+  - `flow-from-ImportDTO.root_folder-bysymbol-no-dereferences` has `showDereferences: false`. In
+    the window, that is the checkbox "Show method calls and field accesses on variable being
+    analyzed" of the dialog, off.
+  - `flow-to-v3.sql-lychee_albums.title` is an SQL row. The IDE showed the dialect "Generic
+    SQL" for the file. The flow goes from a column in the column list of an `INSERT` to the
+    definition of the column, and from there to its default and to the inserted value.
 - **lychee: parked rows.** Each of these rows shows an open defect (see "Parked rows" in
   `live-test/CONVENTIONS.md`).
 
