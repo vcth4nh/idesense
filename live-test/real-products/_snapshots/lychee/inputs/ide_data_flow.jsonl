@@ -1,0 +1,4 @@
+{"id":"flow-from-Create.create-parent_album","tool":"ide_data_flow","params":{"column":47,"direction":"from_here","file":"app/Actions/Album/Create.php","line":38}}
+{"id":"flow-from-ImportDTO.root_folder-bysymbol-no-dereferences","tool":"ide_data_flow","params":{"direction":"from_here","showDereferences":false,"symbol":"\\App\\DTO\\ImportDTO::root_folder"}}
+{"id":"flow-to-Create.create-parent_album-no-tests","tool":"ide_data_flow","params":{"column":47,"direction":"to_here","file":"app/Actions/Album/Create.php","includeTests":false,"line":38}}
+{"id":"flow-to-v3.sql-lychee_albums.title","tool":"ide_data_flow","params":{"column":37,"direction":"to_here","file":".github/workflows/v3.sql","line":48}}

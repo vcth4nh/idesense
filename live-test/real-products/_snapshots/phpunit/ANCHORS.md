@@ -85,11 +85,23 @@ file is stale.
 |---|---|---|---|
 | 63:21 | super-UnaryOperator.count | find_super_methods | `count` |
 
+## src/Framework/TestCase.php
+
+| line:col | probe id | tool | identifier |
+|---|---|---|---|
+| 1076:48 | flow-from-TestCase.setStatus-status | data_flow | `$status` |
+
 ## src/Framework/TestStatus/TestStatus.php
 
 | line:col | probe id | tool | identifier |
 |---|---|---|---|
 | 192:30 | impls-TestStatus.asInt | find_implementations | `asInt` |
+
+## src/Framework/TestSuite.php
+
+| line:col | probe id | tool | identifier |
+|---|---|---|---|
+| 114:77 | flow-to-TestSuite.fromClassReflector-groups | data_flow | `$groups` |
 
 ## src/Runner/TestResult/Subscriber/TestFinishedSubscriber.php
 
@@ -171,6 +183,7 @@ file is stale.
 | find-symbol-TestResult.wasSuccessful-qualified | find_symbol | `{"query":"TestResult::wasSuccessful"}` |
 | find-symbol-asInt | find_symbol | `{"pageSize":50,"query":"asInt"}` |
 | find-symbol-notify-paged | find_symbol | `{"pageSize":50,"query":"notify"}` |
+| flow-to-TestSuite.requiredTests-bysymbol | data_flow | `{"direction":"to_here","symbol":"\\PHPUnit\\Framework\\TestSuite::requiredTests"}` |
 | hier-caller-wasSuccessful-bysymbol | call_hierarchy | `{"direction":"callers","maxDepth":1,"symbol":"TestResult::wasSuccessful"}` |
 | hier-super-TestFinishedSubscriber-byname | type_hierarchy | `{"className":"TestFinishedSubscriber","direction":"supertypes"}` |
 | status-Status | index_status | `{}` |

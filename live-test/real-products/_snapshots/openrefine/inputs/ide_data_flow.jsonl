@@ -1,0 +1,3 @@
+{"id":"flow-from-ProjectMetadata.setEncoding-encoding","tool":"ide_data_flow","params":{"column":36,"direction":"from_here","file":"modules/core/src/main/java/com/google/refine/ProjectMetadata.java","line":171}}
+{"id":"flow-to-Column.getReconStats-_reconStats","tool":"ide_data_flow","params":{"column":16,"direction":"to_here","file":"modules/core/src/main/java/com/google/refine/model/Column.java","line":118}}
+{"id":"flow-to-Column.getReconStats-_reconStats-filter-null","tool":"ide_data_flow","params":{"column":16,"direction":"to_here","file":"modules/core/src/main/java/com/google/refine/model/Column.java","filter":"null","line":118}}

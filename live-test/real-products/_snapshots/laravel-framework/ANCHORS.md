@@ -111,6 +111,18 @@ file is stale.
 |---|---|---|---|
 | — | file-structure-QueueServiceProvider.php-ide-default-view | file_structure | — |
 
+## src/Illuminate/Routing/Route.php
+
+| line:col | probe id | tool | identifier |
+|---|---|---|---|
+| 179:33 | flow-to-Route.__construct-methods-no-tests | data_flow | `$methods` |
+
+## src/Illuminate/Routing/Router.php
+
+| line:col | probe id | tool | identifier |
+|---|---|---|---|
+| 347:37 | flow-from-Router.resource-controller | data_flow | `$controller` |
+
 ## src/Illuminate/Session/FileSessionHandler.php
 
 | line:col | probe id | tool | identifier |
@@ -170,6 +182,7 @@ file is stale.
 | find-symbol-accessible | find_symbol | `{"query":"accessible"}` |
 | find-symbol-getStub | find_symbol | `{"pageSize":100,"query":"getStub"}` |
 | find-symbol-handle-paged | find_symbol | `{"pageSize":50,"query":"handle"}` |
+| flow-to-PendingResourceRegistration.controller-bysymbol | data_flow | `{"direction":"to_here","includeTests":false,"symbol":"\\Illuminate\\Routing\\PendingResourceRegistration::controller"}` |
 | hier-caller-Arr.accessible-bysymbol | call_hierarchy | `{"direction":"callers","maxDepth":1,"symbol":"Arr::accessible"}` |
 | hier-super-Repository-byname | type_hierarchy | `{"className":"Repository","direction":"supertypes"}` |
 | status-Status | index_status | `{}` |

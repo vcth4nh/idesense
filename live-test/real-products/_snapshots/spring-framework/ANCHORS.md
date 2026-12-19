@@ -147,11 +147,23 @@ file is stale.
 |---|---|---|---|
 | 38:30 | canary-def-Mono-into-reactor | find_definition | `.` |
 
+## spring-core/src/main/java/org/springframework/core/task/SimpleAsyncTaskExecutor.java
+
+| line:col | probe id | tool | identifier |
+|---|---|---|---|
+| 246:38 | flow-from-SimpleAsyncTaskExecutor.setConcurrencyLimit-concurrencyLimit | data_flow | `concurrencyLimit` |
+
 ## spring-core/src/main/java/org/springframework/objenesis/SpringObjenesis.java
 
 | line:col | probe id | tool | identifier |
 |---|---|---|---|
 | 35:41 | canary-usage-Objenesis-from-repack | find_usages | `Objenesis` |
+
+## spring-core/src/main/java/org/springframework/util/AntPathMatcher.java
+
+| line:col | probe id | tool | identifier |
+|---|---|---|---|
+| 127:71 | flow-to-AntPathMatcher.setPathSeparator-pathSeparator-filter-slash | data_flow | `pathSeparator` |
 
 ## spring-core/src/main/java/org/springframework/util/Assert.java
 
