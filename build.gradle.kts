@@ -147,6 +147,8 @@ intellijPlatform {
         // failureLevel; HierarchyTreeWalker's client-session machinery uses internal API
         // deliberately, so pin the pre-2.15 default to keep those as warnings.
         failureLevel = listOf(VerifyPluginTask.FailureLevel.COMPATIBILITY_PROBLEMS)
+        // The file gives the reason of each ignored problem.
+        ignoredProblemsFile = layout.projectDirectory.file("gradle/verifier-ignored-problems.txt")
         ides {
             recommended()
             // Keep the explicitly supported compatibility range under verifier coverage.
