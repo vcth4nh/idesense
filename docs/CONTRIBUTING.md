@@ -155,6 +155,7 @@ reason of each rule.
 | A Gradle wrapper bump also changes `gradleVersion` in `gradle.properties`. `tasks.wrapper` reads this property, so with the old value the next `./gradlew wrapper` writes the old wrapper again. A Dependabot wrapper pull request does not change the property. | `build.gradle.kts`, `tasks.wrapper` |
 | `verifyPlugin` fails only on compatibility problems (`failureLevel`). The hierarchy tools use internal API on purpose (open as #74). Keep this pin when you lift the pin of the IntelliJ Platform Gradle Plugin. | `build.gradle.kts`, `pluginVerification` |
 | The IDE list of the Plugin Verifier is fixed. It does not follow the JetBrains releases. When JetBrains releases a new IntelliJ IDEA version, add `create("IU", "<year>.<number>")` to the list. | `build.gradle.kts`, `pluginVerification` |
+| `mavenCentral()` has a content filter. Maven Central gets no request for the IntelliJ Platform modules that only the JetBrains repositories serve. Do not add a module that Maven Central serves for this build to the filter. | `build.gradle.kts`, `repositories` |
 
 Judge a dependency by its resolved version, not by the catalog. A transitive dependency can raise
 a version above the catalog value:
