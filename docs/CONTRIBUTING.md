@@ -314,6 +314,12 @@ the newer push tests both commits.
   them, for example Release draft. Find the run with `gh run list --workflow Build --branch main`:
   other workflows also run on `main`.
 
+The Gradle steps of the jobs Build, Test and Verify plugin, and the steps Build Plugin and Publish
+Plugin of `release.yml`, run through `.github/scripts/retry-on-429.sh`. When a repository answers
+a Gradle request with the status 429 (Too Many Requests), the script waits 60 seconds and runs the
+Gradle command again, at most three times in total. A failure without this status, for example a
+failed test, ends the step at once (#474).
+
 No job has a step that frees disk space, although the Build workflow of the
 [IntelliJ Platform Plugin Template](https://github.com/JetBrains/intellij-platform-plugin-template)
 has one (`jlumbroso/free-disk-space`). In November 2026 a runner had 86 GB of free disk before
