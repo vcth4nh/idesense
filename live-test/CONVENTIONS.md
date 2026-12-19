@@ -154,6 +154,7 @@ pins first — appending to a pinned file drifts its blessed row.
 | php | src/Probes.php, tests/ProbeTest.php | scope fixtures |
 | php | src/Php8.php | Php8/Php8Helper: nullsafe `?->`, first-class callable, const+property |
 | php | src/Anchors.php | Ticket (a field and a method with one name, a static field), TicketCode (its name starts with the name of Ticket), trait HasTag (a field and a method with one name) (name anchors of the `symbol` parameter) |
+| php | src/Polyfill.php | polyPad (a function with two declarations, each behind a `function_exists` guard, as a polyfill has them; Go to Declaration offers both), polyPadCaller (its call) |
 | go | normal.go (+normal_test.go) | Shape/Drawable interfaces, baseShape, Circle/Rectangle/Square, MakeDefaultShapes |
 | go | quirks.go | q* dispatch fns, IntCoercer, CoerceLimit iota consts |
 | go | embed.go | Labeled embed (cross-file baseShape embed + promoted method) |
