@@ -491,6 +491,7 @@ ANSWERS = {
             "hasMore": False, "totalCollected": 4, "offset": 2, "pageSize": 2, "nextCursor": None, "stale": False, "truncated": False},
     "bug": {"error": "internal_error", "message": "boom"},
 }
+WITH_NOTE = dict(ANSWERS["Zed"], notes=[run.INDEX_UPDATE_NOTE + ", so rows can be missing. Call the tool again."])
 NOT_READY = {"error": "index_not_ready", "message": "IDE is in dumb mode, indexes not available. Wait for the end of "
              "the indexing (ide_index_status shows isDumbMode: false), then call again."}
 
@@ -746,6 +747,49 @@ class ProductRunTest(unittest.TestCase):
         first = iter([NOT_READY])
         self.go(dict(ANSWERS, Zed=lambda: next(first, dict(ANSWERS["Zed"], totalCollected=7))), bless=True)
         self.assertEqual(7, self.expected()["find-class-Zed"]["totalCollected"])
+
+    def test_row_with_an_index_update_note_waits_and_runs_again(self):
+        first = iter([WITH_NOTE])
+        with mock.patch.object(run.time, "sleep") as sleep:
+            result, seen = self.go(dict(ANSWERS, Zed=lambda: next(first, ANSWERS["Zed"])))
+        self.assertEqual((4, 0), result)
+        self.assertEqual(2, seen.count((FC, {"query": "Zed"})))
+        sleep.assert_called_once_with(run.INDEX_UPDATE_PAUSE_S)
+        met = [line for line in self.printed if " met an index update: " in line]
+        self.assertEqual(1, len(met), self.printed)
+        self.assertRegex(met[0], r"^  find-class-Zed met an index update: waited \d+ s, the row runs again$")
+
+    def test_row_with_an_index_update_note_in_each_result_stops_when_the_readiness_time_is_used(self):
+        waits = []
+
+        def wait(check, timeout_s):
+            waits.append(timeout_s)
+            return None, 400.0
+
+        with mock.patch.object(run, "wait_until", wait), mock.patch.object(run.time, "sleep"):
+            result, seen = self.go(dict(ANSWERS, Zed=WITH_NOTE))
+        self.assertEqual((3, 1), result)
+        self.assertEqual(4, seen.count((FC, {"query": "Zed"})))
+        self.assertEqual([DEMO.ready_timeout - run.INDEX_UPDATE_PAUSE_S * n - 400.0 * (n - 1) for n in (1, 2, 3)], waits)
+        self.assertIn("  find-class-Zed FAIL", self.printed)
+
+    def test_row_with_another_note_runs_one_time(self):
+        other = dict(ANSWERS["Zed"], notes=["2 rows have duplicate=true: ..."])
+        result, seen = self.go(dict(ANSWERS, Zed=other))
+        self.assertEqual((3, 1), result)
+        self.assertEqual(1, seen.count((FC, {"query": "Zed"})))
+
+    def test_parked_row_with_an_index_update_note_runs_one_time(self):
+        result, seen = self.go(dict(ANSWERS, bug=dict(WITH_NOTE, error="internal_error")))
+        self.assertEqual((4, 0), result)
+        self.assertEqual(1, seen.count((U, {"query": "bug"})))
+
+    def test_bless_writes_the_second_result_of_a_row_with_an_index_update_note(self):
+        first = iter([dict(WITH_NOTE, totalCollected=5)])
+        with mock.patch.object(run.time, "sleep"):
+            self.go(dict(ANSWERS, Zed=lambda: next(first, dict(ANSWERS["Zed"], totalCollected=7))), bless=True)
+        self.assertEqual(7, self.expected()["find-class-Zed"]["totalCollected"])
+        self.assertNotIn("notes", self.expected()["find-class-Zed"])
 
 
 class ResolveSuiteTest(unittest.TestCase):

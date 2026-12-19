@@ -727,6 +727,11 @@ rule "Mimic the IDE" in the root [AGENTS.md](../AGENTS.md)).
   again after the canary rows matched (a build tool sync, then a refresh). The row waited
   until the IDE was ready and then ran one more time. All waits of a product run share the
   readiness time of the product. When no time is left, a row runs one time only.
+- **`<id> met an index update: waited <n> s, the row runs again`** — the result of the row
+  has the note of `ide_data_flow`: "The IDE updated its index during the analysis …". The
+  harness waits 5 s, waits until the IDE is ready, and runs the row again. It repeats this
+  while the new result has the note. The waits count against the readiness time of the
+  product. A parked row runs one time, and so does each row when no time is left.
 - **Some rows of a fixture fail in the first seconds after an IDE restart** — the IDE
   lists its projects and reports smart mode, but it still loads the SDK or the build
   model. Seen one time in three restarts of GoLand: 2 of 99 Go rows. Run the fixture again.
