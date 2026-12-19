@@ -13,7 +13,7 @@ The "verified against" column cites the exact call site so a future reader can r
 | Tool | Backing mechanism | verified against |
 |---|---|---|
 | `ide_find_usages` | `SuperMethodsProvider.findDirectReferences` first (Java, Kotlin, PHP), else EP `FindUsagesHandlerFactory.EP_NAME` (Alt+F7 equivalence class), else `ReferencesSearch`; symbol anchor: `SymbolAnchorResolver` | `FindUsagesHandlerSearch.kt` / `FindUsagesTool.kt` / `SuperMethodsProvider.kt` |
-| `ide_find_definition` | none — `PsiUtils.resolveTargetElement` → `PsiElement.navigationElement` (Ctrl+B) | `FindDefinitionTool.kt` |
+| `ide_find_definition` | each target of Go to Declaration (Ctrl+B), in the order of the IDE: `PsiUtils.resolveTargetElements` — all targets of the first `GotoDeclarationHandler` with a result, else the target of the reference, or `TargetElementUtil.getTargetCandidates` when the reference resolves to no single element — then `PsiElement.navigationElement` for each target | `FindDefinitionTool.kt` / `PsiUtils.kt` |
 | `ide_find_class` | headless Go-to-Class popup: `PopupFaithfulClassSearch` → `GotoClassModel2` (Ctrl+N) | `FindClassTool.kt` / `PopupFaithfulClassSearch.kt` |
 | `ide_find_file` | EP iteration: `ChooseByNameContributor.FILE_EP_NAME` (Go-to-File, Ctrl+Shift+N) | `FindFileTool.kt` |
 | `ide_find_symbol` | headless Go-to-Symbol popup: `PopupFaithfulSymbolSearch` → `GotoSymbolModel2` (Ctrl+Alt+Shift+N) | `FindSymbolTool.kt` / `PopupFaithfulSymbolSearch.kt` |

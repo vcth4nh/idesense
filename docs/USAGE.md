@@ -295,6 +295,14 @@ is reported on the first page of a fresh search.
 
 Finds the definition/declaration location of a symbol at a given source location.
 
+The result is the list `definitions`, with one entry for each declaration that Go to
+Declaration of the IDE offers at the position, in the order of the IDE. Where the IDE jumps to
+one declaration, the list has one entry. Where the IDE shows the popup "Choose Declaration", the
+list has one entry for each row of the popup: for example, a PHP function with a declaration in
+a stub of PhpStorm and one in a polyfill gives two entries, and a Java call that matches two
+overloads gives both methods. A position with no declaration gives the error
+`Could not resolve symbol definition`.
+
 **Use when:**
 - Understanding where a method, class, variable, or field is declared
 - Looking up the original definition from a usage site
@@ -327,14 +335,18 @@ Finds the definition/declaration location of a symbol at a given source location
 
 ```json
 {
-  "file": "src/main/java/com/example/UserService.java",
-  "line": 15,
-  "column": 17,
-  "name": "findUser",
-  "kind": "METHOD",
-  "preview": "public User findUser(String id) {",
-  "qualifiedName": "com.example.UserService#findUser",
-  "enclosingScope": null
+  "definitions": [
+    {
+      "file": "src/main/java/com/example/UserService.java",
+      "line": 15,
+      "column": 17,
+      "name": "findUser",
+      "kind": "METHOD",
+      "preview": "public User findUser(String id) {",
+      "qualifiedName": "com.example.UserService#findUser",
+      "enclosingScope": null
+    }
+  ]
 }
 ```
 

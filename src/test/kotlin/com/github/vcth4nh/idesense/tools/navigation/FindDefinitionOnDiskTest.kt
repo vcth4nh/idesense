@@ -2,6 +2,7 @@ package com.github.vcth4nh.idesense.tools.navigation
 
 import com.github.vcth4nh.idesense.server.models.ContentBlock
 import com.github.vcth4nh.idesense.tools.models.DefinitionResult
+import com.github.vcth4nh.idesense.tools.models.DefinitionsResult
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.testFramework.IndexingTestUtil
@@ -66,7 +67,7 @@ class FindDefinitionOnDiskTest : BasePlatformTestCase() {
         })
         val text = (result.content.first() as ContentBlock.Text).text
         assertFalse("Find definition should succeed: $text", result.isError)
-        json.decodeFromString<DefinitionResult>(text)
+        json.decodeFromString<DefinitionsResult>(text).definitions.single()
     }
 
     fun testFindDefinitionGivesQualifiedNameForKotlinTypeAlias() {
