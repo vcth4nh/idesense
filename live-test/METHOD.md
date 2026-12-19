@@ -305,7 +305,7 @@ of a full run.
 |---|---|---|
 | `symbols` | `ide_find_usages` at the declaration, all pages | the usage lines, against the usages view of the key (below) |
 | | `ide_find_implementations` at an interface or a class | the declaration lines of the implementers |
-| | `ide_find_definition` at up to 5 required sites | correct when the result is a declaration line of the family |
+| | `ide_find_definition` at up to 5 required sites | correct when a line of the result list in the tree is a declaration line of the family; each other line of the list in the tree is a false line |
 | `callers` | `ide_call_hierarchy`, callers, depth 2 | each node mapped to the outermost function that holds its line |
 | `dyn` | `ide_call_hierarchy`, depth 1, and `ide_find_usages` | each node or row as the outermost function that holds its line |
 
