@@ -45,6 +45,12 @@ file is stale.
 |---|---|---|---|
 | 146:16 | impls-Expression-paged | find_implementations | `Expression` |
 
+## exposed-core/src/main/kotlin/org/jetbrains/exposed/v1/core/ResultRow.kt
+
+| line:col | probe id | tool | identifier |
+|---|---|---|---|
+| 291:34 | flow-to-ResultRowCache.cached-columnTypes | data_flow | `columnTypes` |
+
 ## exposed-core/src/main/kotlin/org/jetbrains/exposed/v1/core/SQLLog.kt
 
 | line:col | probe id | tool | identifier |
@@ -143,6 +149,7 @@ file is stale.
 | find-symbol-getErrorCode-lang-kotlin | find_symbol | `{"language":"Kotlin","query":"getErrorCode"}` |
 | find-symbol-sqlType-paged | find_symbol | `{"pageSize":50,"query":"sqlType"}` |
 | find-symbol-withDistinct | find_symbol | `{"pageSize":50,"query":"withDistinct"}` |
+| flow-to-Transaction.queryTimeout-bysymbol | data_flow | `{"direction":"to_here","symbol":"org.jetbrains.exposed.v1.core.Transaction#queryTimeout"}` |
 | hier-caller-ExposedSQLException.causedByQueries-bysymbol | call_hierarchy | `{"direction":"callers","maxDepth":1,"symbol":"ExposedSQLException.causedByQueries"}` |
 | hier-super-Query-byname | type_hierarchy | `{"className":"Query","direction":"supertypes"}` |
 | status-Status | index_status | `{}` |

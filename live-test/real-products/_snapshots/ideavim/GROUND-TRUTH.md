@@ -42,3 +42,12 @@ pin.
 | `find-file-Range.kt` | #271 | Go to File lists 12 files: the 11 files of the tool and `vim-engine/src/main/kotlin/com/maddyhome/idea/vim/ex/ranges/Address.kt` |
 | `find-file-VimEditor.kt` | #271 | the tool gives 9 files, Go to File at least 20 |
 | `find-file-Command.kt` | #271 | a `shape` row: it pins the count of the tool (`totalCollected` 263, `hasMore: true`). The rows of Go to File for `Command.kt` are not counted. The count changes when #271 is fixed. |
+- **ideavim: the data-flow rows.** Each `flow-` row was compared with the Dataflow window of
+  IntelliJ IDEA 2026.3 (IU-263.7307.200) on 2026-12-19: the window showed the same rows with the
+  same nesting and the same order. The flows cross Java and Kotlin.
+  `flow-from-VimHistory.Type.getTypeByLabel-bysymbol` has 3 rows with `duplicate: true` (the
+  window shows such a row with no children and no mark) and 5 rows in the sources of the Kotlin
+  standard library (`Maps.kt` and `Collections.kt`, `kotlin-stdlib` 2.3.20).
+  `flow-to-HistoryGroup.typeToKey-getId` has one such row (`Char.kt`). A library row keeps only
+  the base name of its file. Without the sources jars, these results change: run
+  `bootstrap.sh`.
