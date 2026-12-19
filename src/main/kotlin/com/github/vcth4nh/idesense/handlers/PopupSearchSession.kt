@@ -10,7 +10,23 @@ import java.util.concurrent.locks.Lock
 /** Present in IDEs whose navigation contributors share a backend cache between popups. */
 internal interface PopupSearchLock {
     val lock: Lock
+
+    /**
+     * False while the engine behind the popup items still loads the symbols of the project. A
+     * search then gives no items or only a part of them, also after the end of dumb mode.
+     */
+    val engineReady: Boolean
+
+    /** The text of `index_not_ready` when the engine was not ready after a wait of [waitSeconds]. */
+    fun engineNotReadyMessage(waitSeconds: Long): String
 }
+
+/**
+ * Thrown inside a read action when the engine of [session] is not ready. The caller waits outside
+ * the read action and runs the read action again (`AbstractMcpTool.suspendingReadAction`).
+ */
+internal class PopupSearchNotReadyException(val session: PopupSearchLock) :
+    RuntimeException("The engine behind the popup items still loads the symbols of the project.")
 
 /** The popup model and its items stay alive until the caller has read their navigation ranges. */
 internal fun <T> withPopupSearch(project: Project, readItems: (Disposable) -> T): T {
@@ -22,8 +38,9 @@ internal fun <T> withPopupSearch(project: Project, readItems: (Disposable) -> T)
             Disposer.dispose(disposable)
         }
     }
-    val lock = project.getService(PopupSearchLock::class.java)?.lock ?: return search()
+    val session = project.getService(PopupSearchLock::class.java) ?: return search()
+    if (!session.engineReady) throw PopupSearchNotReadyException(session)
     return ProgressIndicatorUtils.computeWithLockAndCheckingCanceled<T, Throwable>(
-        lock, 50, TimeUnit.MILLISECONDS, ::search
+        session.lock, 50, TimeUnit.MILLISECONDS, ::search
     )
 }

@@ -88,6 +88,12 @@ object ErrorMessages {
     const val INDEX_NOT_READY = "IDE is in dumb mode, indexes not available. Wait for the end of the indexing " +
         "(${ToolNames.INDEX_STATUS} shows isDumbMode: false), then call again."
 
+    /** The text of `index_not_ready` when the C/C++ engine of CLion Nova still loads the symbols of the project. */
+    fun cppSymbolsNotLoaded(waitSeconds: Long) =
+        "The call waited $waitSeconds seconds for the C/C++ engine of the IDE, which still loads the symbols of " +
+            "the project. A symbol search before the end of this load can miss symbols. ${ToolNames.INDEX_STATUS} " +
+            "can show isDumbMode: false during this load. Try again later."
+
     // Tool/method errors
     fun toolNotFound(name: String) = "Tool not found: $name"
     fun toolDisabled(name: String) = "Tool disabled by user settings: $name. It can be enabled under Settings → Tools → IdeSense."

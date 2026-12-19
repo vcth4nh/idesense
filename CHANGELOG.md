@@ -13,7 +13,8 @@ The changelog of the older project, from before the rebrand to IdeSense, is in
   references and overloaded calls, `ide_find_usages` returns semantic references, and
   `ide_explain_symbol` includes Quick Documentation and a project usage summary. `ide_diagnostics`
   reports C/C++ problems in closed project files. In CLion 2026.3, `ide_file_structure` returns
-  C/C++ outlines with declaration lines.
+  C/C++ outlines with declaration lines. While CLion loads the C/C++ symbols of a project, a search
+  by name waits for the end of the load, or gives `index_not_ready` after a time limit.
 - The `tools/list` response gives each read-only tool the MCP annotation `readOnlyHint: true`. A
   client such as Claude Code can then run several calls of these tools at the same time, and it
   can repeat a call that had no answer when the connection closed. All tools are read-only except

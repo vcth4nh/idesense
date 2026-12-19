@@ -46,6 +46,25 @@ Symbol also share a navigation-item cache (`RdNavItemsCacheInstance`, CL-263.831
 runs one popup search at a time per Nova project and keeps its model alive until it has read the
 preview ranges.
 
+The C/C++ symbol cache of the backend loads after the end of dumb mode. In CL-263.8311.200 with fmt
+12.2.1, the first load after the CMake reload took 12.6 s and 13.4 s in two cold starts. During it,
+Go to Symbol gave no `vformat` first, then one to three of its four declarations. The Symbols tab of
+Search Everywhere showed a progress mark, and no fmt `vformat`. `RadCacheState`
+(`intellij.clion.radler.core.jar`, in CL-262.8665.321 and CL-263.8311.200) mirrors `IsIdle` and
+`IsInitialUpdateFinished` of `ICppGlobalCache` (`RadCacheStateHost`,
+`JetBrains.ReSharperCpp.RiderPlugin.dll`). In four cold starts of C/C++ projects, `IsIdle` was false
+from the start of the IDE, also during the wizard of the CMake project, to the end of the load, and
+true after it. CLion takes a false `IsIdle` for indexing (`RadTestLanguageSupport.isIndexing`,
+`intellij.clion.radler.testing.jar`, CL-263.8311.200). In a project with no C/C++ code, `IsIdle`
+became true 5 s after the start, and `IsInitialUpdateFinished` stayed false.
+`NovaPopupSearchLock.engineReady` thus reads only `IsIdle`. When it is false, `withPopupSearch`
+throws `PopupSearchNotReadyException` inside the read action. `suspendingReadAction` then waits with
+no read lock, and runs the read action again when the engine is ready. This also applies to a later
+update of the cache. The wait of a call is at most `SEARCH_ENGINE_WAIT_LIMIT_MS` (30 s) in total;
+after it the call gets `index_not_ready`. `IsPrimaryIdle` of `IPsiCachesState`
+(`JetBrains.ReSharper.Psi.dll`), on which `NovaHost` waits, was true during the load, so it cannot
+show the end of the load.
+
 For position-based C/C++ analysis, `NovaBackend` sends the file and UTF-16 coordinates through
 the project's RD solution. CLion loads `IdeSense.Nova.dll` from the plugin's `dotnet` directory
 (`ReSharperProcess.getDotNetPluginsXmlDescriptor`, CL-262.8665.321). `NovaHost` obtains the
