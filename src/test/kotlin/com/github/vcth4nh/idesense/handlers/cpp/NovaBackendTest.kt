@@ -51,6 +51,19 @@ class NovaBackendTest : BasePlatformTestCase() {
         }
     }
 
+    fun testRequestTimeBudgetIsBelowTheDefaultRequestLimitOfClaudeCode() {
+        val requestLimitMs = 60_000L
+
+        assertTrue(
+            "The request budget ${NovaBackend.REQUEST_TIME_BUDGET_MS} ms must be at least 10 s below $requestLimitMs ms",
+            NovaBackend.REQUEST_TIME_BUDGET_MS <= requestLimitMs - 10_000L,
+        )
+        assertTrue(
+            "The wait for the engine (${AbstractMcpTool.SEARCH_ENGINE_WAIT_LIMIT_MS} ms) must end inside the request budget",
+            AbstractMcpTool.SEARCH_ENGINE_WAIT_LIMIT_MS < NovaBackend.REQUEST_TIME_BUDGET_MS,
+        )
+    }
+
     private fun assertToolError(expected: String, file: VirtualFile, offset: Int) {
         val error = runCatching { runBlocking { NovaBackend.request(project, "definition", file, offset) } }.exceptionOrNull()
         assertTrue("Expected ToolAnalysisException, got $error", error is ToolAnalysisException)

@@ -3,6 +3,7 @@ package com.github.vcth4nh.idesense.handlers.cpp
 import com.github.vcth4nh.idesense.exceptions.InternalErrorException
 import com.github.vcth4nh.idesense.exceptions.ToolAnalysisException
 import com.github.vcth4nh.idesense.tools.AbstractMcpTool
+import com.github.vcth4nh.idesense.tools.navigation.DataFlowTool
 import com.intellij.openapi.application.EDT
 import com.intellij.openapi.application.readAction
 import com.intellij.openapi.diagnostic.logger
@@ -29,6 +30,13 @@ import kotlinx.serialization.json.put
 
 /** Bound to the project's own Nova solution. RD cancels the backend call when the coroutine ends. */
 internal object NovaBackend {
+    /**
+     * The longest time of one request: the wait for the C/C++ symbols and the backend call together.
+     * It is the time limit of the data-flow walk, below the 60 second request limit that Claude Code
+     * has by default, so that the answer reaches the caller.
+     */
+    const val REQUEST_TIME_BUDGET_MS = DataFlowTool.WALK_TIME_BUDGET_MS
+
     suspend fun request(project: Project, operation: String, file: VirtualFile, offset: Int, options: JsonObject? = null): JsonObject {
         val request = readAction {
             val document = FileDocumentManager.getInstance().getDocument(file)
@@ -44,7 +52,7 @@ internal object NovaBackend {
             }
         }
         val response = try {
-            withTimeoutOrNull(60_000) {
+            withTimeoutOrNull(REQUEST_TIME_BUDGET_MS) {
                 // After the end of dumb mode, CLion still loads the C/C++ symbols. A usage search by
                 // position before the end of this load gave a part of the usages as a normal result.
                 AbstractMcpTool.waitForSearchEngine(project)
