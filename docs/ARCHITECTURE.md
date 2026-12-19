@@ -263,6 +263,20 @@ repository, and an entry here.
   tool marks such a copy `duplicate: true` from the state of the platform node
   (`SliceNode.getDuplicate()`), so that an agent does not read the copy as the end of the flow. See
   "The duplicate mark" in [The walk](#the-walk).
+- **`ide_data_flow`: the copy that holds the children.** When a usage occurs two or more times in
+  the tree, the window gives the children to the copy that it loads first, so the order of the
+  clicks of its user can change the copy. Expand All loads the rows depth first from the top. For
+  an anchor in OpenRefine it gave the children to a copy at depth 4, and the tool gives them to a
+  copy at depth 2 (#480). The tool walks breadth first and gives the children to the first copy in
+  breadth-first order, at the lowest depth that has a copy. The window shows the same tree when its
+  user opens the paths to the shallow copies first (#480). The window has no single tree for such
+  an anchor, and the tool must give one tree for one input. Breadth first, the limits cut these
+  children last: the walk adds the rows level by level, so `maxNodes` cuts the deepest level first,
+  and `maxDepth` cuts them only when the shallowest copy is at the limit. The duplicate check of a
+  row comes before its limit check. So a depth-first walk could reach a deep copy at `maxDepth`
+  first: that copy would get no children, each other copy would be a duplicate, and no row would
+  hold the children. See "Which copy holds the children" in [The walk](#the-walk)
+  (`SliceTreeWalker`, `Walk.visit`, `Walk.expand`).
 - **`ide_data_flow`: a filter that does not parse is an error.** The dialog drops such a filter at
   OK and runs with no filter. The tool returns the parse error, so that the agent gets no result
   that it did not ask for. See [Not in the tool](#not-in-the-tool) (`DataFlowTool`).
@@ -640,14 +654,27 @@ citations below are of intellij-community at the tag `idea/263.7307.200`
 - **Which copy holds the children.** `calculateDupNode` puts the usage of a node into the
   `DuplicateMap` of the tree (`DuplicateMap.putNodeCheckDupe`, a `putIfAbsent`). When a node
   computes its children and an earlier node has the same usage, it gives no children ("don't open
-  a node if there is a duplicate above", `SliceNode.java:89`). So the order of the walk decides
-  which copy of a usage holds the children. The window gave the children to the copy nearest to
-  the top in each order of clicks that was tried: in IntelliJ IDEA 2026.3 (IU-263.7307.200), with
-  `java/java-tests/testData/codeInsight/slice/backward/InterMethod.java`, the copy of `g` at depth
-  2 held the children, also when the path to the copy at depth 4 was opened first. Breadth first
-  gives the same row (`SliceTreeWalkerTest.testBackwardInterMethodBreadthFirstDuplicate`,
-  `testBreadthFirstGivesTheChildrenToTheShallowCopy`). The IDE tests of the `<flownN>` markers
-  (`SliceTestUtil.checkUsages`) use no duplicate map, so they give the children to each copy.
+  a node if there is a duplicate above", `SliceNode.java:89`). The window also calls
+  `calculateDupNode` before it expands a row (`SlicePanel.java:285`). So the order in which the
+  tree loads its rows decides which copy of a usage holds the children. The tool walks breadth
+  first, so the first copy in breadth-first order holds them: a copy at the lowest depth, where the
+  top row has depth 0 (`SliceTreeWalkerTest.testBackwardInterMethodBreadthFirstDuplicate`,
+  `testBreadthFirstGivesTheChildrenToTheShallowCopy`). In the window, the clicks of its user decide
+  the order. Expand All loads the rows depth first from the top, so it can give the children to a
+  deep copy. In IntelliJ IDEA 2026.3 (IU-263.7307.200), with `from_here` at `ReconStats.java` 69:30
+  in OpenRefine 3.10.1, a real product of the live tests, Expand All gave the children of
+  `Column.java:111` to its copy at depth 4, below the first child of the top row
+  (`DataExtensionChange.java:226`). The tool gives them to the copy at depth 2 below
+  `NewEntityLibrary.java:161`, and it marks the copy at depth 4 `duplicate: true`. When the paths
+  to the shallow copies were opened first and Expand All ran after that, the window showed the tree
+  of the tool, also in the order of the rows (#480). With
+  `java/java-tests/testData/codeInsight/slice/backward/InterMethod.java`, the copy of `g` at depth 2
+  held the children in each order of clicks that was tried, also when the path to the copy at depth
+  4 was opened first. That path goes through the parent of the copy at depth 2. The tool differs
+  from Expand All on purpose: see "`ide_data_flow`: the copy that holds the children" in
+  [Where a tool differs from the IDE on purpose](#where-a-tool-differs-from-the-ide-on-purpose).
+  The IDE tests of the `<flownN>` markers (`SliceTestUtil.checkUsages`) use no duplicate map, so
+  they give the children to each copy.
 - **The duplicate mark.** The node holds the state (`SliceNode.getDuplicate()`,
   `DuplicateNodeRenderer.DuplicatableNode`). The window shows no mark: the call of
   `DuplicateNodeRenderer.paintDuplicateNodesBackground` in `SlicePanel.createTree` is commented out
