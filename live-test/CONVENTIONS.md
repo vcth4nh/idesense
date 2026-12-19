@@ -380,7 +380,9 @@ A fixture row with one of these keys fails `--check-fixtures`.
 ### Compare modes
 
 - **`exact`**: the normalized result equals the expected row. The result lists are sorted, as
-  for the fixtures. Use it only for a complete result, one that no page size, no collection
+  for the fixtures. The `definitions` list of `ide_find_definition` is sorted too: the tool
+  keeps the order of the IDE, and in PHP the IDE gives the declarations of a function in no
+  fixed order. Use it only for a complete result, one that no page size, no collection
   limit, no node budget and no depth cuts.
 - **`ordered`**: as `exact`, but the lists keep their order. For rank probes of
   `ide_find_symbol`, `ide_find_class` and `ide_find_file`. Use it only when no two items of
