@@ -105,7 +105,8 @@ member's name position from `ProtocolFileStructureFakePsiElement.declarationRang
 has no file-specific structure model. The optional module loads the Nova adapters only when their
 CLion dependencies are present. Below the IDE baseline 262 (`FIRST_NOVA_BASELINE`), a lookup of the
 extension points of the backend adapters gives no Nova adapter and loads no Nova class
-(`BackendAdapterExtension`): the adapters are compiled against CL-262.8665.321 and tested on
+(`BackendAdapterExtension`), and a search takes no Nova search lock (`NovaPopupSearchLock`,
+`popupSearchLock`): the adapters are compiled against CL-262.8665.321 and tested on
 CL-262.8665.321 and CL-263.8311.200, and an older CLion can lack a class member that they call.
 
 ## Where a tool differs from the IDE on purpose

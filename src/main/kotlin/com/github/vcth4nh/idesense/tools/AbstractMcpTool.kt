@@ -13,6 +13,7 @@ import com.github.vcth4nh.idesense.handlers.PositionUsagesProvider
 import com.github.vcth4nh.idesense.handlers.SearchItemProvider
 import com.github.vcth4nh.idesense.handlers.SymbolExplanationProvider
 import com.github.vcth4nh.idesense.handlers.displayLanguageName
+import com.github.vcth4nh.idesense.handlers.popupSearchLock
 import com.github.vcth4nh.idesense.server.PaginationService
 import com.github.vcth4nh.idesense.server.ProjectResolver
 import com.github.vcth4nh.idesense.server.McpErrors
@@ -422,7 +423,7 @@ abstract class AbstractMcpTool : McpTool {
          * part of the usages. The wait counts in the waits of the call ([waitForSearchEngine]).
          */
         internal suspend fun waitForSearchEngine(project: Project) {
-            val session = project.getService(PopupSearchLock::class.java) ?: return
+            val session = popupSearchLock(project) ?: return
             waitForSearchEngine(session, currentCoroutineContext()[IndexAccess]?.searchEngineWaitedNanos ?: AtomicLong())
         }
 

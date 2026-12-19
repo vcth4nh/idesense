@@ -14,7 +14,7 @@ import com.intellij.openapi.application.ApplicationInfo
 internal const val FIRST_NOVA_BASELINE = 262
 
 /** The package of the Nova adapters (`idesense.clion.nova.xml`). */
-private const val NOVA_ADAPTER_PACKAGE = "com.github.vcth4nh.idesense.handlers.cpp."
+internal const val NOVA_ADAPTER_PACKAGE = "com.github.vcth4nh.idesense.handlers.cpp."
 
 /** True when the Nova adapters run in an IDE whose baseline version is [baselineVersion]. */
 internal fun novaAdaptersRunIn(baselineVersion: Int): Boolean = baselineVersion >= FIRST_NOVA_BASELINE
