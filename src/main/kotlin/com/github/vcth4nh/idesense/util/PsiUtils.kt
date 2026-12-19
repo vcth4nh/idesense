@@ -114,10 +114,11 @@ object PsiUtils {
     /**
      * Text to append to a "nothing at this position" error: up to 3 named elements of [line]
      * (1-based), nearest to [column] first, so the caller can retry with a column that works.
-     * A leaf counts when [resolveReferenceTarget] accepts it, as at the position itself.
-     * Resolves at most [MAX_HINT_RESOLVES] leaves.
+     * A leaf counts when [resolveReferenceTarget] accepts it, as at the position itself. With
+     * [hasValue] (a tool that analyzes a value), a leaf counts only when [hasValue] also accepts
+     * it; this cheaper test runs first. Resolves at most [MAX_HINT_RESOLVES] leaves.
      */
-    fun namedElementsOnLine(psiFile: PsiFile, line: Int, column: Int): String {
+    fun namedElementsOnLine(psiFile: PsiFile, line: Int, column: Int, hasValue: ((PsiElement) -> Boolean)? = null): String {
         val document = PsiDocumentManager.getInstance(psiFile.project).getDocument(psiFile) ?: return ""
         if (line < 1 || line > document.lineCount) return ""
         val lineStart = document.getLineStartOffset(line - 1)
@@ -138,11 +139,12 @@ object PsiUtils {
             leaf = PsiTreeUtil.nextLeaf(leaf)
         }
         val hits = leaves.sortedBy { abs(it.textRange.startOffset - caret) }.asSequence()
+            .filter { hasValue == null || hasValue(it) }
             .take(MAX_HINT_RESOLVES)
             .filter { resolveReferenceTarget(it) != null }
             .take(3)
             .toList()
-        if (hits.isEmpty()) return " Line $line has no named element."
+        if (hits.isEmpty()) return " Line $line has no named element${if (hasValue == null) "" else " with a value to analyze"}."
         return " Named elements on line $line: " + hits.joinToString(", ") {
             "'${it.text.take(60)}' at column ${it.textRange.startOffset - lineStart + 1}"
         } + "."

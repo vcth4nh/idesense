@@ -20,6 +20,7 @@ import com.github.vcth4nh.idesense.tools.schema.SchemaBuilder
 import com.github.vcth4nh.idesense.util.PsiUtils
 import com.intellij.analysis.AnalysisScope
 import com.intellij.codeInsight.TargetElementUtil
+import com.intellij.openapi.editor.Document
 import com.intellij.openapi.module.ModuleUtilCore
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.project.DumbService
@@ -61,10 +62,11 @@ class DataFlowTool : AbstractMcpTool() {
             through assignments and calls.
 
             Anchor on a field, a variable or a method by name (symbol), or on the position (file +
-            line + column) of an expression, a variable, a method parameter or a method. A method
-            stands for its return value: from_here gives where that value goes. With to_here, a
-            Kotlin function gives the values that it returns, but a Java method gives the method
-            row alone; for Java, anchor on the returned expression instead.
+            line + column) of an expression, a variable, a method parameter or a method. Java and
+            Kotlin take a method, and it stands for its return value: from_here gives where that
+            value goes. With to_here, a Kotlin function gives the values that it returns, but a
+            Java method gives the method row alone; for Java, anchor on the returned expression
+            instead. Groovy and PHP take no method.
 
             Returns: a tree of rows; root is the analysed element. Each row has file, line, column,
             text (the source line and its location, e.g. "l = d; in X.set(String)"), expression
@@ -88,10 +90,10 @@ class DataFlowTool : AbstractMcpTool() {
         .projectPath()
         .stringProperty(
             ParamNames.SYMBOL,
-            "Name or qualified name of a field, a variable or a method (e.g. \"demo.Holder#value\"). A method stands for its return value: from_here gives where that value goes; with to_here, a Kotlin function gives the values that it returns, but a Java method gives the method row alone, so for Java anchor on the returned expression instead. " +
+            "Name or qualified name of a field, a variable or a method (e.g. \"demo.Holder#value\"). Java and Kotlin take a method, and it stands for its return value: from_here gives where that value goes; with to_here, a Kotlin function gives the values that it returns, but a Java method gives the method row alone, so for Java anchor on the returned expression instead. Groovy and PHP take no method. " +
                 "${SchemaConstants.DESC_JAVA_OVERLOAD} A local variable or a method parameter needs file/line/column. Mutually exclusive with file/line/column."
         )
-        .file(required = false, description = "Project-relative file path, or a dependency/library absolute path or jar:// URL previously returned by the plugin. Use with line and column on an expression, a variable, a method parameter or a method; mutually exclusive with symbol.")
+        .file(required = false, description = "Project-relative file path, or a dependency/library absolute path or jar:// URL previously returned by the plugin. Use with line and column on an expression, a variable, a method parameter or a method (Java, Kotlin); mutually exclusive with symbol.")
         .lineAndColumn(required = false)
         .enumProperty(
             ParamNames.DIRECTION,
@@ -296,11 +298,7 @@ class DataFlowTool : AbstractMcpTool() {
     /** The element to analyse and the provider of its file language. */
     private data class Element(val element: PsiElement, val provider: SliceLanguageSupportProvider)
 
-    /**
-     * The element of the IDE action at the position, as `SliceHandler.getExpressionAtCaret`: the
-     * offset adjusted as for a caret (`TargetElementUtil.adjustOffset`), no element at offset 0,
-     * the element that the provider of the file language takes there, and only a physical one.
-     */
+    /** The element of the IDE action at the position (see [elementAtOffset]). */
     @RequiresReadLock
     private fun elementAtPosition(
         project: Project,
@@ -311,23 +309,42 @@ class DataFlowTool : AbstractMcpTool() {
         val leaf = resolveElementFromArguments(project, arguments, allowLibraryFilesForPosition = true).getOrElse {
             return Outcome.Failed(createErrorResult(it.message ?: ErrorMessages.COULD_NOT_RESOLVE_SYMBOL))
         }
+        val file = leaf.containingFile
+        val provider = providerOf(file) ?: return noProviderError(file)
+        val document = PsiDocumentManager.getInstance(project).getDocument(file)
         val noTarget = {
             Outcome.Failed(
                 createErrorResult(
-                    "Cannot find a value to analyze at this position. Give the position of an expression, a variable, a method parameter or a method." +
-                        caretHint(leaf, arguments)
+                    "Cannot find a value to analyze at this position. Give the position of an expression, a variable or a method parameter." +
+                        // A named element of the hint passes the test of the position at its first column.
+                        caretHint(leaf, arguments) {
+                            document != null && elementAtOffset(file, document, it.textRange.startOffset, provider, dataFlowToThis) != null
+                        }
                 )
             )
         }
-        val file = leaf.containingFile
-        val provider = providerOf(file) ?: return noProviderError(file)
-        val document = PsiDocumentManager.getInstance(project).getDocument(file) ?: return noTarget()
+        if (document == null) return noTarget()
         val offset = getOffset(document, anchor.line, anchor.column) ?: return noTarget()
-        val adjusted = TargetElementUtil.adjustOffset(file, document, offset)
-        if (adjusted == 0) return noTarget()
-        val atCaret = file.findElementAt(adjusted) ?: return noTarget()
-        val element = analyzedElement(provider, atCaret, dataFlowToThis) ?: return noTarget()
+        val element = elementAtOffset(file, document, offset, provider, dataFlowToThis) ?: return noTarget()
         return Outcome.Done(Element(element, provider))
+    }
+
+    /**
+     * The element of the IDE action with the caret at [offset], as `SliceHandler.getExpressionAtCaret`:
+     * the offset adjusted as for a caret (`TargetElementUtil.adjustOffset`), no element at offset 0,
+     * the element that [provider] takes there, and only a physical one.
+     */
+    private fun elementAtOffset(
+        file: PsiFile,
+        document: Document,
+        offset: Int,
+        provider: SliceLanguageSupportProvider,
+        dataFlowToThis: Boolean,
+    ): PsiElement? {
+        val adjusted = TargetElementUtil.adjustOffset(file, document, offset)
+        if (adjusted == 0) return null
+        val atCaret = file.findElementAt(adjusted) ?: return null
+        return analyzedElement(provider, atCaret, dataFlowToThis)
     }
 
     /** The element of the IDE action with the caret on the name of the declaration of [symbol]. */
