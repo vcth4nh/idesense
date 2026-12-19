@@ -46,6 +46,19 @@ when they are absent. The product ignores `.idea` and `vendor` in its own `.giti
   canary rows passed. So after this `MISCONFIGURED`, run the product one more time.
   A third open with the fault came on the same day (start of PhpStorm at 19:48:01). In these
   three opens the canary row failed from its first try, about 30 s after the start.
+  A fourth open with the fault came on 2026-12-19 (start of PhpStorm at 18:45:15), in a run of
+  all products. The canary row failed from its first try, and the product stopped after 302 s
+  (the readiness time of phpunit is 300 s, see below). The harness then restarted PhpStorm for
+  the next product, 5 minutes after the start and before the health check of that session ran.
+  So `idea.log` has no `ProjectIndexableFilesFilterHealthCheck` line for it. The run of phpunit
+  alone after it passed.
+  The three opens of 2026-12-11 and 2026-12-19 with the fault were each in a run of all
+  products: 3 of the 5 such runs on these two days had it. No run of phpunit alone on these
+  two days had it. In a run of all products, phpunit is the first PHP product after the Python
+  products. The harness restarts PyCharm, to close the last Python product, and then starts
+  PhpStorm with phpunit: in each of these three opens, PyCharm started 31 s before PhpStorm.
+  A run of phpunit alone restarts only PhpStorm. If the start of PyCharm directly before the
+  start of PhpStorm is a reason for the fault is not established.
 - The same fault can also start later in a session (seen on 2026-12-11 with direct calls of the
   canary row `canary-def-Timestamps-into-vendored`). PhpStorm writes the line of
   `ProjectIndexableFilesFilterHealthCheck` 5 minutes after its start. In one session the row
