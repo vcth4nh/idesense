@@ -29,7 +29,24 @@ kotlin {
 
 // Configure project's dependencies
 repositories {
-    mavenCentral()
+    // Gradle asks Maven Central first for each module. Maven Central has none of the modules of
+    // this filter that this build uses; the repositories of `defaultRepositories()` serve them. A
+    // request to Maven Central that gets the status 429 (Too Many Requests) fails the build (#474),
+    // so these modules get no request there. `org.jetbrains.intellij.plugins:verifier-cli` stays:
+    // only Maven Central serves it.
+    mavenCentral {
+        content {
+            excludeGroup("com.jetbrains.intellij.platform")
+            excludeGroup("com.jetbrains.intellij.java")
+            excludeGroup("com.jetbrains.intellij.tools")
+            excludeGroup("idea")
+            excludeGroup("bundledModule")
+            excludeGroup("bundledPlugin")
+            excludeModule("com.jetbrains", "jbr-api")
+            excludeModule("org.jetbrains.intellij.deps", "asm-all")
+            excludeModule("org.jetbrains.intellij.deps.fastutil", "intellij-deps-fastutil")
+        }
+    }
 
     // IntelliJ Platform Gradle Plugin Repositories Extension - read more: https://plugins.jetbrains.com/docs/intellij/tools-intellij-platform-gradle-plugin-repositories-extension.html
     intellijPlatform {
