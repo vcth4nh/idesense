@@ -608,7 +608,8 @@ def row_snapshot(entry: dict, raw: Any, project_root: str, product: bool) -> Any
     if not product:
         return normalize(raw, project_root)
     mode = entry.get("compare", "exact")
-    normalized = normalize(raw, project_root, drop_fields=products.PRODUCT_DROP_FIELDS, sort_arrays=mode != "ordered")
+    drop_fields = products.PRODUCT_DROP_FIELDS | products.PRODUCT_TOOL_DROP_FIELDS.get(entry.get("tool"), set())
+    normalized = normalize(raw, project_root, drop_fields=drop_fields, sort_arrays=mode != "ordered")
     return products.snapshot_form(mode, normalized)
 
 

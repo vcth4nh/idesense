@@ -9,6 +9,7 @@ must not silently replace a previously non-error expected row.
 import contextlib
 import http.client
 import io
+import json
 import os
 import shutil
 import sys
@@ -303,6 +304,48 @@ class RowSnapshotTest(unittest.TestCase):
             self.assertEqual({"transport_error": "timed out"},
                              row_snapshot({"id": "u", "tool": U, "compare": mode}, {"transport_error": "timed out"},
                                           "/p", product=True))
+
+
+DF = "ide_data_flow"
+
+
+class DataFlowRowSnapshotTest(unittest.TestCase):
+    RAW = {"direction": "backward",
+           "root": {"file": "/p/a.go", "line": 3, "column": 5, "text": "a.go:3  x := y()", "expression": "y()",
+                    "children": [{"file": "/p/b.go", "line": 7, "column": 2, "text": "b.go:7  return 1",
+                                  "expression": "1", "remark": "r", "duplicate": True, "truncated": False,
+                                  "children": [{"file": "/p/c.go", "line": 1, "column": 1, "text": "c.go:1  z",
+                                                "expression": "z"}]}]},
+           "nodeCount": 3, "truncated": False, "notes": ["n"]}
+    KEPT = {"direction": "backward",
+            "root": {"file": "a.go", "line": 3, "column": 5,
+                     "children": [{"file": "b.go", "line": 7, "column": 2, "remark": "r", "duplicate": True,
+                                   "truncated": False,
+                                   "children": [{"file": "c.go", "line": 1, "column": 1}]}]},
+            "nodeCount": 3, "truncated": False, "notes": ["n"]}
+
+    def test_product_snapshot_drops_text_and_expression_at_each_depth(self):
+        for mode in ("exact", "ordered", "shape"):
+            snap = row_snapshot({"id": "d", "tool": DF, "compare": mode}, self.RAW, "/p", product=True)
+            self.assertNotIn('"text"', json.dumps(snap), mode)
+            self.assertNotIn('"expression"', json.dumps(snap), mode)
+        self.assertEqual(self.KEPT, row_snapshot({"id": "d", "tool": DF}, self.RAW, "/p", product=True))
+        self.assertEqual(self.KEPT, row_snapshot({"id": "d", "tool": DF, "compare": "ordered"}, self.RAW, "/p", product=True))
+
+    def test_product_snapshot_of_another_tool_keeps_text_and_expression(self):
+        raw = {"matches": [{"file": "a.go", "line": 1, "column": 1, "text": "t", "expression": "e"}]}
+        for mode in ("exact", "ordered"):
+            self.assertEqual({"matches": [{"file": "a.go", "line": 1, "column": 1, "text": "t", "expression": "e"}]},
+                             row_snapshot({"id": "s", "tool": U, "compare": mode}, raw, "/p", product=True))
+
+    def test_fixture_snapshot_keeps_text_and_expression(self):
+        snap = row_snapshot({"id": "d", "tool": DF}, self.RAW, "/p", product=False)
+        self.assertEqual("a.go:3  x := y()", snap["root"]["text"])
+        self.assertEqual("z", snap["root"]["children"][0]["children"][0]["expression"])
+
+    def test_product_error_result_keeps_its_message(self):
+        raw = {"error": "no_value", "message": "m"}
+        self.assertEqual(raw, row_snapshot({"id": "d", "tool": DF}, raw, "/p", product=True))
 
 
 class NormalizeCompiledClassTest(unittest.TestCase):

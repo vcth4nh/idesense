@@ -459,6 +459,9 @@ product anchor map hold identifiers, kinds, paths and positions, and no source t
   one line for each declaration: the name, the signature and the line number. It has no body
   and no comment.
 - `topUsages` of `ide_explain_symbol` becomes its item count.
+- The harness drops `text` and `expression` from each row of a product result of
+  `ide_data_flow`. The `text` is the source line, and the `expression` is a part of it. The
+  position of each row (`file`, `line`, `column`) and the tree stay.
 - The `name` of a call hierarchy node stays. For a function with no name, the IDE makes the
   name from the call that takes the function, for example `callback for it('...', ...)`. Such a
   name can hold a string argument of that call. The owner of the repository permits it.
