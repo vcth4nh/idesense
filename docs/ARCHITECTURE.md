@@ -65,7 +65,15 @@ These services are in `JetBrains.ReSharper.Feature.Services.dll` and
 
 For closed C/C++ files,
 `NovaFileDiagnostics` calls `RadInspection.runBackendSession` with the file's project model ID,
-as CLion's `CLionAnalysisToolset.get_file_problems` does (`intellij.clion.mcp.nova.jar`, same build).
+as `CLionAnalysisToolset.get_file_problems` of CL-262.8665.321 does (`intellij.clion.mcp.nova.jar`).
+CL-263.8311.200 has no such jar: its built-in tool `RadAnalysisToolset.get_file_problems`
+(`intellij.clion.radler.mcp.jar`) opens the file in a preview tab and reads the editor highlights.
+The result type of the session, `com.jetbrains.rider.model.Issue`
+(`intellij.rider.model.generated.jar`), has one range for each problem (`start`, `end`), so a closed
+file gives one row for each problem, at its main range, as Inspect Code lists the file with no hint
+level. The editor of an open file shows a problem with a second range as a second highlight with the
+same text, so an open file can give more rows. In CL-263.8311.200, libuv `src/timer.c` gave 9 rows
+closed and 17 open, and Inspect Code listed 13 problems for it, 4 of them hints.
 
 In CL-263.8311.200, `DocumentKeyedProtocolStructureViewModel` in `intellij.rd.client.jar` requests
 an outline for the specified file and notifies its model listeners when the request completes.

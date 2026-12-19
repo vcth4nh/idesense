@@ -576,6 +576,7 @@ File problems are collected through explicit daemon analysis, so they do not dep
 - `problems` holds at most 100 entries, and no field shows that the list was cut. `problemCount` counts the returned entries.
 - `analysisMessage` explains degraded cases such as timeouts or missing live editor context for intentions.
 - `line` and `column` affect intention lookup only; file problems are collected for the whole file, then filtered by `startLine` / `endLine` if provided.
+- For a C/C++ file in CLion Nova that is not open in an editor, each problem gives one row at its main range, as the batch inspection of CLion (Inspect Code) lists it for the file, with no hint-level problem. For an open C/C++ file the rows are those of the editor: the editor shows a problem with a second range (for example "Declaration and assignment can be joined", at the declaration and at the assignment) as two rows with the same text. So an open C/C++ file can give more rows than the same file closed.
 
 **Severity Values:**
 - `ERROR` - Compilation error

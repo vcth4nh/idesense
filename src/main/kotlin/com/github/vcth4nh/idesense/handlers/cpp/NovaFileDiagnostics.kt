@@ -20,8 +20,10 @@ import com.jetbrains.rider.projectView.workspace.getId
 import com.jetbrains.rider.projectView.workspace.getProjectModelEntities
 
 /**
- * CLion's CLionAnalysisToolset.get_file_problems uses the same visible-document inspection
- * session for a closed file (intellij.clion.mcp.nova.jar, CL-262.8665.321).
+ * The visible-document inspection session of the backend, which CLionAnalysisToolset.get_file_problems
+ * of CL-262.8665.321 also runs for a closed file (intellij.clion.mcp.nova.jar). CL-263.8311.200 has no
+ * such jar: its RadAnalysisToolset.get_file_problems (intellij.clion.radler.mcp.jar) opens the file in
+ * a preview tab and reads the editor highlights. Each Issue has one range, its main range.
  */
 class NovaFileDiagnostics : ClosedFileDiagnosticsProvider {
     override val includeOpenFiles = true
