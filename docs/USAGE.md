@@ -30,7 +30,8 @@ Every supported IDE lists these tools. Code navigation depends on the language o
 ### C/C++ in CLion Nova
 
 Search, navigation, usage lookup, symbol explanations and file diagnostics have been tested with
-CMake projects in CLion Nova 2026.2 and 2026.3.1. Use `ide_find_class` for types and
+CMake projects in CLion Nova 2026.2 and 2026.3.1. The C/C++ support needs CLion 2026.2 or later.
+Use `ide_find_class` for types and
 `ide_find_symbol` for functions, fields and other declarations. Both accept `language: "C/C++"`
 (or `"C++"`) for C and C++ together. They return the source
 position from CLion's search preview when available. Name anchors use those same search results.

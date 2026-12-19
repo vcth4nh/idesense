@@ -72,7 +72,10 @@ an outline for the specified file and notifies its model listeners when the requ
 `NovaFileStructure` waits for that notification before reading the Structure tree. It gets each
 member's name position from `ProtocolFileStructureFakePsiElement.declarationRange`. CL-262.8665.321
 has no file-specific structure model. The optional module loads the Nova adapters only when their
-CLion dependencies are present.
+CLion dependencies are present. Below the IDE baseline 262 (`FIRST_NOVA_BASELINE`), a lookup of the
+extension points of the backend adapters gives no Nova adapter and loads no Nova class
+(`BackendAdapterExtension`): the adapters are compiled against CL-262.8665.321 and tested on
+CL-262.8665.321 and CL-263.8311.200, and an older CLion can lack a class member that they call.
 
 ## Where a tool differs from the IDE on purpose
 

@@ -1,5 +1,6 @@
 package com.github.vcth4nh.idesense.tools.intelligence
 
+import com.github.vcth4nh.idesense.handlers.BackendAdapterExtension
 import com.intellij.codeInsight.CodeSmellInfo
 import com.intellij.lang.LanguageExtension
 import com.intellij.openapi.editor.Document
@@ -13,6 +14,6 @@ fun interface ClosedFileDiagnosticsProvider {
     suspend fun analyze(file: PsiFile, document: Document): List<CodeSmellInfo>
 
     companion object {
-        val EP = LanguageExtension<ClosedFileDiagnosticsProvider>("com.github.vcth4nh.idesense.closedFileDiagnosticsProvider")
+        val EP: LanguageExtension<ClosedFileDiagnosticsProvider> = BackendAdapterExtension("com.github.vcth4nh.idesense.closedFileDiagnosticsProvider")
     }
 }

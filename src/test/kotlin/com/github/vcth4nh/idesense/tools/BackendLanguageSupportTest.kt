@@ -1,21 +1,28 @@
 package com.github.vcth4nh.idesense.tools
 
 import com.github.vcth4nh.idesense.handlers.DefinitionProvider
+import com.github.vcth4nh.idesense.handlers.PositionUsagesProvider
 import com.github.vcth4nh.idesense.handlers.SearchItemProvider
+import com.github.vcth4nh.idesense.handlers.SymbolExplanationProvider
 import com.github.vcth4nh.idesense.server.models.ContentBlock
 import com.github.vcth4nh.idesense.server.models.ToolCallResult
 import com.github.vcth4nh.idesense.testutil.DiskSourceRoots
 import com.github.vcth4nh.idesense.testutil.JAVA_PROJECT_DESCRIPTOR
+import com.github.vcth4nh.idesense.tools.intelligence.ClosedFileDiagnosticsProvider
 import com.github.vcth4nh.idesense.tools.models.SymbolMatch
 import com.github.vcth4nh.idesense.tools.navigation.CallHierarchyTool
 import com.github.vcth4nh.idesense.tools.navigation.DataFlowTool
 import com.github.vcth4nh.idesense.tools.navigation.FindImplementationsTool
 import com.github.vcth4nh.idesense.tools.navigation.FindSuperMethodsTool
 import com.github.vcth4nh.idesense.tools.navigation.TypeHierarchyTool
+import com.github.vcth4nh.idesense.tools.navigation.structure.DeferredStructureProvider
 import com.github.vcth4nh.idesense.tools.refactoring.RenameSymbolTool
 import com.intellij.ide.actions.QualifiedNameProvider
 import com.intellij.lang.Language
+import com.intellij.lang.LanguageExtension
+import com.intellij.lang.LanguageExtensionPoint
 import com.intellij.lang.java.JavaLanguage
+import com.intellij.openapi.extensions.DefaultPluginDescriptor
 import com.intellij.openapi.project.Project
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
@@ -107,6 +114,38 @@ class BackendLanguageSupportTest : BasePlatformTestCase() {
         for ((tool, arguments) in calls) {
             assertEquals(tool.name, "${tool.name} has no Java support.", errorMessage(run(tool, arguments)))
         }
+    }
+
+    // The test IDE is build 251, below FIRST_NOVA_BASELINE. A registration with the package of the
+    // Nova adapters gives no adapter there, and its class is never loaded: here it does not exist.
+    fun testANovaAdapterBelowItsFirstBaselineChangesNoToolResult() {
+        val calls = listOf(
+            FindImplementationsTool() to position("public double area()", "area"),
+            FindSuperMethodsTool() to position("public double area()", "area"),
+            TypeHierarchyTool() to position("class Circle", "Circle"),
+            CallHierarchyTool() to position("public double area()", "area").with("direction", "callers"),
+            DataFlowTool() to position("return 1", "1").with("direction", "from_here"),
+            RenameSymbolTool() to position("public double area()", "area").with("newName", "area"),
+        )
+        val before = calls.map { (tool, arguments) -> text(run(tool, arguments)) }
+
+        SearchItemProvider.EP.registerAbsentNovaAdapter()
+        DefinitionProvider.EP.registerAbsentNovaAdapter()
+        PositionUsagesProvider.EP.registerAbsentNovaAdapter()
+        SymbolExplanationProvider.EP.registerAbsentNovaAdapter()
+        DeferredStructureProvider.EP.registerAbsentNovaAdapter()
+        ClosedFileDiagnosticsProvider.EP.registerAbsentNovaAdapter()
+
+        for (ep in listOf(SearchItemProvider.EP, DefinitionProvider.EP, PositionUsagesProvider.EP, SymbolExplanationProvider.EP,
+            DeferredStructureProvider.EP, ClosedFileDiagnosticsProvider.EP)) {
+            assertNull(ep.name, ep.forLanguage(JavaLanguage.INSTANCE))
+        }
+        assertEquals(before, calls.map { (tool, arguments) -> text(run(tool, arguments)) })
+    }
+
+    private fun <T : Any> LanguageExtension<T>.registerAbsentNovaAdapter() {
+        val adapter = LanguageExtensionPoint<T>(JavaLanguage.INSTANCE.id, "com.github.vcth4nh.idesense.handlers.cpp.AbsentAdapter", DefaultPluginDescriptor("test"))
+        point!!.registerExtension(adapter, testRootDisposable)
     }
 
     private fun run(tool: AbstractMcpTool, arguments: JsonObject): ToolCallResult = runBlocking { tool.execute(project, arguments) }

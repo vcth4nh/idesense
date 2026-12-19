@@ -2,7 +2,6 @@ package com.github.vcth4nh.idesense.handlers
 
 import com.github.vcth4nh.idesense.tools.SemanticPosition
 import com.github.vcth4nh.idesense.tools.models.ExplainSymbolResult
-import com.intellij.lang.LanguageExtension
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiManager
@@ -21,7 +20,7 @@ internal interface SymbolExplanationProvider {
     suspend fun explain(project: Project, position: SemanticPosition): SymbolExplanation?
 
     companion object {
-        val EP = LanguageExtension<SymbolExplanationProvider>("com.github.vcth4nh.idesense.symbolExplanationProvider")
+        val EP = BackendAdapterExtension<SymbolExplanationProvider>("com.github.vcth4nh.idesense.symbolExplanationProvider")
 
         fun forPosition(project: Project, position: SemanticPosition): SymbolExplanationProvider? =
             PsiManager.getInstance(project).findFile(position.file)?.language?.let(EP::forLanguage)
