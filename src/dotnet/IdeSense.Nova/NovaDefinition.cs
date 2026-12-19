@@ -94,8 +94,9 @@ public class NovaDefinition
                 var range = atRange.GetDocumentRange();
                 if (range.IsValid()) targets.Add((range, atRange.SourceFile.GetLocation().FullPath));
             }
+            // Go to Declaration on the folder part of an include path opens nothing (CL-263.8311.200).
             else if (occurrence is IDeclaredElementOccurrence atElement &&
-                     atElement.DisplayElement.GetValidDeclaredElement() is IPathDeclaredElement path)
+                     atElement.DisplayElement.GetValidDeclaredElement() is IPathDeclaredElement { IsDirectory: false } path)
             {
                 var document = solution.GetComponent<DocumentManager>().GetOrCreateDocument(path.PhysicalPath);
                 targets.Add((new DocumentRange(new DocumentOffset(document, 0)), path.PhysicalPath.FullPath));

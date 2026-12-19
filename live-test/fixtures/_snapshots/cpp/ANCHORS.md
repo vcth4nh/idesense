@@ -24,6 +24,13 @@ fails when this file is stale.
 | 18:23 | def-Instrument.reading-dependent | find_definition | `return instrument.reading();` |
 | 18:23 | explain-Instrument.reading-dependent | explain_symbol | `return instrument.reading();` |
 
+## include_path.cpp
+
+| line:col | probe id | tool | source |
+|---|---|---|---|
+| 2:11 | def-sub-include-folder | find_definition | `#include "sub/inner.h"` |
+| 2:15 | def-inner.h-include | find_definition | `#include "sub/inner.h"` |
+
 ## overloads.hpp
 
 | line:col | probe id | tool | source |

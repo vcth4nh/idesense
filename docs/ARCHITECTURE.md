@@ -56,7 +56,7 @@ from Go to Symbol enters the same path at its search-preview position.
 `RequestContextSearchProvider`, it takes the candidates from `IRequestContextSearch.GetCandidates`
 and runs the search request of each candidate. The candidates come from
 `CppContextSearchUtil.GetDeclaredElements`, which also gives the members that a dependent name
-can mean (CL-263.8311.200). `NovaUsages`
+can mean (CL-263.8311.200). The folder part of an include path gives no target. `NovaUsages`
 uses `SearchDeclaredElementUsagesRequest`, the request built by CLion's
 `CppFindUsagesContextSearch`. `NovaExplanation` renders Quick Documentation with
 `IQuickDocService` and obtains bases and implementations from `CppContextSearchUtil`.
