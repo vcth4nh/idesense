@@ -15,7 +15,8 @@ test, dev builds, dependencies, CI, issues, pull requests and release.
 
 Each version is in the file that this list names. Do not copy a version into a doc.
 
-- **Language**: Kotlin on the JVM toolchain of `jvmToolchain` in `build.gradle.kts`.
+- The IntelliJ plugin uses Kotlin with the JVM toolchain in `build.gradle.kts`. The CLion Nova
+  backend uses C# with the language version in `IdeSense.Nova.csproj`.
 - **Build**: Gradle with the Kotlin DSL. The wrapper version is in
   `gradle/wrapper/gradle-wrapper.properties` and in `gradleVersion` of `gradle.properties`.
 - **Libraries and Gradle plugins**: `gradle/libs.versions.toml`.
@@ -27,6 +28,11 @@ Each version is in the file that this list names. Do not copy a version into a d
   `SUPPORTED_PROTOCOL_VERSIONS` of `McpConstants.kt`.
 
 ## Build and run
+
+Packaging the plugin also builds its CLion Nova backend. Install the .NET SDK and put `dotnet`
+on `PATH`, or set `DOTNET_HOST_PATH` to the executable. Gradle restores the compile-time ReSharper
+assemblies listed in `src/dotnet/IdeSense.Nova/IdeSense.Nova.csproj`. CLion supplies these assemblies
+at runtime.
 
 ```bash
 ./gradlew buildPlugin                        # plugin zip: build/distributions/idesense-<version>.zip
@@ -154,6 +160,7 @@ reason of each rule.
 | The Kotlin plugins change together, in the Dependabot group `kotlin`. A manual bump changes `kotlin` and `kotlinSerialization` together. | `.github/dependabot.yml`, group `kotlin` |
 | A Gradle wrapper bump also changes `gradleVersion` in `gradle.properties`. `tasks.wrapper` reads this property, so with the old value the next `./gradlew wrapper` writes the old wrapper again. A Dependabot wrapper pull request does not change the property. | `build.gradle.kts`, `tasks.wrapper` |
 | `verifyPlugin` fails only on compatibility problems (`failureLevel`). The hierarchy tools use internal API on purpose (open as #74). Keep this pin when you lift the pin of the IntelliJ Platform Gradle Plugin. | `build.gradle.kts`, `pluginVerification` |
+| `verifyPlugin` ignores each problem that a line of `gradle/verifier-ignored-problems.txt` matches, and each line has a comment with its reason. Remove the line of `RadInspection.Companion.runBackendSession` when `pluginSinceBuild` rises to 262 or higher. | `gradle/verifier-ignored-problems.txt` |
 | The IDE list of the Plugin Verifier is fixed. It does not follow the JetBrains releases. When JetBrains releases a new IntelliJ IDEA version, add `create("IU", "<year>.<number>")` to the list. | `build.gradle.kts`, `pluginVerification` |
 
 Judge a dependency by its resolved version, not by the catalog. A transitive dependency can raise

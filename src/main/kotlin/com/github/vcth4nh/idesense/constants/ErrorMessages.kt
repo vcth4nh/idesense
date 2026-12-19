@@ -22,6 +22,8 @@ object ErrorMessages {
     const val NO_NAMED_ELEMENT = "No named element at position"
     const val COULD_NOT_RESOLVE_SYMBOL = "Could not resolve symbol"
     const val DEFINITION_DOCUMENT_NOT_FOUND = "Could not get document for definition"
+    /** The error of [tool] for the code of a [language] that only a backend adapter of another tool analyses. */
+    fun noLanguageSupport(tool: String, language: String) = "$tool has no $language support."
 
     // Symbol resolution errors
     fun symbolNotFound(symbol: String): String {
@@ -85,6 +87,12 @@ object ErrorMessages {
     // Index errors
     const val INDEX_NOT_READY = "IDE is in dumb mode, indexes not available. Wait for the end of the indexing " +
         "(${ToolNames.INDEX_STATUS} shows isDumbMode: false), then call again."
+
+    /** The text of `index_not_ready` when the C/C++ engine of CLion Nova still loads the symbols of the project. */
+    fun cppSymbolsNotLoaded(waitSeconds: Long) =
+        "The call waited $waitSeconds seconds for the C/C++ engine of the IDE, which still loads the symbols of " +
+            "the project. A search before the end of this load can miss symbols or usages. ${ToolNames.INDEX_STATUS} " +
+            "can show isDumbMode: false during this load. Try again later."
 
     // Tool/method errors
     fun toolNotFound(name: String) = "Tool not found: $name"

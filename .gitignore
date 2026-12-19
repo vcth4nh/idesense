@@ -23,3 +23,6 @@ live-test/run_*stderr*.txt
 
 # plugin zips copied into fixture roots for the headless install loop (see live-test/README.md)
 live-test/fixtures/*/*.zip
+
+# MSBuild restore and intermediate files
+src/dotnet/**/obj/

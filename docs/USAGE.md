@@ -8,7 +8,7 @@ Tools are organized into categories based on IDE compatibility:
 
 ### Universal Tools (All Supported JetBrains IDEs)
 
-These tools work in every supported JetBrains IDE:
+Every supported IDE lists these tools. Code navigation depends on the language of the target file.
 
 | Tool | Description | Default |
 |------|-------------|---------|
@@ -27,6 +27,45 @@ These tools work in every supported JetBrains IDE:
 | `ide_install_plugin` | Install a locally built plugin `.zip` into this IDE (dev loop) | Disabled |
 | `ide_restart` | Restart this IDE (pair with `ide_install_plugin`) | Disabled |
 
+### C/C++ in CLion Nova
+
+Search, navigation, usage lookup, symbol explanations and file diagnostics have been tested with
+CMake projects in CLion Nova 2026.2 and 2026.3.1. The C/C++ support needs CLion 2026.2 or later.
+Use `ide_find_class` for types and
+`ide_find_symbol` for functions, fields and other declarations. Both accept `language: "C/C++"`
+(or `"C++"`) for C and C++ together. They return the source
+position from CLion's search preview when available. Name anchors use those same search results.
+If CLion lists only one overload by name, pass a position at the call to resolve the overload you
+want. `ide_find_file` searches by filename.
+After the end of dumb mode, CLion can need some seconds more to load the C/C++ symbols, and a
+search by name before the end of this load can miss symbols. A usage search by position can miss
+usages. Thus `ide_find_class`, `ide_find_symbol`, a name anchor, and `ide_find_definition`,
+`ide_find_usages` and `ide_explain_symbol` at a C/C++ position wait at most 30 seconds for the end
+of this load, and then give `index_not_ready`.
+
+`ide_diagnostics` reports C/C++ errors and warnings for files in the project model, including
+closed files. Quick fixes require an open file. In CLion 2026.3, `ide_file_structure` returns the
+C/C++ Structure view, including nested members and declaration lines. CLion 2026.2 lacks the
+file-specific model this tool needs, so there the tool returns an error for a C/C++ file.
+
+`ide_find_definition` follows Ctrl+B from a C/C++ reference, including a call to an overloaded
+function. When the project contains multiple definitions, it returns their source locations in
+`candidates`. A dependent name in a template, such as a member of a template parameter type, also
+returns `candidates`: the members that CLion's Select Target popup lists. `ide_find_usages`
+accepts a source position or a symbol name such as `Square::area`.
+A C++ `using` declaration can import several overloads. When CLion offers a choice, each
+candidate includes its signature and a position you can pass back to search for that overload.
+For virtual methods, the results distinguish calls through base methods from calls to the
+requested method. `ide_explain_symbol` returns the declaration, signature, Quick Documentation
+(including Doxygen), related declarations and a project usage summary. If the position has several
+definition targets, choose one of the returned candidates. Set `includeDiagnostics` to include
+problems within the declaration.
+
+The dedicated implementation, super-method, type-hierarchy, call-hierarchy, data-flow and
+symbol-rename tools are unavailable for Nova C/C++ code. Each of them returns an error that says
+so, for a position and for a `symbol`, for example `ide_call_hierarchy has no C/C++ support.`
+[CLion plugin SDK](https://plugins.jetbrains.com/docs/intellij/clion.html#migrating-to-nova)
+
 ### Extended Tools (Language-Aware)
 
 These tools give results for the languages in the table. The plugin always lists them, except two: `ide_find_super_methods` is listed only when the IDE has a plugin for one of its languages, and `ide_data_flow` only when a language has the data-flow analysis in the IDE.
@@ -38,7 +77,7 @@ These tools give results for the languages in the table. The plugin always lists
 | `ide_data_flow` | Trace where a value can come from or where it goes | IntelliJ IDEA: Java, Kotlin, Groovy, SQL; PhpStorm: PHP, SQL; PyCharm, WebStorm, GoLand, RustRover: SQL |
 | `ide_find_implementations` | Find interface implementations | Java, Kotlin, Python, JS/TS, Go, PHP, Rust |
 | `ide_find_super_methods` | Find overridden methods | Java, Kotlin, Python, JS/TS, PHP, Go, Rust |
-| `ide_file_structure` | Hierarchical file structure | Java, Kotlin, Python, JS/TS, Go, PHP, Rust, Markdown |
+| `ide_file_structure` | Hierarchical file structure | Java, Kotlin, Python, JS/TS, Go, PHP, Rust, Markdown, C/C++ in CLion Nova 2026.3 |
 
 ---
 
@@ -543,6 +582,7 @@ File problems are collected through explicit daemon analysis, so they do not dep
 - `problems` holds at most 100 entries, and no field shows that the list was cut. `problemCount` counts the returned entries.
 - `analysisMessage` explains degraded cases such as timeouts or missing live editor context for intentions.
 - `line` and `column` affect intention lookup only; file problems are collected for the whole file, then filtered by `startLine` / `endLine` if provided.
+- For a C/C++ file in CLion Nova that is not open in an editor, each problem gives one row at its main range, as the batch inspection of CLion (Inspect Code) lists it for the file, with no hint-level problem. For an open C/C++ file the rows are those of the editor: the editor shows a problem with a second range (for example "Declaration and assignment can be joined", at the declaration and at the assignment) as two rows with the same text. So an open C/C++ file can give more rows than the same file closed.
 
 **Severity Values:**
 - `ERROR` - Compilation error
@@ -1166,6 +1206,7 @@ These tools give results for a language when the IDE has its plugin:
 - **Go** - GoLand, IntelliJ Ultimate with Go plugin
 - **PHP** - PhpStorm, IntelliJ Ultimate with PHP plugin
 - **Rust** - RustRover, IntelliJ Ultimate with Rust plugin, CLion
+- **C/C++** - file structure in CLion Nova 2026.3
 - **Markdown** - heading outlines in file structure for IDEs with the bundled Markdown plugin
 
 `ide_data_flow` gives results only for the languages that have the data-flow analysis of the IDE (see [ide_data_flow](#ide_data_flow)).
@@ -1725,7 +1766,7 @@ The list is open, and other values can occur.
 
 Get the hierarchical structure of a source file, similar to the IDE's Structure view (<kbd>Cmd+7</kbd> / <kbd>Alt+7</kbd>).
 
-**Languages:** Java, Kotlin, Python, JavaScript, TypeScript, Go, PHP, Rust, Markdown.
+**Languages:** Java, Kotlin, Python, JavaScript, TypeScript, Go, PHP, Rust, Markdown, and C/C++ in CLion Nova 2026.3.
 
 **Use when:**
 - Getting an overview of a file's classes, methods, fields, or Markdown heading outline
@@ -1738,7 +1779,7 @@ Get the hierarchical structure of a source file, similar to the IDE's Structure 
 |-----------|------|----------|-------------|
 | `file` | string | Yes | Path to the file relative to project root |
 | `show` | array of strings | No | Optional list of filter category names to show. Omit to use language defaults. Per-language values (* = on by default): python: `fields`*, `inherited`; java: `anonymous_classes`, `fields`*, `inherited`, `lambdas`, `non_public`*; kotlin: `inherited`, `non_public`*, `properties`*; javascript/typescript: `fields`*, `inherited`, `inherited_from_object`*; php: `anonymous_classes`, `inherited`, `lambdas`, `constants`*, `includes`*, `private_members`*, `properties`*, `protected_members`*; go: `package_structure`*, `private_members`*; rust: `macro_expanded`*. |
-| `sort` | string | No | Optional sort order. One of `"visibility"` (groups public/exported before non-public). Default: declaration order. No-op for Python and JS/TS. |
+| `sort` | string | No | Defaults to declaration order. `"visibility"` groups public or exported declarations before non-public declarations in languages with this option. `"alphabetical"` sorts C/C++ declarations by name. |
 
 **Example Request:**
 

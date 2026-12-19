@@ -65,6 +65,12 @@ The fixture projects are in `live-test/fixtures/`.
 Each fixture is a real IDE-openable project. Open it, wait for indexing,
 then run the harness.
 
+To run the standalone C and C++ fixture, open `fixtures/cpp/` in CLion 2026.3 or later, choose
+a C and C++ toolchain and let CMake finish loading. The source outline rows require the
+file structure model introduced in CLion 2026.3. With the fixture's editor tabs closed, run
+`./run.py --language cpp` (default port 29177). For a throwaway IDE, pass its endpoint with
+`--url`. The plain live run covers the fleet table above. The offline check also covers `cpp`.
+
 **Python: run the bootstrap before the first open.** `fixtures/_setup/python/bootstrap.sh`
 needs `uv` on the `PATH`. It makes the environment `.venv` with `uv sync`, and it writes
 `.idea/live-test-python.iml` when that file is absent: `src` is the source root and `test` is
@@ -85,12 +91,12 @@ Snapshots (`inputs/`, `expected/`, `output.jsonl`) live under
 ## Quick start
 
 ```bash
-./run.py                                 # runs every language, fails on diff
+./run.py                                 # runs every fleet fixture, fails on diff
 ./run.py --bless                         # rewrite fixtures/_snapshots/<lang>/expected/<tool>.jsonl from server output
 ./run.py --language <lang> --tool <tool> --bless --bless-errors   # bless the error rows of one tool file (see "Bless safety" in CONVENTIONS.md)
 ./run.py --bless --prune                 # allow bless to drop orphan expected ids
 ./run.py --language python               # one language only
-./run.py --tool ide_find_definition      # one tool across all languages
+./run.py --tool ide_find_definition      # one tool across the fleet fixtures
 ./run.py --language java --url http://127.0.0.1:29170/mcp/streamable-http   # override URL
 ./run.py --check-fixtures                # validate input/expected files offline (no IDE calls)
 ```

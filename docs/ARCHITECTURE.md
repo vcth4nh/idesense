@@ -24,7 +24,7 @@ The "verified against" column cites the exact call site so a future reader can r
 | `ide_data_flow` | `SliceLanguageSupportProvider` of EP `com.intellij.lang.sliceProvider` → `SliceRootNode`/`SliceNode` walk (`SliceManager.createToolWindow` equivalence; Analyze Data Flow to Here / from Here) | `DataFlowTool.kt` / `SliceTreeWalker.kt` |
 | `ide_file_structure` | EP: `LanguageStructureViewBuilder` → `TreeModelWrapper` + `SmartTreeStructure` (Structure view) | `FileStructureTool.kt` |
 | `ide_read_file` | none — `PsiUtils.resolveVirtualFileAnywhere` / `PsiManager.findFile` (VFS + PSI) | `ReadFileTool.kt` |
-| `ide_diagnostics` | multiple: `DaemonCodeAnalyzerEx` (open files) + `CodeSmellDetector` (closed files) + `BuildDiagnosticsCacheService` + `TestResultsCollector` | `GetDiagnosticsTool.kt` / `DiagnosticsAnalysisService.kt` |
+| `ide_diagnostics` | multiple: `DaemonCodeAnalyzerEx` (open files) + `CodeSmellDetector` (closed files) + language backend diagnostics for closed files + `BuildDiagnosticsCacheService` + `TestResultsCollector` | `GetDiagnosticsTool.kt` / `DiagnosticsAnalysisService.kt` |
 | `ide_explain_symbol` | composes: anchor via `SymbolAnchorResolver`; quick doc via `DocumentationManager`, else `PsiDocumentationTargetProvider.EP_NAME`; facets via `SuperMethodsProvider` EP + `DefinitionsScopedSearch` + `FindUsagesHandlerSearch` + optional `DiagnosticsAnalysisService` | `ExplainSymbolTool.kt` / `SymbolAnchorResolver.kt` |
 | `ide_index_status` | service: `DumbService.getInstance(project).isDumb` | `GetIndexStatusTool.kt` |
 | `ide_sync_files` | none — `VfsUtil.markDirtyAndRefresh` + `LocalFileSystem` + `PsiDocumentManager.commitAllDocuments` | `SyncFilesTool.kt` / `AbstractMcpTool.kt` (`commitDocuments`) |
@@ -32,6 +32,82 @@ The "verified against" column cites the exact call site so a future reader can r
 | `ide_restart` | none — `ApplicationManagerEx.getApplicationEx().restart(true)` (scheduled via `AppExecutorUtil`) | `RestartIdeTool.kt` |
 | `ide_refactor_rename` | `RenameProcessor` + `RenamePsiElementProcessor` EP + `AutomaticRenamerFactory` EP iteration | `RenameSymbolTool.kt` |
 | `ide_move_file` | `MoveFilesOrDirectoriesProcessor` (delegates to `MoveFileHandler` EP per language; PHP class files route through PhpStorm's class-move processor) | `MoveFileTool.kt` |
+
+### C/C++ in CLion Nova
+
+CLion Nova returns `ProtocolNavigationItem` from Go to Class and Go to Symbol. Its own text
+offset defaults to zero. `NovaSearchItemProvider` takes the name, qualified name and symbol
+icon from `SearchItemData` and asks the backend for the declaration range used by the search
+preview (`RiderPreviewPrimaryUsageFinder`, `intellij.rider.rdclient.dotnet.jar`, CL-262.8665.321).
+An unavailable preview leaves the line and column null. Nova shares a session between searches of
+the same kind. In that jar, `RdDotnetGotoSession.requestNamesBlockingAndCacheGotoResults` cancels
+an overlapping request and returns an empty list for the cancelled search. Go to Class and Go to
+Symbol also share a navigation-item cache (`RdNavItemsCacheInstance`, CL-263.8311.200). IdeSense
+runs one popup search at a time per Nova project and keeps its model alive until it has read the
+preview ranges.
+
+The C/C++ symbol cache of the backend loads after the end of dumb mode. In CL-263.8311.200 with fmt
+12.2.1, the first load after the CMake reload took 12.6 s and 13.4 s in two cold starts. During it,
+Go to Symbol gave no `vformat` first, then one to three of its four declarations. The Symbols tab of
+Search Everywhere showed a progress mark, and no fmt `vformat`. `RadCacheState`
+(`intellij.clion.radler.core.jar`, in CL-262.8665.321 and CL-263.8311.200) mirrors `IsIdle` and
+`IsInitialUpdateFinished` of `ICppGlobalCache` (`RadCacheStateHost`,
+`JetBrains.ReSharperCpp.RiderPlugin.dll`). In four cold starts of C/C++ projects, `IsIdle` was false
+from the start of the IDE, also during the wizard of the CMake project, to the end of the load, and
+true after it. CLion takes a false `IsIdle` for indexing (`RadTestLanguageSupport.isIndexing`,
+`intellij.clion.radler.testing.jar`, CL-263.8311.200). In a project with no C/C++ code, `IsIdle`
+became true 5 s after the start, and `IsInitialUpdateFinished` stayed false.
+`NovaPopupSearchLock.engineReady` thus reads only `IsIdle`. When it is false, `withPopupSearch`
+throws `PopupSearchNotReadyException` inside the read action. `suspendingReadAction` then waits with
+no read lock, and runs the read action again when the engine is ready. This also applies to a later
+update of the cache. The wait of a call is at most `SEARCH_ENGINE_WAIT_LIMIT_MS` (30 s) in total;
+after it the call gets `index_not_ready`. `IsPrimaryIdle` of `IPsiCachesState`
+(`JetBrains.ReSharper.Psi.dll`), on which `NovaHost` waits, was true during the load, so it cannot
+show the end of the load. Without a wait in the frontend, `ide_find_usages` at the macro
+`FMT_CONSTEXPR` gave 245 to 433 of its 438 usages as a normal result during the load, in two of
+three cold starts with the same IDE build. Thus `NovaBackend.request` also waits for
+`engineReady` (`AbstractMcpTool.waitForSearchEngine`) before it sends a request by position, and
+this wait counts in the same limit of the call.
+
+For position-based C/C++ analysis, `NovaBackend` sends the file and UTF-16 coordinates through
+the project's RD solution. CLion loads `IdeSense.Nova.dll` from the plugin's `dotnet` directory
+(`ReSharperProcess.getDotNetPluginsXmlDescriptor`, CL-262.8665.321). `NovaHost` obtains the
+ReSharper document and runs the request in a committed, cancellable PSI read. A unique name
+from Go to Symbol enters the same path at its search-preview position.
+
+`NovaDefinition` uses `CppDeclarationSearch`, the navigation request behind Ctrl+B. Like
+`RequestContextSearchProvider`, it takes the candidates from `IRequestContextSearch.GetCandidates`
+and runs the search request of each candidate. The candidates come from
+`CppContextSearchUtil.GetDeclaredElements`, which also gives the members that a dependent name
+can mean (CL-263.8311.200). The folder part of an include path gives no target. `NovaUsages`
+uses `SearchDeclaredElementUsagesRequest`, the request built by CLion's
+`CppFindUsagesContextSearch`. `NovaExplanation` renders Quick Documentation with
+`IQuickDocService` and obtains bases and implementations from `CppContextSearchUtil`.
+These services are in `JetBrains.ReSharper.Feature.Services.dll` and
+`JetBrains.ReSharper.Feature.Services.Cpp.dll` in CL-262.8665.321.
+
+For closed C/C++ files,
+`NovaFileDiagnostics` calls `RadInspection.runBackendSession` with the file's project model ID,
+as `CLionAnalysisToolset.get_file_problems` of CL-262.8665.321 does (`intellij.clion.mcp.nova.jar`).
+CL-263.8311.200 has no such jar: its built-in tool `RadAnalysisToolset.get_file_problems`
+(`intellij.clion.radler.mcp.jar`) opens the file in a preview tab and reads the editor highlights.
+The result type of the session, `com.jetbrains.rider.model.Issue`
+(`intellij.rider.model.generated.jar`), has one range for each problem (`start`, `end`), so a closed
+file gives one row for each problem, at its main range, as Inspect Code lists the file with no hint
+level. The editor of an open file shows a problem with a second range as a second highlight with the
+same text, so an open file can give more rows. In CL-263.8311.200, libuv `src/timer.c` gave 9 rows
+closed and 17 open, and Inspect Code listed 13 problems for it, 4 of them hints.
+
+In CL-263.8311.200, `DocumentKeyedProtocolStructureViewModel` in `intellij.rd.client.jar` requests
+an outline for the specified file and notifies its model listeners when the request completes.
+`NovaFileStructure` waits for that notification before reading the Structure tree. It gets each
+member's name position from `ProtocolFileStructureFakePsiElement.declarationRange`. CL-262.8665.321
+has no file-specific structure model. The optional module loads the Nova adapters only when their
+CLion dependencies are present. Below the IDE baseline 262 (`FIRST_NOVA_BASELINE`), a lookup of the
+extension points of the backend adapters gives no Nova adapter and loads no Nova class
+(`BackendAdapterExtension`), and a search takes no Nova search lock (`NovaPopupSearchLock`,
+`popupSearchLock`): the adapters are compiled against CL-262.8665.321 and tested on
+CL-262.8665.321 and CL-263.8311.200, and an older CLion can lack a class member that they call.
 
 ## Where a tool differs from the IDE on purpose
 

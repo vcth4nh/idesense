@@ -10,10 +10,13 @@ import com.github.vcth4nh.idesense.handlers.BuiltInSearchScope
 import com.github.vcth4nh.idesense.handlers.BuiltInSearchScopeResolver
 import com.github.vcth4nh.idesense.handlers.FindUsagesHandlerSearch
 import com.github.vcth4nh.idesense.handlers.LanguageServices
+import com.github.vcth4nh.idesense.handlers.SymbolExplanation
+import com.github.vcth4nh.idesense.handlers.SymbolExplanationProvider
 import com.github.vcth4nh.idesense.handlers.UsageHit
 import com.github.vcth4nh.idesense.server.McpErrors
 import com.github.vcth4nh.idesense.server.models.ToolCallResult
 import com.github.vcth4nh.idesense.tools.AbstractMcpTool
+import com.github.vcth4nh.idesense.tools.SemanticPosition
 import com.github.vcth4nh.idesense.tools.SymbolAnchor
 import com.github.vcth4nh.idesense.tools.SymbolAnchorResolver
 import com.github.vcth4nh.idesense.tools.SymbolResolution
@@ -41,7 +44,6 @@ import com.intellij.openapi.diagnostic.logger
 import com.intellij.openapi.progress.ProcessCanceledException
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.project.Project
-import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiNamedElement
@@ -188,35 +190,42 @@ class ExplainSymbolTool : AbstractMcpTool() {
         val includeDiagnostics = arguments[ParamNames.INCLUDE_DIAGNOSTICS]?.jsonPrimitive?.booleanOrNull ?: false
         requireSmartMode(project)
 
-        val (core, earlyResult) = suspendingReadAction {
+        val prepared = suspendingReadAction {
             val target = when (anchor) {
                 is SymbolAnchor.BySymbol -> when (val resolution = SymbolAnchorResolver.resolve(project, anchor.symbol)) {
                     is SymbolResolution.Resolved -> resolution.element
-                    is SymbolResolution.Ambiguous -> return@suspendingReadAction null to createJsonResult(
+                    is SymbolResolution.Ambiguous -> return@suspendingReadAction Complete(createJsonResult(
                         ExplainSymbolResult(
                             candidates = resolution.candidates,
                             message = resolution.message(anchor.symbol),
                         )
-                    )
-                    SymbolResolution.NotFound -> return@suspendingReadAction null to createErrorResult(ErrorMessages.symbolNotFound(anchor.symbol))
+                    ))
+                    is SymbolResolution.SearchLocation -> return@suspendingReadAction backend(project, resolution.position)
+                        ?: Complete(createErrorResult(resolution.message))
+                    SymbolResolution.NotFound -> return@suspendingReadAction Complete(createErrorResult(ErrorMessages.symbolNotFound(anchor.symbol)))
                 }
                 is SymbolAnchor.ByPosition -> {
+                    backend(project, SemanticPosition.from(project, anchor))?.let { return@suspendingReadAction it }
                     val element = resolveElementFromArguments(project, arguments, allowLibraryFilesForPosition = true).getOrElse {
-                        return@suspendingReadAction null to createErrorResult(it.message ?: ErrorMessages.COULD_NOT_RESOLVE_SYMBOL)
+                        return@suspendingReadAction Complete(createErrorResult(it.message ?: ErrorMessages.COULD_NOT_RESOLVE_SYMBOL))
                     }
                     element as? PsiNamedElement
                         ?: PsiUtils.resolveTargetElement(element)
-                        ?: return@suspendingReadAction null to createErrorResult(ErrorMessages.SYMBOL_NOT_RESOLVED)
+                        ?: return@suspendingReadAction Complete(createErrorResult(ErrorMessages.SYMBOL_NOT_RESOLVED))
                 }
                 is SymbolAnchor.Invalid -> error("unreachable: Invalid anchor handled above")
             }
             val declaration = FindDefinitionTool.effectiveDeclarationTarget(target)
             buildCore(project, declaration, FindDefinitionTool.declarationIdentity(target, declaration))
         }
-        if (earlyResult != null) return earlyResult
-        checkNotNull(core)
+        val core = when (prepared) {
+            is Complete -> return prepared.result
+            is Frontend -> prepared.explanation
+            is Backend -> prepared.provider.explain(project, prepared.position)
+                ?: return createErrorResult(ErrorMessages.SYMBOL_NOT_RESOLVED)
+        }
 
-        if (!includeDiagnostics) {
+        if (!includeDiagnostics || core.declarationFile == null) {
             return createJsonResult(core.result.copy(warnings = core.warnings.ifEmpty { null }))
         }
 
@@ -225,6 +234,8 @@ class ExplainSymbolTool : AbstractMcpTool() {
         val declarationFile = core.declarationFile
         if (!declarationFile.isInLocalFileSystem) {
             warnings += "Diagnostics skipped: declaration is not in a local project file."
+        } else if (prepared is Backend && (core.declarationStartLine == null || core.declarationEndLine == null)) {
+            warnings += "Diagnostics skipped: declaration range is unavailable."
         } else {
             try {
                 val analysis = DiagnosticsAnalysisService.getInstance(project).analyzeFile(
@@ -250,13 +261,13 @@ class ExplainSymbolTool : AbstractMcpTool() {
         return createJsonResult(core.result.copy(problems = problems, warnings = warnings.ifEmpty { null }))
     }
 
-    private data class CoreData(
-        val result: ExplainSymbolResult,
-        val warnings: List<String>,
-        val declarationFile: VirtualFile,
-        val declarationStartLine: Int?,
-        val declarationEndLine: Int?,
-    )
+    private sealed interface Prepared
+    private data class Complete(val result: ToolCallResult) : Prepared
+    private data class Frontend(val explanation: SymbolExplanation) : Prepared
+    private data class Backend(val position: SemanticPosition, val provider: SymbolExplanationProvider) : Prepared
+
+    private fun backend(project: Project, position: SemanticPosition?): Backend? =
+        position?.let { SymbolExplanationProvider.forPosition(project, it)?.let { provider -> Backend(it, provider) } }
 
     /**
      * Collects every read-action facet for [target]. Each facet degrades independently:
@@ -264,11 +275,11 @@ class ExplainSymbolTool : AbstractMcpTool() {
      * (cancellation always propagates so the read action can retry). [identity] gives the name,
      * the kind and the qualified name of the symbol ([FindDefinitionTool.declarationIdentity]).
      */
-    private fun buildCore(project: Project, target: PsiElement, identity: PsiElement): Pair<CoreData?, ToolCallResult?> {
+    private fun buildCore(project: Project, target: PsiElement, identity: PsiElement): Prepared {
         val targetFile = target.containingFile?.virtualFile
-            ?: return null to createErrorResult(ErrorMessages.DEFINITION_FILE_NOT_FOUND)
+            ?: return Complete(createErrorResult(ErrorMessages.DEFINITION_FILE_NOT_FOUND))
         val document = PsiDocumentManager.getInstance(project).getDocument(target.containingFile)
-            ?: return null to createErrorResult(ErrorMessages.DEFINITION_DOCUMENT_NOT_FOUND)
+            ?: return Complete(createErrorResult(ErrorMessages.DEFINITION_DOCUMENT_NOT_FOUND))
 
         val warnings = mutableListOf<String>()
 
@@ -425,7 +436,7 @@ class ExplainSymbolTool : AbstractMcpTool() {
         }
 
         val declarationRange = target.textRange
-        return CoreData(
+        return Frontend(SymbolExplanation(
             result = ExplainSymbolResult(
                 symbol = definition,
                 signature = signature,
@@ -445,6 +456,6 @@ class ExplainSymbolTool : AbstractMcpTool() {
             declarationEndLine = declarationRange?.let {
                 document.getLineNumber(it.endOffset.coerceAtMost(document.textLength)) + 1
             },
-        ) to null
+        ))
     }
 }

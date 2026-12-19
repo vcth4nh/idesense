@@ -1,0 +1,26 @@
+<idea-plugin package="com.github.vcth4nh.idesense.handlers.cpp">
+    <dependencies>
+        <module name="intellij.clion.radler.core"/>
+        <module name="intellij.rider.rdclient.dotnet"/>
+        <module name="intellij.rider.model.generated"/>
+        <module name="intellij.rd.client"/>
+        <module name="intellij.rd.ide.model.generated"/>
+        <module name="intellij.rd.platform"/>
+    </dependencies>
+    <extensions defaultExtensionNs="com.intellij">
+        <projectService serviceInterface="com.github.vcth4nh.idesense.handlers.PopupSearchLock"
+            serviceImplementation="com.github.vcth4nh.idesense.handlers.cpp.NovaPopupSearchLock"/>
+    </extensions>
+    <extensions defaultExtensionNs="com.github.vcth4nh.idesense">
+        <closedFileDiagnosticsProvider language="C++"
+            implementationClass="com.github.vcth4nh.idesense.handlers.cpp.NovaFileDiagnostics"/>
+        <symbolExplanationProvider language="C++" implementationClass="com.github.vcth4nh.idesense.handlers.cpp.NovaSymbolExplanationProvider"/>
+        <definitionProvider language="C++" implementationClass="com.github.vcth4nh.idesense.handlers.cpp.NovaDefinitionProvider"/>
+        <positionUsagesProvider language="C++"
+            implementationClass="com.github.vcth4nh.idesense.handlers.cpp.NovaPositionUsages"/>
+        <deferredStructureProvider language="C++"
+            implementationClass="com.github.vcth4nh.idesense.handlers.cpp.NovaFileStructure"/>
+        <searchItemProvider language="C++"
+            implementationClass="com.github.vcth4nh.idesense.handlers.cpp.NovaSearchItemProvider"/>
+    </extensions>
+</idea-plugin>

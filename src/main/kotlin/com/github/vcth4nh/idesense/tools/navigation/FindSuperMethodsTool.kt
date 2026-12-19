@@ -54,6 +54,7 @@ class FindSuperMethodsTool : AbstractMcpTool() {
             val element = resolveElementFromArguments(project, arguments, allowLibraryFilesForPosition = true).getOrElse {
                 return@suspendingReadAction createErrorResult(it.message ?: ErrorMessages.COULD_NOT_RESOLVE_SYMBOL)
             }
+            noLanguageSupportMessage(element.containingFile)?.let { return@suspendingReadAction createErrorResult(it) }
 
             // Anchor resolution is delegated entirely to the language provider: it returns null
             // only when the caret is not on a super-navigable element (method, class, field/const,

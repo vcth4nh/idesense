@@ -209,6 +209,21 @@ class DocsDriftUnitTest : TestCase() {
         }
     }
 
+    /** The documents name the wait limit for the C/C++ symbols of CLion Nova with the value of the constant. */
+    fun testSearchEngineWaitLimitMatchesTheConstant() {
+        val seconds = (AbstractMcpTool.SEARCH_ENGINE_WAIT_LIMIT_MS / 1000).toString()
+        listOf(
+            "docs/USAGE.md" to Regex("""wait\s+at\s+most\s+(\d+)\s+seconds\s+for\s+the\s+end\s+of\s+this\s+load""")
+                .findAll(read("docs/USAGE.md")),
+            "docs/ARCHITECTURE.md" to Regex("""`SEARCH_ENGINE_WAIT_LIMIT_MS`\s+\((\d+) s\)""")
+                .findAll(read("docs/ARCHITECTURE.md")),
+        ).forEach { (doc, matches) ->
+            val values = matches.map { it.groupValues[1] }.toList()
+            assertTrue("$doc names no wait limit for the C/C++ symbols", values.isNotEmpty())
+            assertEquals("The wait limit for the C/C++ symbols in $doc", values.map { seconds }, values)
+        }
+    }
+
     /**
      * The changelog plugin merges two sections of one version, and the build takes the change
      * notes of the plugin from the section of `pluginVersion` (`changeNotes` in build.gradle.kts).

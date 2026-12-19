@@ -1,0 +1,4 @@
+{"id":"file-structure-CMakeLists","result":{"file":"CMakeLists.txt","language":"CMake","structure":"CMakeLists.txt\n\ngeometry (line 4)\nbroken (line 5)"}}
+{"id":"file-structure-rectangle","result":{"file":"rectangle.c","language":"C/C++","structure":"rectangle.c\n\nRectangle (line 2)\n  width -> int (line 3)\n  height -> int (line 4)\nrectangle_area(struct Rectangle rectangle) -> int (line 7)"}}
+{"id":"file-structure-rectangle-alphabetical","result":{"file":"rectangle.c","language":"C/C++","structure":"rectangle.c\n\nRectangle (line 2)\n  height -> int (line 4)\n  width -> int (line 3)\nrectangle_area(struct Rectangle rectangle) -> int (line 7)"}}
+{"id":"file-structure-square","result":{"file":"square.cpp","language":"C/C++","structure":"square.cpp\n\nSquare (line 2)\n  Square(int side) (line 4)\n  area() const -> int (line 6)\n  side_ -> int (line 11)\nsquare_area(int side) -> int (line 14)"}}

@@ -38,6 +38,10 @@ class HtmlToTextUnitTest : TestCase() {
         assertEquals("List<String> & \"more\" a b 'q'", HtmlToText.convert("List&lt;String&gt; &amp; &quot;more&quot; a&nbsp;b &#39;q&#39;"))
     }
 
+    fun testDoxygenParameterDescription() {
+        assertEquals("amount — Number of samples.", HtmlToText.convert("<b>amount</b> &mdash; Number of samples."))
+    }
+
     fun testEntityDecodingHappensAfterTagStripping() {
         assertEquals("<b>not bold</b>", HtmlToText.convert("&lt;b&gt;not bold&lt;/b&gt;"))
     }

@@ -219,6 +219,9 @@ class RenameSymbolTool : AbstractMcpTool() {
                 error = if (resolveFile(project, file, refresh = false) == null) fileNotFoundMessage(project, file)
                     else "No element found at the specified position"
             )
+        noLanguageSupportMessage(psiElement.containingFile)?.let {
+            return RenameValidation(element = DummyNamedElement, oldName = "", error = it)
+        }
 
         val namedElement = findNamedElement(psiElement)
             ?: return RenameValidation(

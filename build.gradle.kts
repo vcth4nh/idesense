@@ -55,6 +55,9 @@ dependencies {
         exclude(group = "org.slf4j")
     }
 
+    // CLion supplies these classes at runtime, behind the optional Nova module.
+    compileOnly(libs.bundles.clion.nova) { isTransitive = false }
+
     // Testing
     testImplementation(libs.junit)
     testImplementation(libs.opentest4j)
@@ -144,6 +147,8 @@ intellijPlatform {
         // failureLevel; HierarchyTreeWalker's client-session machinery uses internal API
         // deliberately, so pin the pre-2.15 default to keep those as warnings.
         failureLevel = listOf(VerifyPluginTask.FailureLevel.COMPATIBILITY_PROBLEMS)
+        // The file gives the reason of each ignored problem.
+        ignoredProblemsFile = layout.projectDirectory.file("gradle/verifier-ignored-problems.txt")
         ides {
             recommended()
             // Keep the explicitly supported compatibility range under verifier coverage.
@@ -157,6 +162,24 @@ intellijPlatform {
             create("IU", "2026.3")
         }
     }
+}
+
+// CLion loads backend components from the installed plugin's dotnet directory.
+val novaProject = layout.projectDirectory.dir("src/dotnet/IdeSense.Nova")
+val novaOutput = layout.buildDirectory.dir("nova")
+val buildNovaBackend = tasks.register<Exec>("buildNovaBackend") {
+    inputs.files(fileTree(novaProject) { include("*.cs", "*.csproj") })
+    outputs.file(novaOutput.map { it.file("IdeSense.Nova.dll") })
+    commandLine(
+        providers.environmentVariable("DOTNET_HOST_PATH").getOrElse("dotnet"),
+        "build", novaProject.file("IdeSense.Nova.csproj").asFile,
+        "--configuration", "Release",
+        "--output", novaOutput.get().asFile,
+    )
+}
+tasks.prepareSandbox {
+    dependsOn(buildNovaBackend)
+    from(novaOutput.map { it.file("IdeSense.Nova.dll") }) { into("${rootProject.name}/dotnet") }
 }
 
 // Configure Gradle Changelog Plugin - read more: https://github.com/JetBrains/gradle-changelog-plugin

@@ -1,0 +1,3 @@
+{"id":"find-symbol-Square.Square-lang-cpp","tool":"ide_find_symbol","params":{"language":"C/C++","query":"Square::Square"}}
+{"id":"find-symbol-Square.area-qualified","tool":"ide_find_symbol","params":{"query":"Square::area"}}
+{"id":"find-symbol-rectangle_area","tool":"ide_find_symbol","params":{"query":"rectangle_area"}}

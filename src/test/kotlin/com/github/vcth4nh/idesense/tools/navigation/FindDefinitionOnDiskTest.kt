@@ -1,8 +1,10 @@
 package com.github.vcth4nh.idesense.tools.navigation
 
+import com.github.vcth4nh.idesense.handlers.DefinitionProvider
 import com.github.vcth4nh.idesense.server.models.ContentBlock
 import com.github.vcth4nh.idesense.tools.models.DefinitionResult
 import com.intellij.openapi.vfs.LocalFileSystem
+import com.intellij.psi.PsiManager
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.testFramework.IndexingTestUtil
 import com.intellij.testFramework.PsiTestUtil
@@ -67,6 +69,18 @@ class FindDefinitionOnDiskTest : BasePlatformTestCase() {
         val text = (result.content.first() as ContentBlock.Text).text
         assertFalse("Find definition should succeed: $text", result.isError)
         json.decodeFromString<DefinitionResult>(text)
+    }
+
+    fun testBackendResolvesTheRequestedCaretOffset() {
+        val source = sourceRoot.findFileByRelativePath("pkg/Use.kt")!!
+        val language = PsiManager.getInstance(project).findFile(source)!!.language
+        val expected = DefinitionResult("pkg/Defs.kt", 3, 11, "native", "TYPE_ALIAS", "typealias DefAlias = String")
+        DefinitionProvider.EP.addExplicitExtension(language, DefinitionProvider { _, file, offset ->
+            assertEquals(source, file)
+            assertEquals(Files.readString(source.toNioPath()).lastIndexOf("DefAlias"), offset)
+            listOf(expected)
+        }, testRootDisposable)
+        assertEquals(expected, definitionAt("pkg/Use.kt", "DefAlias"))
     }
 
     fun testFindDefinitionGivesQualifiedNameForKotlinTypeAlias() {
