@@ -6,6 +6,8 @@ import com.github.vcth4nh.idesense.tools.models.FindUsagesResult
 import com.github.vcth4nh.idesense.tools.navigation.NameInStringNote.COUNT_LIMIT
 import com.github.vcth4nh.idesense.tools.navigation.NameInStringNote.FILE_LIMIT
 import com.github.vcth4nh.idesense.tools.navigation.NameInStringNote.MAX_LISTED
+import com.intellij.ide.highlighter.HtmlFileType
+import com.intellij.lang.java.JavaLanguage
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vfs.LocalFileSystem
@@ -463,5 +465,15 @@ class FindUsagesNameInStringNoteTest : BasePlatformTestCase() {
             ),
             result.notes
         )
+    }
+
+    // The id of the HTML language of the platform is the id that the candidate rule takes for the
+    // script code of an HTML file: an HTML file is a candidate for a JavaScript symbol, and for no
+    // Java symbol.
+    fun testAnHtmlFileOfThePlatformIsACandidateOnlyForJavaScript() {
+        val ids = NameInStringNote.languageIds(HtmlFileType.INSTANCE.language)
+
+        assertTrue(NameInStringNote.isCandidateLanguage(ids, "JavaScript"))
+        assertFalse(NameInStringNote.isCandidateLanguage(ids, JavaLanguage.INSTANCE.id))
     }
 }
