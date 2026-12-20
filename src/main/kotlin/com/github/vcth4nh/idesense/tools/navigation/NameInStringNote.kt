@@ -65,8 +65,10 @@ internal object NameInStringNote {
     /**
      * The note for [target], or null when [target] is no method or function (a Java or a Kotlin
      * constructor is none), or when the search finds no string literal that holds exactly its name. A
-     * literal whose value starts at a position of [usageKeys] (`path:line:column`, the usages of the
-     * result) is a usage already, and it does not count.
+     * literal on a line that the result holds as a usage does not count: the line where its value
+     * starts is the `path:line` of a key of [usageKeys] (`path:line:column`, the usages of the result).
+     * A usage at the start of the value is one case; a row that a plugin adds at another column of
+     * the line, for example at the start of a call, is another.
      *
      * The candidates are the files in [scope] whose word index has the name in a string literal
      * ([PsiSearchHelper.processCandidateFilesForText] with [UsageSearchContext.IN_STRINGS]: the files
@@ -93,6 +95,7 @@ internal object NameInStringNote {
         ) return null
         val name = (target as? PsiNamedElement)?.name?.takeIf { it.isNotEmpty() } ?: return null
         val language = rootOf(target.language)
+        val usageLines = usageKeys.mapTo(HashSet()) { it.substringBeforeLast(':') }
         val found = mutableListOf<NameLiteralRef>()
         try {
             val candidates = mutableListOf<Candidate>()
@@ -117,7 +120,7 @@ internal object NameInStringNote {
                 for (literal in literalsIn(psiFile, name)) {
                     val start = literal.textRange.startOffset
                     val valueStart = start + ElementManipulators.getValueTextRange(literal).startOffset
-                    if (positionKey(candidate.path, document, valueStart) in usageKeys) continue
+                    if ("${candidate.path}:${document.getLineNumber(valueStart) + 1}" in usageLines) continue
                     val location = if (candidate.inProject) positionKey(candidate.path, document, start) else "${candidate.printed}, library"
                     found += NameLiteralRef(location, holderOf(literal)?.let(FindUsagesTool::declarationName))
                     if (found.size == COUNT_LIMIT) break

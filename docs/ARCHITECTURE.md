@@ -928,11 +928,12 @@ Its KDoc has the detail and the bytecode citations. The summary:
   in `lib/intellij.platform.analysis.impl.jar`, called by `RenameUtil.processUsages` in
   `lib/intellij.platform.refactoring.jar`; IU-263.7307.200, source at tag idea/263.7307.200). The
   literal is that token or its nearest parent with an `ElementManipulator`, and its value is
-  `ElementManipulators.getValueText`. A literal whose value starts at the position of a usage of
-  the result does not count. The declaration of a literal is its parent, when that parent is a
-  `PsiNameIdentifierOwner` with a name identifier (no file) whose name is not the literal. A named
-  element with no name identifier, for example a Python keyword argument (`PyKeywordArgument`,
-  PY-263.7307.329), is no declaration: `QualifiedNameUtil.getQualifiedName` walks up the parents of
+  `ElementManipulators.getValueText`. A literal on a line that the result holds as a usage does
+  not count: the line where its value starts is the `path:line` of a usage of the result. The
+  declaration of a literal is its parent, when that parent is a `PsiNameIdentifierOwner` with a
+  name identifier (no file) whose name is not the literal. A named element with no name
+  identifier, for example a Python keyword argument (`PyKeywordArgument`, PY-263.7307.329), is no
+  declaration: `QualifiedNameUtil.getQualifiedName` walks up the parents of
   such an element and would print the name of an enclosing function. For an owner, the providers
   of the qualified name name the element itself: `adjustElementToCopy` moves no named declaration
   to another element (the providers of Java, Kotlin and JavaScript in IU-263.7307.200, Python in

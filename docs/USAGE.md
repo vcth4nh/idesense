@@ -280,7 +280,7 @@ the overriding methods are not in the result; `ide_find_implementations` lists t
    value of a constant, a field, an enum case or a variable; a keyword argument, a named argument
    or an annotation attribute is no declaration. The literals that are the value of
    a declaration come first. The usages of that declaration show where the string goes. A
-   literal that the result already holds as a usage does not count, and neither does a literal
+   literal on a line that the result holds as a usage does not count, and neither does a literal
    that only contains the name, or a comment. The search takes the files whose word index has
    the name in a string, in a fixed order: the files of the project by path, then the other
    files by name. It parses a file only when its text has the name with a quote, an apostrophe

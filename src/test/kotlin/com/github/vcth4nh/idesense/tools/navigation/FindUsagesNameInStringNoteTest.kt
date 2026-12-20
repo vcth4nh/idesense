@@ -432,4 +432,36 @@ class FindUsagesNameInStringNoteTest : BasePlatformTestCase() {
             findUsagesOf("named.KAbility#probe").notes
         )
     }
+
+    // A literal on a line that the result holds as a usage does not count, also when the usage is at
+    // another column of the line (a plugin can add a usage row at the start of a call). A literal on
+    // another line of the same file counts.
+    fun testALiteralOnTheLineOfAUsageDoesNotCount() {
+        myFixture.addFileToProject("lines/Door.java", "package lines;\n\nclass Door {\n    void knock() {}\n}\n")
+        val text = """
+            package lines;
+
+            class Use {
+                void run(Door door) { door.knock(); String s = "knock"; }
+                static final String K = "knock";
+            }
+        """.trimIndent()
+        myFixture.addFileToProject("lines/Use.java", text)
+        IndexingTestUtil.waitUntilIndexesAreReady(project)
+        val usageColumn = text.lines()[3].indexOf("knock()") + 1
+        val literalColumn = text.lines()[4].indexOf("\"knock\"") + 1
+
+        val result = findUsagesOf("lines.Door#knock")
+
+        assertEquals(listOf("lines/Use.java:4:$usageColumn"), result.usages.map { "${it.file}:${it.line}:${it.column}" })
+        assertEquals(
+            listOf(
+                "1 string literal in the search scope holds exactly the name 'knock': " +
+                    "lines/Use.java:5:$literalColumn (the value of lines.Use#K). " +
+                    "Code can call 'knock' through this string $callSentence " +
+                    "ide_find_usages on lines.Use#K shows where its string goes."
+            ),
+            result.notes
+        )
+    }
 }
