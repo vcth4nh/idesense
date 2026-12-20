@@ -32,7 +32,7 @@ class NameInStringNoteUnitTest : TestCase() {
     fun testOneLiteralOfNoDeclaration() = assertEquals(
         "1 string literal in the search scope holds exactly the name 'canAccess': src/Gate.php:12:21. " +
             "Code can call 'canAccess' through this string $callSentence " +
-            "The code at this position shows where the string goes.",
+            "The code at this place shows where the string goes.",
         NameInStringNote.build("canAccess", listOf(ref("src/Gate.php:12:21")), 1, complete = true)
     )
 
@@ -53,7 +53,7 @@ class NameInStringNoteUnitTest : TestCase() {
     fun testTwoLiteralsOfNoDeclaration() = assertEquals(
         "2 string literals in the search scope hold exactly the name 'run': a.js:1:5, b.js:2:9. " +
             "Code can call 'run' through such a string $callSentence " +
-            "The code at each position shows where the string goes.",
+            "The code at each place shows where the string goes.",
         NameInStringNote.build("run", listOf(ref("a.js:1:5"), ref("b.js:2:9")), 2, complete = true)
     )
 
@@ -73,7 +73,7 @@ class NameInStringNoteUnitTest : TestCase() {
         assertEquals(
             "$count string literals in the search scope hold exactly the name 'get', among them $listed. " +
                 "Code can call 'get' through such a string $callSentence " +
-                "The code at each position shows where the string goes.",
+                "The code at each place shows where the string goes.",
             NameInStringNote.build("get", literals, count, complete = true)
         )
     }
@@ -85,7 +85,7 @@ class NameInStringNoteUnitTest : TestCase() {
         assertEquals(
             "At least $COUNT_LIMIT string literals in the search scope hold exactly the name 'Get', among them $listed. " +
                 "Code can call 'Get' through such a string $callSentence " +
-                "The code at each position shows where the string goes.",
+                "The code at each place shows where the string goes.",
             NameInStringNote.build("Get", literals, COUNT_LIMIT, complete = false)
         )
     }
@@ -94,7 +94,7 @@ class NameInStringNoteUnitTest : TestCase() {
     fun testAnIncompleteSearchWithOneLiteralGivesAtLeast() = assertEquals(
         "At least 1 string literal in the search scope holds exactly the name 'run': a.rs:7:13. " +
             "Code can call 'run' through this string $callSentence " +
-            "The code at this position shows where the string goes.",
+            "The code at this place shows where the string goes.",
         NameInStringNote.build("run", listOf(ref("a.rs:7:13")), 1, complete = false)
     )
 
@@ -105,7 +105,7 @@ class NameInStringNoteUnitTest : TestCase() {
         assertEquals(
             "At least $count string literals in the search scope hold exactly the name 'get', among them $listed. " +
                 "Code can call 'get' through such a string $callSentence " +
-                "The code at each position shows where the string goes.",
+                "The code at each place shows where the string goes.",
             NameInStringNote.build("get", literals, count, complete = false)
         )
     }
