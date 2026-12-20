@@ -168,7 +168,7 @@
     "django/db/models/lookups.py:694": "forbidden: the class attribute prepare_rhs of Regex: another name that holds rhs.",
     "django/db/models/lookups.py:701": "forbidden: a local variable named rhs in Regex.as_sql, not the field of the object.",
     "django/db/models/lookups.py:792": "UUIDTextMixin.process_rhs sets rhs of its own object (the UUID text lookups).",
-    "django/db/models/lookups.py:793": "UUIDTextMixin.process_rhs sets rhs of its own object on a second branch.",
+    "django/db/models/lookups.py:793": "UUIDTextMixin.process_rhs sets rhs of its own object a second time; this write is no alternative to line 792. It runs on each path where the backend has no native UUID field (the default of the base features class, django/db/backends/base/features.py:85), after line 792 when that line runs.",
     "django/db/models/lookups.py:796": "forbidden: a local variable named rhs in UUIDTextMixin.process_rhs, not the field of the object.",
     "django/db/models/sql/where.py:284": "WhereNode._resolve_node sets rhs of a node of the WHERE tree, also of each child in its recursion; Query.build_filter puts Lookup objects into the tree as children (the witness saw Exact objects)."
   },
