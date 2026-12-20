@@ -1,8 +1,17 @@
 package com.github.vcth4nh.idesense.tools
 
+import com.github.vcth4nh.idesense.handlers.SearchItemProvider
 import com.github.vcth4nh.idesense.server.models.ContentBlock
 import com.github.vcth4nh.idesense.tools.intelligence.ExplainSymbolTool
 import com.github.vcth4nh.idesense.tools.models.ExplainSymbolResult
+import com.github.vcth4nh.idesense.tools.models.SymbolMatch
+import com.intellij.ide.actions.QualifiedNameProvider
+import com.intellij.lang.Language
+import com.intellij.openapi.project.Project
+import com.intellij.psi.PsiElement
+import com.intellij.psi.PsiFile
+import com.intellij.psi.impl.FakePsiElement
+import com.intellij.testFramework.ExtensionTestUtil
 import com.intellij.testFramework.IndexingTestUtil
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import kotlinx.coroutines.runBlocking
@@ -31,6 +40,47 @@ class SymbolAnchorCaseTest : BasePlatformTestCase() {
         val text = (result.content.first() as ContentBlock.Text).text
         assertFalse("The call must succeed: $text", result.isError)
         json.decodeFromString<ExplainSymbolResult>(text)
+    }
+
+    fun testASearchLocationCannotStandInForADeclaration() {
+        val psiFile = myFixture.configureByText("Location.java", "class Location {}")
+        val location = object : FakePsiElement() {
+            override fun getContainingFile(): PsiFile = psiFile
+            override fun getParent(): PsiElement = psiFile
+            override fun getLanguage(): Language = Language.ANY
+            override fun getName(): String = "Shape"
+        }
+        val provider = object : QualifiedNameProvider {
+            override fun qualifiedNameToElement(fqn: String, project: Project): PsiElement? =
+                location.takeIf { fqn == "demo.Shape" }
+            override fun getQualifiedName(element: PsiElement): String? = null
+            override fun adjustElementToCopy(element: PsiElement): PsiElement? = null
+        }
+        ExtensionTestUtil.maskExtensions(QualifiedNameProvider.EP_NAME, listOf(provider), testRootDisposable)
+        var navigationRangeRequests = 0
+        SearchItemProvider.EP.addExplicitExtension(psiFile.language, object : SearchItemProvider {
+            override fun shortName(item: PsiElement) = location.name.takeIf { item === location }
+            override fun match(item: PsiElement): SymbolMatch? {
+                navigationRangeRequests++
+                return null
+            }
+        }, testRootDisposable)
+
+        val result = runBlocking {
+            ExplainSymbolTool().execute(project, buildJsonObject { put("symbol", "demo.Shape") })
+        }
+        val text = (result.content.first() as ContentBlock.Text).text
+        assertTrue("A search location cannot be analyzed as a declaration: $text", result.isError)
+        assertTrue(text.contains("cannot analyze the Java declaration of 'demo.Shape'"))
+        assertEquals("Resolve the search item’s source position before discarding it", 1, navigationRangeRequests)
+    }
+
+    fun testBackendPositionPreservesUtf16ColumnsAndRejectsOutOfRangePositions() {
+        val file = myFixture.configureByText("positions.txt", "one\n😀symbol\n").virtualFile
+        assertEquals(6, SemanticPosition.from(file, 2, 3)?.offset)
+        assertNull(SemanticPosition.from(file, 2, 0))
+        assertNull(SemanticPosition.from(file, 2, Int.MAX_VALUE))
+        assertNull(SemanticPosition.from(file, Int.MAX_VALUE, 1))
     }
 
     // The field `handler` is not the class `Handler`.

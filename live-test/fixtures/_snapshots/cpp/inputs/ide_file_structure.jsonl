@@ -1,0 +1,4 @@
+{"id":"file-structure-CMakeLists","tool":"ide_file_structure","params":{"file":"CMakeLists.txt"}}
+{"id":"file-structure-rectangle","tool":"ide_file_structure","params":{"file":"rectangle.c"}}
+{"id":"file-structure-rectangle-alphabetical","tool":"ide_file_structure","params":{"file":"rectangle.c","sort":"alphabetical"}}
+{"id":"file-structure-square","tool":"ide_file_structure","params":{"file":"square.cpp"}}

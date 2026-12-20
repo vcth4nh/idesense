@@ -1,0 +1,14 @@
+// The Plugin Verifier ignores each problem that a line of this file matches (build.gradle.kts,
+// pluginVerification.ignoredProblemsFile; verifier option -ignored-problems). A line is a regular
+// expression that must match all of the short description of the problem, without regard to case.
+// The short description is the line after "#" in the verifier output. It names the missing member,
+// not the class that refers to it. The verifier cuts a line at each colon (the form is
+// [<plugin id>[:<plugin version>]:]<expression>), so an expression writes a colon as \x3A.
+// The format has no field for the IDE build: a line applies to each IDE that the verifier checks.
+
+// The clion-radler plugin 253.28294.334 (for IU-253) has RadInspection.Companion.runBackendSession
+// without the DaemonKind parameter, so the call in NovaFileDiagnostics.analyze is unresolved there.
+// NovaFileDiagnostics does not run below baseline 262: below FIRST_NOVA_BASELINE
+// (BackendAdapterExtension.kt), BackendAdapterExtension.forLanguage gives no Nova adapter.
+// Remove this line when pluginSinceBuild is 262 or higher.
+Invocation of unresolved method com\.intellij\.clion\.radler\.core\.inspections\.RadInspection\.Companion\.runBackendSession\$default\(RadInspection\.Companion, Lifetime, Project, int, IssueGroup, DaemonKind, List, Continuation, int, Object\) \x3A Object

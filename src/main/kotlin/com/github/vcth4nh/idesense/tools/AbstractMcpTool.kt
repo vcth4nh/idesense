@@ -6,6 +6,14 @@ import com.github.vcth4nh.idesense.constants.toArgumentFailure
 import com.github.vcth4nh.idesense.exceptions.IndexNotReadyException
 import com.github.vcth4nh.idesense.handlers.BuiltInSearchScope
 import com.github.vcth4nh.idesense.handlers.BuiltInSearchScopeResolver
+import com.github.vcth4nh.idesense.handlers.DefinitionProvider
+import com.github.vcth4nh.idesense.handlers.PopupSearchLock
+import com.github.vcth4nh.idesense.handlers.PopupSearchNotReadyException
+import com.github.vcth4nh.idesense.handlers.PositionUsagesProvider
+import com.github.vcth4nh.idesense.handlers.SearchItemProvider
+import com.github.vcth4nh.idesense.handlers.SymbolExplanationProvider
+import com.github.vcth4nh.idesense.handlers.displayLanguageName
+import com.github.vcth4nh.idesense.handlers.popupSearchLock
 import com.github.vcth4nh.idesense.server.PaginationService
 import com.github.vcth4nh.idesense.server.ProjectResolver
 import com.github.vcth4nh.idesense.server.McpErrors
@@ -13,6 +21,8 @@ import com.github.vcth4nh.idesense.server.StructuredToolResult
 import com.github.vcth4nh.idesense.server.models.ContentBlock
 import com.github.vcth4nh.idesense.server.models.ToolCallResult
 import com.github.vcth4nh.idesense.settings.McpSettings
+import com.github.vcth4nh.idesense.tools.intelligence.ClosedFileDiagnosticsProvider
+import com.github.vcth4nh.idesense.tools.navigation.structure.DeferredStructureProvider
 import com.github.vcth4nh.idesense.tools.schema.Violation
 import com.github.vcth4nh.idesense.util.ClassResolver
 import com.github.vcth4nh.idesense.util.ProjectUtils
@@ -310,6 +320,9 @@ abstract class AbstractMcpTool : McpTool {
          */
         val waitedNanos = AtomicLong()
 
+        /** The waits of this call for the engine of the popup items, in total ([waitForSearchEngine]). */
+        val searchEngineWaitedNanos = AtomicLong()
+
         /**
          * Runs [action] in a smart read action of [project]. A watchdog adds up the time before each
          * run of the block: the wait for smart mode, and the wait after a write action interrupted
@@ -374,6 +387,21 @@ abstract class AbstractMcpTool : McpTool {
         @Volatile
         internal var indexWaitLimitMs = INDEX_WAIT_LIMIT_MS
 
+        /**
+         * The longest time that the popup searches of one call wait for the engine of their items,
+         * in total. With the wait for smart mode ([INDEX_WAIT_LIMIT_MS]) and the search, the call
+         * stays below the 60 second request limit that Claude Code has by default.
+         */
+        const val SEARCH_ENGINE_WAIT_LIMIT_MS = 30_000L
+
+        /** [SEARCH_ENGINE_WAIT_LIMIT_MS]; a test can make it shorter. */
+        @TestOnly
+        @Volatile
+        internal var searchEngineWaitLimitMs = SEARCH_ENGINE_WAIT_LIMIT_MS
+
+        /** The poll interval of the wait for the engine of the popup items. */
+        private const val SEARCH_ENGINE_POLL_MS = 100L
+
         private const val IN_BLOCK = Long.MIN_VALUE
 
         private const val WATCHDOG_MIN_DELAY_MS = 10L
@@ -387,6 +415,38 @@ abstract class AbstractMcpTool : McpTool {
         private const val INDEX_WAIT_LIMIT_MESSAGE =
             "The call waited ${INDEX_WAIT_LIMIT_MS / 1000} seconds for access to the IDE indexes. " +
                 "A file scan can delay this call even when ide_index_status shows isDumbMode: false. Try again later."
+
+        /**
+         * Waits with no read lock until the engine of the popup items of [project] is ready, when the
+         * IDE has such an engine ([PopupSearchLock]). A request by position to the C/C++ engine of
+         * CLion Nova reads the same symbols (`NovaBackend`), and before the end of the load it gave a
+         * part of the usages. The wait counts in the waits of the call ([waitForSearchEngine]).
+         */
+        internal suspend fun waitForSearchEngine(project: Project) {
+            val session = popupSearchLock(project) ?: return
+            waitForSearchEngine(session, currentCoroutineContext()[IndexAccess]?.searchEngineWaitedNanos ?: AtomicLong())
+        }
+
+        /**
+         * Waits until the engine of [session] is ready. In CLion Nova the C/C++ symbols load after the
+         * end of dumb mode, and a search before the end gives no items or only a part of them. [waited]
+         * holds the waits of the call; when it comes to [searchEngineWaitLimitMs], this function throws
+         * [IndexNotReadyException].
+         */
+        private suspend fun waitForSearchEngine(session: PopupSearchLock, waited: AtomicLong) {
+            val limit = TimeUnit.MILLISECONDS.toNanos(searchEngineWaitLimitMs)
+            var start = System.nanoTime()
+            while (!session.engineReady) {
+                val now = System.nanoTime()
+                val total = waited.addAndGet(now - start)
+                start = now
+                if (total >= limit) {
+                    throw IndexNotReadyException(session.engineNotReadyMessage(SEARCH_ENGINE_WAIT_LIMIT_MS / 1000))
+                }
+                delay(TimeUnit.NANOSECONDS.toMillis(limit - total).coerceIn(1, SEARCH_ENGINE_POLL_MS))
+            }
+            waited.addAndGet(System.nanoTime() - start)
+        }
     }
 
     /**
@@ -458,17 +518,28 @@ abstract class AbstractMcpTool : McpTool {
      * In a call with a cursor, which has no [requireSmartMode] check, the first such read action
      * makes the check: in dumb mode it throws [IndexNotReadyException] at once.
      *
+     * When a popup search in [action] finds the engine of its items not ready, this function waits
+     * with no read lock and then runs [action] again ([waitForSearchEngine]).
+     *
      * @param action The action to execute
      * @return The result of the action
      */
     protected suspend fun <T> suspendingReadAction(action: () -> T): T {
         val access = currentCoroutineContext()[IndexAccess]
-        val project = access?.project ?: return platformReadAction { action() }
-        if (!access.checked) {
+        val project = access?.project
+        if (access != null && project != null && !access.checked) {
             if (DumbService.isDumb(project)) throw IndexNotReadyException(ErrorMessages.INDEX_NOT_READY)
             access.checked = true
         }
-        return access.smartRead(project, action)
+        val searchEngineWaitedNanos = access?.searchEngineWaitedNanos ?: AtomicLong()
+        while (true) {
+            try {
+                if (access == null || project == null) return platformReadAction { action() }
+                return access.smartRead(project, action)
+            } catch (e: PopupSearchNotReadyException) {
+                waitForSearchEngine(e.session, searchEngineWaitedNanos)
+            }
+        }
     }
 
     /**
@@ -893,6 +964,22 @@ abstract class AbstractMcpTool : McpTool {
         val column = arguments[ParamNames.COLUMN]?.jsonPrimitive?.intOrNull ?: return ""
         val file = element.containingFile ?: return ""
         return PsiUtils.namedElementsOnLine(file, line, column, hasValue)
+    }
+
+    /**
+     * The error text of a tool with no backend adapter for [file], when a backend adapter of another
+     * tool serves the language of [file] (C/C++ in CLion Nova): the PSI of such a file holds no
+     * declarations for the platform API of the tool. Null for a file of another language.
+     */
+    @RequiresReadLock
+    protected fun noLanguageSupportMessage(file: PsiFile?): String? {
+        val language = file?.language ?: return null
+        val adapters = listOf(
+            SearchItemProvider.EP, DefinitionProvider.EP, PositionUsagesProvider.EP, SymbolExplanationProvider.EP,
+            DeferredStructureProvider.EP, ClosedFileDiagnosticsProvider.EP,
+        )
+        if (adapters.none { it.forLanguage(language) != null }) return null
+        return ErrorMessages.noLanguageSupport(name, displayLanguageName(language.id, language.displayName))
     }
 
     /**

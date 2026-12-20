@@ -1,0 +1,6 @@
+{"id":"def-Instrument.reading-dependent","tool":"ide_find_definition","params":{"column":23,"file":"dependent.cpp","line":18}}
+{"id":"def-inner.h-include","tool":"ide_find_definition","params":{"column":15,"file":"include_path.cpp","line":2}}
+{"id":"def-sub-include-folder","tool":"ide_find_definition","params":{"column":11,"file":"include_path.cpp","line":2}}
+{"id":"definition-C-field-width","tool":"ide_find_definition","params":{"column":23,"file":"rectangle.c","line":8}}
+{"id":"definition-Square.area-call","tool":"ide_find_definition","params":{"column":26,"file":"square.cpp","line":15}}
+{"id":"definition-header-overload","tool":"ide_find_definition","params":{"column":14,"file":"overloads.hpp","line":8}}

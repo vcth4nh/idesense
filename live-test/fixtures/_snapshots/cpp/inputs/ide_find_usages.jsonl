@@ -1,0 +1,6 @@
+{"id":"usage-Base.value-virtual","tool":"ide_find_usages","params":{"column":17,"file":"virtual.cpp","line":3,"scope":"project_files"}}
+{"id":"usage-Child.value-virtual","tool":"ide_find_usages","params":{"column":9,"file":"virtual.cpp","line":6,"scope":"project_files"}}
+{"id":"usage-Rectangle.width","tool":"ide_find_usages","params":{"column":9,"file":"rectangle.c","line":3,"scope":"project_files"}}
+{"id":"usage-Square-bysymbol","tool":"ide_find_usages","params":{"scope":"project_files","symbol":"Square"}}
+{"id":"usage-Square.area-bysymbol","tool":"ide_find_usages","params":{"scope":"project_files","symbol":"Square::area"}}
+{"id":"usage-scale_value-overload-chooser","tool":"ide_find_usages","params":{"column":9,"file":"overloads.hpp","line":12,"scope":"project_files"}}

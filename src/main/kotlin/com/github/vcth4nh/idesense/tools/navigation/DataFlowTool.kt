@@ -310,6 +310,7 @@ class DataFlowTool : AbstractMcpTool() {
             return Outcome.Failed(createErrorResult(it.message ?: ErrorMessages.COULD_NOT_RESOLVE_SYMBOL))
         }
         val file = leaf.containingFile
+        noLanguageSupportMessage(file)?.let { return Outcome.Failed(createErrorResult(it)) }
         val provider = providerOf(file) ?: return noProviderError(file)
         val document = PsiDocumentManager.getInstance(project).getDocument(file)
         val noTarget = {
@@ -360,6 +361,7 @@ class DataFlowTool : AbstractMcpTool() {
                     )
                 )
             )
+            is SymbolResolution.SearchLocation -> return Outcome.Failed(createErrorResult(ErrorMessages.noLanguageSupport(name, resolution.language)))
             SymbolResolution.NotFound -> return Outcome.Failed(
                 createErrorResult(ErrorMessages.symbolNotFound(symbol))
             )

@@ -119,6 +119,7 @@ class SymbolAnchorMemberTest : BasePlatformTestCase() {
             is SymbolResolution.Resolved -> "Resolved ${describe(resolution.element)}"
             is SymbolResolution.Ambiguous ->
                 "Ambiguous " + resolution.candidates.map { "${it.kind} ${it.qualifiedName} line ${it.line}" }.sorted()
+            is SymbolResolution.SearchLocation -> "SearchLocation ${resolution.language}"
             SymbolResolution.NotFound -> "NotFound"
         }
     }

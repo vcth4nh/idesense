@@ -1,0 +1,6 @@
+{"id":"def-Instrument.reading-dependent","result":{"definitions":[{"column":9,"enclosingScope":null,"file":"dependent.cpp","kind":"METHOD","line":5,"name":"reading","qualifiedName":"Dial::reading"},{"column":9,"enclosingScope":null,"file":"dependent.cpp","kind":"METHOD","line":9,"name":"reading","qualifiedName":"Gauge::reading"}]}}
+{"id":"def-inner.h-include","result":{"definitions":[{"column":1,"enclosingScope":null,"file":"sub/inner.h","kind":"FILE","line":1,"name":"inner.h","qualifiedName":null}]}}
+{"id":"def-sub-include-folder","result":{"error":"tool_error","message":"Could not resolve symbol definition"}}
+{"id":"definition-C-field-width","result":{"definitions":[{"column":9,"enclosingScope":null,"file":"rectangle.c","kind":"FIELD","line":3,"name":"width","qualifiedName":"Rectangle::width"}]}}
+{"id":"definition-Square.area-call","result":{"definitions":[{"column":9,"enclosingScope":null,"file":"square.cpp","kind":"METHOD","line":6,"name":"area","qualifiedName":"Square::area"}]}}
+{"id":"definition-header-overload","result":{"definitions":[{"column":6,"enclosingScope":null,"file":"overloads.cpp","kind":"FUNCTION","line":8,"name":"scale_value","qualifiedName":"scale_value"}]}}

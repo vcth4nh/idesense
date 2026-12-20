@@ -34,6 +34,7 @@ object HtmlToText {
             .replace("&quot;", "\"")
             .replace("&apos;", "'")
             .replace("&nbsp;", " ")
+            .replace("&mdash;", "—")
             .replace("&amp;", "&")
     }
 }

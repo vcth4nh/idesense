@@ -30,16 +30,16 @@ internal object SymbolDataConverter {
     ): SymbolData? {
         val element = elementOf(item) ?: return null
         val targetElement = element.navigationElement ?: element
-        val language = getLanguageName(targetElement)
 
         // Apply language filter if specified (case-insensitive — the tool's `language`
         // parameter is user-facing and may be "kotlin", "Kotlin", "KOTLIN", etc.)
-        if (languageFilter != null && languageFilter.none { it.equals(language, ignoreCase = true) }) {
+        if (languageFilter != null && languageFilter.none { matchesSearchLanguage(targetElement, it) }) {
             return null
         }
 
         val file = targetElement.containingFile?.virtualFile ?: return null
         if (!scope.contains(file)) return null
+        SearchItemProvider.forItem(element)?.match(element)?.let { return it }
         val relativePath = ProjectUtils.getToolFilePath(project, file)
 
         val (namedElement, name) = named(element, targetElement) ?: return null
@@ -61,7 +61,10 @@ internal object SymbolDataConverter {
 
     /** The name that [convert] gives for [item], with no other work. Null when it has none. */
     fun nameOf(item: NavigationItem): String? =
-        elementOf(item)?.let { named(it, it.navigationElement ?: it)?.second }
+        elementOf(item)?.let { element ->
+            SearchItemProvider.forItem(element)?.shortName(element)
+                ?: named(element, element.navigationElement ?: element)?.second
+        }
 
     private fun elementOf(item: NavigationItem): PsiElement? = when (item) {
         is PsiElement -> item
@@ -99,20 +102,6 @@ internal object SymbolDataConverter {
             } catch (e: Exception) {
                 null
             }
-        }
-    }
-
-    private fun getLanguageName(element: PsiElement): String {
-        return when (element.language.id) {
-            "JAVA" -> "Java"
-            "kotlin" -> "Kotlin"
-            "Python" -> "Python"
-            "JavaScript", "ECMAScript 6", "JSX Harmony" -> "JavaScript"
-            "TypeScript", "TypeScript JSX" -> "TypeScript"
-            "go" -> "Go"
-            "PHP" -> "PHP"
-            "Rust" -> "Rust"
-            else -> element.language.displayName
         }
     }
 
