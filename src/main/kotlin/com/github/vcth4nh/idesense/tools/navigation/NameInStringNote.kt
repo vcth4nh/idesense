@@ -86,8 +86,8 @@ internal object NameInStringNote {
      * nearest parent of that token with an `ElementManipulator`. Its value is the value text of the
      * manipulator ([ElementManipulators.getValueText]). The note lists the literals that are the value
      * of a named declaration first, then the others, each part in the fixed order, as
-     * `path:line:column`; a literal of another file gets `file name, library`, as in
-     * [BaseDeclarationsNote].
+     * `path:line:column`; a literal of another file gets `file name (library)`, with no path,
+     * as the base declarations of [BaseDeclarationsNote].
      */
     fun find(project: Project, target: PsiElement, scope: GlobalSearchScope, usageKeys: Set<String>): String? {
         if (!ClassLikePsi.isMethodLike(target) || ClassLikePsi.isKotlinConstructor(target) ||
@@ -121,7 +121,7 @@ internal object NameInStringNote {
                     val start = literal.textRange.startOffset
                     val valueStart = start + ElementManipulators.getValueTextRange(literal).startOffset
                     if ("${candidate.path}:${document.getLineNumber(valueStart) + 1}" in usageLines) continue
-                    val location = if (candidate.inProject) positionKey(candidate.path, document, start) else "${candidate.printed}, library"
+                    val location = if (candidate.inProject) positionKey(candidate.path, document, start) else "${candidate.printed} (library)"
                     found += NameLiteralRef(location, holderOf(literal)?.let(FindUsagesTool::declarationName))
                     if (found.size == COUNT_LIMIT) break
                 }

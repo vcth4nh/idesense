@@ -939,7 +939,7 @@ Its KDoc has the detail and the bytecode citations. The summary:
   found, the note lists `MAX_LISTED` (3): the values of a declaration first, then the others,
   each part in the fixed order. So the next step can name a declaration whenever the search found
   one. A literal of another file gets
-  `<file name>, library`, as in `BaseDeclarationsNote`, so that no path of the machine is in the
+  `<file name> (library)`, with no path as in `BaseDeclarationsNote`, so that no path of the machine is in the
   text. The count is exact only when the search took each candidate and found fewer than
   `COUNT_LIMIT` literals; else the note starts with `At least`. With no literal in the files that
   it parsed, there is no note. Thus two equal calls give the same note. The bound comes from a
