@@ -105,4 +105,32 @@ class NameInStringNoteUnitTest : TestCase() {
             NameInStringNote.build("get", literals, count, complete = false)
         )
     }
+
+    // The text check before the parse: the name with a string delimiter directly on each side.
+    fun testTheTextCheckTakesTheNameBetweenDelimiters() {
+        for (text in listOf(
+            "\$a = 'canAccess';",
+            "String a = \"canAccess\";",
+            "const a = `canAccess`;",
+            "a = \"\"\"canAccess\"\"\"",
+            "let a = r#\"canAccess\"#;",
+            "x(\"canShare\", \"canAccess\")"
+        )) {
+            assertTrue(text, NameInStringNote.hasDelimitedName(text, "canAccess"))
+        }
+    }
+
+    fun testTheTextCheckSkipsTheNameWithNoDelimiterOnASide() {
+        for (text in listOf(
+            "String a = \"canAccess,album\";",
+            "policy.canAccess(user);",
+            "// canAccess",
+            "\"canAccess",
+            "canAccess\"",
+            "\$a = <<<EOT\ncanAccess\nEOT;",
+            "\"canAccessAll\" \"xcanAccess\""
+        )) {
+            assertFalse(text, NameInStringNote.hasDelimitedName(text, "canAccess"))
+        }
+    }
 }

@@ -297,24 +297,24 @@ class FindUsagesNameInStringNoteTest : BasePlatformTestCase() {
         )
     }
 
-    // The note lists the first literals in the order of the paths, not the order in which the
-    // files were made, and not the literals of a declaration first.
-    fun testTheListedPlacesFollowThePathOrder() {
+    // The note lists the literals that are the value of a declaration first, then the others,
+    // each part in the order of the paths, not in the order in which the files were made.
+    fun testTheListedPlacesPutTheValuesOfDeclarationsFirst() {
         myFixture.addFileToProject("order/Probe.java", "package order;\n\nclass Probe {\n    void probe() {}\n}\n")
         myFixture.addFileToProject("order/z/Z.java", "package order.z;\n\nclass Z {\n    static final String P = \"probe\";\n}\n")
+        myFixture.addFileToProject("order/x/X.java", "package order.x;\n\nclass X {\n    String p() { return \"probe\"; }\n}\n")
         myFixture.addFileToProject("order/m/M.java", "package order.m;\n\nclass M {\n    String p() { return \"probe\"; }\n}\n")
         myFixture.addFileToProject("order/a/A.java", "package order.a;\n\nclass A {\n    String p() { return \"probe\"; }\n}\n")
         IndexingTestUtil.waitUntilIndexesAreReady(project)
 
-        assertEquals(
-            listOf(
-                "3 string literals in the search scope hold exactly the name 'probe': " +
-                    "order/a/A.java:4:25, order/m/M.java:4:25, order/z/Z.java:4:29 (the value of order.z.Z#P). " +
-                    "Code can call 'probe' through such a string $callSentence " +
-                    "ide_find_usages on order.z.Z#P shows where its string goes."
-            ),
-            findUsagesOf("order.Probe#probe").notes
+        val expected = listOf(
+            "4 string literals in the search scope hold exactly the name 'probe', among them " +
+                "order/z/Z.java:4:29 (the value of order.z.Z#P), order/a/A.java:4:25, order/m/M.java:4:25. " +
+                "Code can call 'probe' through such a string $callSentence " +
+                "ide_find_usages on order.z.Z#P shows where its string goes."
         )
+        assertEquals(expected, findUsagesOf("order.Probe#probe").notes)
+        assertEquals(expected, findUsagesOf("order.Probe#probe").notes)
     }
 
     // Above COUNT_LIMIT, the note lists the first literals in the order of the paths, and two
@@ -338,8 +338,10 @@ class FindUsagesNameInStringNoteTest : BasePlatformTestCase() {
         assertEquals(expected, findUsagesOf("same.Clock#tick").notes)
     }
 
-    // The search examines at most FILE_LIMIT files, in the order of the paths. A literal in a file
-    // after the limit does not count: the count is "at least", and with no literal there is no note.
+    // The search parses at most FILE_LIMIT files, in the order of the paths. Here each file has the
+    // name between quotes in a comment, so the text check lets it through to the parse. A literal in
+    // a file after the limit does not count: the count is "at least", and with no literal there is
+    // no note.
     fun testTheFileLimit() {
         myFixture.addFileToProject("limits/Target.java", "package limits;\n\nclass Target {\n    void alpha() {}\n    void beta() {}\n}\n")
         for (n in 0..FILE_LIMIT) {
@@ -348,7 +350,8 @@ class FindUsagesNameInStringNoteTest : BasePlatformTestCase() {
             val beta = if (n == FILE_LIMIT) "beta" else "beta x"
             myFixture.addFileToProject(
                 "limit/$dir/F.java",
-                "package limit.$dir;\n\nclass F {\n    String a() { return \"$alpha\"; }\n    String b() { return \"$beta\"; }\n}\n"
+                "package limit.$dir;\n\nclass F {\n    String a() { return \"$alpha\"; }\n    String b() { return \"$beta\"; }\n" +
+                    "    // \"alpha\" \"beta\"\n}\n"
             )
         }
         IndexingTestUtil.waitUntilIndexesAreReady(project)
@@ -362,5 +365,27 @@ class FindUsagesNameInStringNoteTest : BasePlatformTestCase() {
             findUsagesOf("limits.Target#alpha").notes
         )
         assertNull(findUsagesOf("limits.Target#beta").notes)
+    }
+
+    // A file that has the name only inside a longer string fails the text check: it is not parsed,
+    // and it does not count toward FILE_LIMIT. Thus a literal after more than FILE_LIMIT such files
+    // still gives the note, with an exact count.
+    fun testAFileWithTheNameOnlyInALongerStringIsNotParsed() {
+        myFixture.addFileToProject("skips/Target.java", "package skips;\n\nclass Target {\n    void skip() {}\n}\n")
+        for (n in 0..FILE_LIMIT + 5) {
+            val dir = "f%04d".format(n)
+            val value = if (n == FILE_LIMIT + 5) "skip" else "skip this"
+            myFixture.addFileToProject("skip/$dir/F.java", "package skip.$dir;\n\nclass F {\n    String a() { return \"$value\"; }\n}\n")
+        }
+        IndexingTestUtil.waitUntilIndexesAreReady(project)
+
+        assertEquals(
+            listOf(
+                "1 string literal in the search scope holds exactly the name 'skip': skip/f%04d/F.java:4:25. ".format(FILE_LIMIT + 5) +
+                    "Code can call 'skip' through this string $callSentence " +
+                    "The code at this position shows where the string goes."
+            ),
+            findUsagesOf("skips.Target#skip").notes
+        )
     }
 }

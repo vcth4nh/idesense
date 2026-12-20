@@ -12,10 +12,11 @@ The changelog of the older project, from before the rebrand to IdeSense, is in
   string literal in a file of its language in the search scope, for example
   `CAN_ACCESS = 'canAccess'` next to the Laravel policy method `canAccess`. Code can call such a
   method through the string, by reflection or through a framework, and the reference search
-  does not find these calls. The note gives the count of the literals, the place of the first 3
-  of them and the declaration whose value each one is, and it says that `ide_find_usages` on
-  that declaration shows where the string goes. The search reads the files in the order of
-  their paths and stops after 100 files or at 20 literals, so two equal calls give the same
+  does not find these calls. The note gives the count of the literals, the place of 3 of them
+  (the values of a declaration first) and the declaration whose value each one is, and it says
+  that `ide_find_usages` on that declaration shows where the string goes. The search parses only the files whose text
+  has the name with a quote, an apostrophe or a backtick on each side, in the order of their
+  paths, and stops after 100 parsed files or at 20 literals, so two equal calls give the same
   note. The rows of the result do not change. The IDE shows no such note: this is a deviation
   on purpose (#425).
 - The `tools/list` response gives each read-only tool the MCP annotation `readOnlyHint: true`. A

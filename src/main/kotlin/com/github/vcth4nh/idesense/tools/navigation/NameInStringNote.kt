@@ -8,9 +8,11 @@ import com.github.vcth4nh.idesense.util.ProjectUtils
 import com.intellij.lang.Language
 import com.intellij.openapi.diagnostic.logger
 import com.intellij.openapi.editor.Document
+import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.fileTypes.LanguageFileType
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.vfs.VfsUtilCore
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.ElementManipulators
 import com.intellij.psi.PsiDocumentManager
@@ -23,6 +25,7 @@ import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.psi.search.PsiSearchHelper
 import com.intellij.psi.search.UsageSearchContext
 import com.intellij.refactoring.util.TextOccurrencesUtilBase
+import java.io.IOException
 
 /** A string literal for the note: its place `path:line:column`, and the printed name of the declaration whose value it is, or null. */
 internal class NameLiteralRef(val location: String, val holder: String?)
@@ -43,10 +46,20 @@ internal object NameInStringNote {
     const val COUNT_LIMIT = 20
 
     /**
-     * The search examines at most this number of files. When it stops here, the note gives the count
-     * as "at least", and with no literal found there is no note.
+     * The search parses at most this number of files; a file that fails the text check
+     * ([hasDelimitedName]) is not parsed, and it does not count. When the search stops here, the note
+     * gives the count as "at least", and with no literal found there is no note.
      */
     const val FILE_LIMIT = 100
+
+    /**
+     * The characters that stand directly before and after the value of a string literal in the
+     * languages of the plugin: the quote, the apostrophe and the backtick. A raw or a triple-quoted
+     * string (`r#"name"#`, `"""name"""`) also has one of them next to its value. A literal whose
+     * value has no such neighbor (a PHP heredoc or nowdoc, a Java text block) does not pass the check,
+     * and it does not count.
+     */
+    private const val DELIMITERS = "\"'`"
 
     /**
      * The note for [target], or null when [target] is no method or function (a Java or a Kotlin
@@ -59,14 +72,18 @@ internal object NameInStringNote {
      * of `PsiSearchHelper.processElementsWithWord`, from the index only), and whose language is a
      * dialect of the root language of [target] (see [isOfLanguage]). They go in a fixed order: the
      * files of the project before the other files, each part by the path that the note prints. The
-     * search examines them one after the other, at most [FILE_LIMIT] files, and it stops at
-     * [COUNT_LIMIT] literals. In a file, a literal is an occurrence of the name at a token that the
-     * parser definition of its language calls a string literal
+     * search takes them one after the other. It reads the text of a file with no parse (the document
+     * when the IDE has one, else the text of the file: [VfsUtilCore.loadText]), and it parses the
+     * file only when the text has the name between two [DELIMITERS] ([hasDelimitedName]). It stops
+     * after [FILE_LIMIT] parsed files or at [COUNT_LIMIT] literals. In a file, a literal is such an
+     * occurrence of the name at a token that the parser definition of its language calls a string
+     * literal
      * ([TextOccurrencesUtilBase.isStringLiteralElement], as for Rename with "Search in comments and
      * strings": `TextOccurrencesUtilBase.processUsagesInStringsAndComments`, IU-263.7307.200), or the
      * nearest parent of that token with an `ElementManipulator`. Its value is the value text of the
-     * manipulator ([ElementManipulators.getValueText]). The note lists the first literals in this order,
-     * as `path:line:column`; a literal of another file gets `file name, library`, as in
+     * manipulator ([ElementManipulators.getValueText]). The note lists the literals that are the value
+     * of a named declaration first, then the others, each part in the fixed order, as
+     * `path:line:column`; a literal of another file gets `file name, library`, as in
      * [BaseDeclarationsNote].
      */
     fun find(project: Project, target: PsiElement, scope: GlobalSearchScope, usageKeys: Set<String>): String? {
@@ -87,11 +104,13 @@ internal object NameInStringNote {
                 true
             }
             candidates.sortWith(compareBy<Candidate> { !it.inProject }.thenBy { it.printed }.thenBy { it.file.path })
-            var examined = 0
-            for (candidate in candidates) {
-                if (examined == FILE_LIMIT || found.size == COUNT_LIMIT) break
+            var next = 0
+            var parsed = 0
+            while (next < candidates.size && parsed < FILE_LIMIT && found.size < COUNT_LIMIT) {
                 ProgressManager.checkCanceled()
-                examined++
+                val candidate = candidates[next++]
+                if (!hasDelimitedName(textOf(candidate.file) ?: continue, name)) continue
+                parsed++
                 val psiFile = PsiManager.getInstance(project).findFile(candidate.file) ?: continue
                 val document = PsiDocumentManager.getInstance(project).getDocument(psiFile) ?: continue
                 for (literal in literalsIn(psiFile, name)) {
@@ -104,7 +123,8 @@ internal object NameInStringNote {
                 }
             }
             if (found.isEmpty()) return null
-            return build(name, found, found.size, complete = examined == candidates.size && found.size < COUNT_LIMIT)
+            val complete = next == candidates.size && found.size < COUNT_LIMIT
+            return build(name, found.sortedBy { it.holder == null }, found.size, complete)
         } catch (e: Exception) {
             rethrowIfCancellation(e)
             LOG.warn("The search of string literals with the name $name failed", e)
@@ -155,16 +175,31 @@ internal object NameInStringNote {
     private fun isOfLanguage(file: VirtualFile, root: Language): Boolean =
         (file.fileType as? LanguageFileType)?.language?.isKindOf(root) == true
 
+    /** The text of [file] with no parse: its document when the IDE has one, else the text of the file; null when it cannot be read. */
+    private fun textOf(file: VirtualFile): String? =
+        FileDocumentManager.getInstance().getCachedDocument(file)?.text
+            ?: try {
+                VfsUtilCore.loadText(file)
+            } catch (_: IOException) {
+                null
+            }
+
+    /** True when [text] has [name] with one of the [DELIMITERS] directly before it and one directly after it. */
+    fun hasDelimitedName(text: CharSequence, name: String): Boolean = delimitedOffsets(text, name).any()
+
+    /** The offsets of the occurrences of [name] in [text] that pass the text check, in the order of the text. */
+    private fun delimitedOffsets(text: CharSequence, name: String): Sequence<Int> =
+        generateSequence(text.indexOf(name).takeIf { it >= 0 }) { text.indexOf(name, it + name.length).takeIf { next -> next >= 0 } }
+            .filter { it > 0 && it + name.length < text.length && text[it - 1] in DELIMITERS && text[it + name.length] in DELIMITERS }
+
     /**
      * The string literals in [psiFile] whose value is exactly [name], in the order of the file: for each
-     * occurrence of [name] in the text, the first token from the leaf up that is a string literal, and
-     * its literal ([literalOf]).
+     * occurrence of [name] that passes the text check, the first token from the leaf up that is a
+     * string literal, and its literal ([literalOf]).
      */
     private fun literalsIn(psiFile: PsiFile, name: String): List<PsiElement> {
-        val text = psiFile.viewProvider.contents
         val literals = LinkedHashMap<Int, PsiElement>()
-        var offset = text.indexOf(name)
-        while (offset >= 0) {
+        for (offset in delimitedOffsets(psiFile.viewProvider.contents.toString(), name)) {
             val token = generateSequence(psiFile.findElementAt(offset)) { it.parent }
                 .takeWhile { it !is PsiFile }
                 .firstOrNull { TextOccurrencesUtilBase.isStringLiteralElement(it) }
@@ -172,7 +207,6 @@ internal object NameInStringNote {
                 val literal = literalOf(token)
                 if (ElementManipulators.getValueText(literal) == name) literals.putIfAbsent(literal.textRange.startOffset, literal)
             }
-            offset = text.indexOf(name, offset + name.length)
         }
         return literals.values.toList()
     }
