@@ -30,6 +30,12 @@ when they are absent. The product ignores `.idea` and `vendor` in its own `.giti
   roots). So they are library roots. In 1 of 20 opens of 2026-11-22 the line of the root
   `vendor` folder did not come. The three rows that expect a file below the root `vendor`
   then failed, and the canary rows passed. See "Troubleshooting" in `live-test/README.md`.
+  The line of the root `vendor` folder did not come again in one open of 2026-12-19 (start of
+  PhpStorm at 19:42:18), in a run of all products: only the lines of `tools/.phpstan` and of
+  `build/scripts/phar-set-timestamps` came, 23 s after the start. This time the canary row
+  `canary-def-Differ-into-dependency` answered "Could not resolve symbol definition" for the
+  whole readiness time, and the product stopped with `MISCONFIGURED` after 301 s. In the run of
+  phpunit alone after it, the three lines came, and the product passed.
   In one open of 2026-11-27 the three `IncludePathApplier` lines came, but the canary row
   `canary-def-Timestamps-into-vendored` answered "Could not resolve symbol definition" each
   time: the harness tried the row again for the full time that it gives the canary rows after
@@ -52,13 +58,16 @@ when they are absent. The product ignores `.idea` and `vendor` in its own `.giti
   the next product, 5 minutes after the start and before the health check of that session ran.
   So `idea.log` has no `ProjectIndexableFilesFilterHealthCheck` line for it. The run of phpunit
   alone after it passed.
-  The three opens of 2026-12-11 and 2026-12-19 with the fault were each in a run of all
-  products: 3 of the 5 such runs on these two days had it. No run of phpunit alone on these
-  two days had it. In a run of all products, phpunit is the first PHP product after the Python
-  products. The harness restarts PyCharm, to close the last Python product, and then starts
-  PhpStorm with phpunit: in each of these three opens, PyCharm started 31 s before PhpStorm.
-  A run of phpunit alone restarts only PhpStorm. If the start of PyCharm directly before the
-  start of PhpStorm is a reason for the fault is not established.
+  A fifth open with the fault came on 2026-12-20 (start of PhpStorm at 07:57:48), in a run of
+  all products: the product stopped after 308 s, and the run of phpunit alone after it passed.
+  On 2026-12-11, 2026-12-19 and 2026-12-20, 7 runs of all products ran with the canary gate.
+  In 5 of them phpunit stopped with `MISCONFIGURED`: 4 times with this fault, and 1 time with
+  the absent line of the root `vendor` folder (see above). No run of phpunit alone on these
+  days had one of the two. In a run of all products, phpunit is the first PHP product after
+  the Python products. The harness restarts PyCharm, to close the last Python product, and
+  then starts PhpStorm with phpunit: in each of these 5 opens, PyCharm started 31 or 32 s
+  before PhpStorm. A run of phpunit alone restarts only PhpStorm. If the start of PyCharm
+  directly before the start of PhpStorm is a reason for the two faults is not established.
 - The same fault can also start later in a session (seen on 2026-12-11 with direct calls of the
   canary row `canary-def-Timestamps-into-vendored`). PhpStorm writes the line of
   `ProjectIndexableFilesFilterHealthCheck` 5 minutes after its start. In one session the row

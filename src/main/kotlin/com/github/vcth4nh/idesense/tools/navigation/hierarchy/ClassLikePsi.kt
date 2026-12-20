@@ -155,6 +155,9 @@ internal object ClassLikePsi {
     fun isMethodLike(element: PsiElement): Boolean =
         methodLikeTypes.any { it.isInstance(element) }
 
+    /** True for a Kotlin constructor, primary or secondary. Its kind is the kind of its class, not `CONSTRUCTOR`. */
+    fun isKotlinConstructor(element: PsiElement): Boolean = KT_CONSTRUCTOR?.isInstance(element) == true
+
     fun walkUpToMethodLike(element: PsiElement): PsiElement? {
         var current: PsiElement? = element
         while (current != null) {
