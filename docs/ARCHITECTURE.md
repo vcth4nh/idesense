@@ -53,6 +53,18 @@ repository, and an entry here.
   these usages give almost no information. The PyCharm factory asks no question when the nearest
   super method is in `object`. A note names each skipped method
   (`PythonSuperMethodsProvider.skippedBaseDeclarations`, `SkippedBasesNote`).
+- **Find usages: a note about the string literals with the name of a method.** For a method or a
+  function, a note names the string literals in the search scope whose whole value is the name,
+  and the declaration (a constant, a field, a variable) whose value such a literal is. The IDE
+  has no sign for a call by name through a string. In PhpStorm 2026.3 (PS-263.7307.215), Find
+  Usages of the Laravel policy method `AlbumPolicy::canAccess` of Lychee listed no line of the
+  constant `CAN_ACCESS = 'canAccess'`, with the default options and with the option "Text
+  occurrences", which takes no string of a PHP file. Rename with "Search in comments and
+  strings" listed that line, among comments and other strings. The application calls the method
+  only through the constant (`Gate::check(AlbumPolicy::CAN_ACCESS, ...)`), so the caller of
+  the tool can report that the method has no other callers (#425). The note changes no row.
+  The owner of the repository approved this deviation. See the item "String literals with
+  the name" of [Find Usages](#find-usages) (`NameInStringNote`).
 - **Usage types.** `usageType` is a vocabulary of the plugin (`UsageTypes`), not the usage types of
   the IDE. A usage inside a comment is always `COMMENT`, in each language: this is the rule of the
   platform group "Usage in comments" (`UsageTypeGroupingRule`). The other types come from
@@ -871,12 +883,42 @@ Its KDoc has the detail and the bytecode citations. The summary:
     (`PhpThisOrSelfFilteringRule`, `plugins/php-impl/lib/php.jar`), so the drop mirrors the IDE.
 - **Notes and warnings.** The first page of `ide_find_usages` has `notes` from
   `BaseDeclarationsNote`, `OverridingDeclarationsNote` (both name at most 3 declarations and count
-  the marked usages), `SkippedBasesNote` and `DroppedUsagesNote` ("or more" when the search stopped
-  at its limit). When the factory or a handler stage throws, the search continues with less (the
-  anchor only, no secondary targets, or one target less), and `warnings` says so. A cursor page has
+  the marked usages), `SkippedBasesNote`, `DroppedUsagesNote` ("or more" when the search stopped
+  at its limit) and `NameInStringNote`. When the factory or a handler stage throws, the search
+  continues with less (the anchor only, no secondary targets, or one target less), and `warnings`
+  says so. A cursor page has
   no `notes` and no `warnings`. `ide_explain_symbol` has only the skipped-base and dropped notes,
   counts up to 200 usages, and lists sure code usages first in `topUsages`, then `BASE`, `OVERRIDE`,
   other marks and `COMMENT` (`ExplainSymbolTool.preferSureUsages`).
+- **String literals with the name** (`NameInStringNote`, #425). For a method or a function
+  (`ClassLikePsi.isMethodLike`, not a constructor), `ide_find_usages` searches the string literals
+  in the search scope of the call whose value is exactly the name. The search is the string part
+  of Rename with "Search in comments and strings"
+  (`TextOccurrencesUtilBase.processUsagesInStringsAndComments` in
+  `lib/intellij.platform.analysis.impl.jar`, called by `RenameUtil.processUsages` in
+  `lib/intellij.platform.refactoring.jar`; IU-263.7307.200, source at tag idea/263.7307.200):
+  `PsiSearchHelper.processElementsWithWord` with `UsageSearchContext.IN_STRINGS`, case-sensitive
+  and with no injected PSI, keeps an occurrence at a token that
+  `TextOccurrencesUtilBase.isStringLiteralElement` accepts (the
+  `ParserDefinition.getStringLiteralElements` of the language). The literal is that token or its
+  nearest parent with an `ElementManipulator`, and its value is `ElementManipulators.getValueText`.
+  A literal whose value starts at the position of a usage of the result does not count. The
+  declaration of a literal is its parent, when that parent is a `PsiNamedElement` (no file) whose
+  name is not the literal. The search stops at `COUNT_LIMIT` (20) literals, and the note lists
+  `MAX_LISTED` (3) of them: the literals of a declaration first, then the literals of the
+  project; a literal of another file gets `<file name>, library`, as in `BaseDeclarationsNote`, so
+  that no path of the machine is in the text. The word index gives a word in a
+  string the context `IN_STRINGS` through the words scanner of the language (`ScanningIdIndexer`
+  maps `WordOccurrence.Kind.LITERALS` to it). For PHP, `PhpWordsScanner` gives `LITERALS` for the
+  tokens of `PhpTokenTypes.tsSTRINGS`, the set that `PhpParserDefinition.getStringLiteralElements`
+  returns, and the manipulator of a PHP string gives the text between the quotes
+  (`StringLiteralExpressionImpl.getValueRange`). PS-263.7307.215: `PhpWordsScanner` in
+  `plugins/php-impl/lib/modules/intellij.php.backend.jar`, `PhpParserDefinition` and
+  `StringLiteralExpressionImpl` in `plugins/php-impl/lib/intellij.php.frontback.impl.jar`,
+  `PhpTokenTypes` in `plugins/php-impl/lib/php-openapi.jar`; no plugin of PhpStorm registers an
+  `idIndexer` for PHP, so the index takes the words scanner (`IdTableBuilding.getFileTypeIndexer`).
+  Platform tests cover Java and Kotlin (`FindUsagesNameInStringNoteTest`). `ide_explain_symbol`
+  has no such note.
 - **The anchor of a position.** `ide_find_usages` takes the reference target with the flags of the
   Find Usages action (`PsiUtils.resolveReferenceTarget`). It does not use `resolveTargetElement`,
   whose `GotoDeclarationHandler` step moves a `new Foo()` caret to the constructor and loses usages.
