@@ -254,13 +254,19 @@ internal object NameInStringNote {
      * its name is not [literal]. Else null. A named element with no name identifier is no declaration,
      * for example a Python keyword argument (`name="delete"`, `PyKeywordArgument`):
      * [FindUsagesTool.declarationName] would give it the name of an enclosing declaration, because
-     * `QualifiedNameUtil.getQualifiedName` walks up the parents of such an element.
+     * `QualifiedNameUtil.getQualifiedName` walks up the parents of such an element. A property of a
+     * JavaScript object literal (`{align: "start"}`) is no declaration either: the code reads it
+     * through the object, and ide_find_usages on its name gives no usage.
      */
     internal fun holderOf(literal: PsiElement): PsiElement? {
         val parent = literal.parent as? PsiNameIdentifierOwner ?: return null
         if (parent.nameIdentifier == null || parent is PsiFileSystemItem || parent.name.isNullOrEmpty() ||
-            parent.textOffset in literal.textRange
+            parent.textOffset in literal.textRange || jsObjectLiteralClass?.isInstance(parent.parent) == true
         ) return null
         return parent
+    }
+
+    private val jsObjectLiteralClass: Class<*>? by lazy {
+        try { Class.forName("com.intellij.lang.javascript.psi.JSObjectLiteralExpression") } catch (_: ClassNotFoundException) { null }
     }
 }

@@ -981,7 +981,10 @@ Its KDoc has the detail and the bytecode citations. The summary:
   identifier, for example a Python keyword argument (`PyKeywordArgument`, PY-263.7307.329), is no
   declaration: `QualifiedNameUtil.getQualifiedName` walks up the parents of such an element and
   would print the name of an enclosing function. An owner with a name identifier goes to the
-  providers of the qualified name alone, with no walk. Of the literals that the search
+  providers of the qualified name alone, with no walk. A property of a JavaScript object literal
+  (`{align: "start"}`, a child of a `JSObjectLiteralExpression`) is no declaration either: in
+  WebStorm 2026.3, `ide_find_usages` on the name of such a property gave no usage, because the
+  code reads the property through the object. Of the literals that the search
   found, the note lists `MAX_LISTED` (3): the values of a declaration first, then the others,
   each part in the fixed order. So the next step can name a declaration whenever the search found
   one. A literal of another file gets
