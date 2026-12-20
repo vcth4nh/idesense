@@ -3,6 +3,7 @@ package com.github.vcth4nh.idesense.util
 import com.intellij.codeInsight.TargetElementUtil
 import com.intellij.codeInsight.navigation.actions.GotoDeclarationHandler
 import com.intellij.openapi.diagnostic.logger
+import com.intellij.openapi.editor.impl.ImaginaryEditor
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.roots.OrderEnumerator
 import com.intellij.openapi.util.SystemInfo
@@ -72,24 +73,43 @@ object PsiUtils {
      * (#478, #178). The steps of [resolveTargetElement], with all targets of a step:
      * 1. All targets of the first [GotoDeclarationHandler] with a result, in the order of the handler.
      *    The IDE takes the same list (`fromGTDProviders`, `codeInsight/navigation/impl/gtdProviders.kt`).
-     * 2. The one target of the reference at the position, as in [resolveReferenceTarget]. When the
-     *    reference resolves to no single element, the IDE lists the candidates of the reference
-     *    (`fromTargetEvaluator`, `model/psi/impl/targets.kt`): [TargetElementUtil.getTargetCandidates],
-     *    for example each declaration of a PHP function with two declarations. With no candidate,
-     *    the declaration whose name is at the position, as in step 4 of [resolveReferenceTarget].
+     * 2. The one target of the reference at the position, as in steps 1 to 3 of [resolveReferenceTarget].
+     * 3. When the reference resolves to no single element, the targets of [targetEvaluatorTargets] at
+     *    [offset]: one target element, as for a JavaScript reference with several results
+     *    (`JSTargetElementEvaluator.getElementByReference` picks one), or else each candidate of the
+     *    reference, as for a PHP function with two declarations.
+     * 4. With no target, the declaration whose name is at the position, as in step 4 of
+     *    [resolveReferenceTarget].
      *
-     * The other tools keep the one target of [resolveTargetElement].
+     * [element] is the leaf at [offset] in its file. The other tools keep the one target of
+     * [resolveTargetElement].
      */
-    fun resolveTargetElements(element: PsiElement): List<PsiElement> {
+    fun resolveTargetElements(element: PsiElement, offset: Int): List<PsiElement> {
         val gotoTargets = gotoDeclarationHandlerTargets(element)
             .mapNotNull { PythonDefinitionResolver.refineResolvedTarget(element, it) }
         if (gotoTargets.isNotEmpty()) return gotoTargets
 
         resolveReference(element)?.let { return listOf(it) }
-        val candidates = listOfNotNull(element.reference, findReferenceInParent(element)).firstNotNullOfOrNull { reference ->
-            TargetElementUtil.getInstance().getTargetCandidates(reference).takeIf { it.isNotEmpty() }
+        return targetEvaluatorTargets(element.containingFile, offset).ifEmpty { listOfNotNull(declarationAtName(element)) }
+    }
+
+    /**
+     * The targets that Go to Declaration takes at [offset] when no handler gives a target and no
+     * `PsiSymbolReference` is there (`fromTargetEvaluator`, `model/psi/impl/targets.kt`): the element
+     * of [TargetElementUtil.findTargetElement] with the flags of the IDE, else each candidate of the
+     * reference at [offset] ([TargetElementUtil.getTargetCandidates]). As in the IDE, both run on an
+     * [ImaginaryEditor] of [file] (`mockEditor`, `model/psi/impl/util.kt`).
+     */
+    private fun targetEvaluatorTargets(file: PsiFile, offset: Int): List<PsiElement> {
+        val document = PsiDocumentManager.getInstance(file.project).getDocument(file) ?: return emptyList()
+        val editor = object : ImaginaryEditor(file.project, document) {
+            override fun getVirtualFile(): VirtualFile? = file.virtualFile
         }
-        return candidates?.toList() ?: listOfNotNull(declarationAtName(element))
+        val util = TargetElementUtil.getInstance()
+        val flags = util.allAccepted and TargetElementUtil.ELEMENT_NAME_ACCEPTED.inv() and TargetElementUtil.LOOKUP_ITEM_ACCEPTED.inv()
+        util.findTargetElement(editor, flags, offset)?.let { return listOf(it) }
+        val reference = TargetElementUtil.findReference(editor, offset) ?: return emptyList()
+        return util.getTargetCandidates(reference).toList()
     }
 
     /**

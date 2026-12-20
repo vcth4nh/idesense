@@ -1,6 +1,7 @@
 package com.github.vcth4nh.idesense.tools.navigation
 
 import com.github.vcth4nh.idesense.constants.ErrorMessages
+import com.github.vcth4nh.idesense.constants.ParamNames
 import com.github.vcth4nh.idesense.constants.ToolNames
 import com.github.vcth4nh.idesense.server.models.ToolCallResult
 import com.github.vcth4nh.idesense.tools.AbstractMcpTool
@@ -19,6 +20,8 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiNamedElement
 import com.intellij.psi.search.GlobalSearchScope
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonPrimitive
 
 class FindDefinitionTool : AbstractMcpTool() {
 
@@ -115,7 +118,7 @@ class FindDefinitionTool : AbstractMcpTool() {
 
             // Symbol-based resolution returns the declaration directly (PsiNamedElement).
             // Position-based resolution returns a leaf token: each target of Go to Declaration there.
-            val targets = if (element is PsiNamedElement) listOf(element) else PsiUtils.resolveTargetElements(element)
+            val targets = if (element is PsiNamedElement) listOf(element) else PsiUtils.resolveTargetElements(element, positionOffset(element, arguments))
 
             definitionsResult(targets.map { resolvedElement ->
                 definitionOf(project, resolvedElement).getOrElse {
@@ -123,6 +126,14 @@ class FindDefinitionTool : AbstractMcpTool() {
                 }
             })
         }
+    }
+
+    /** The offset of the position of [arguments] in the file of [leaf], the leaf at that position. */
+    private fun positionOffset(leaf: PsiElement, arguments: JsonObject): Int {
+        val document = PsiDocumentManager.getInstance(leaf.project).getDocument(leaf.containingFile) ?: return leaf.textRange.startOffset
+        val line = arguments.getValue(ParamNames.LINE).jsonPrimitive.int
+        val column = arguments.getValue(ParamNames.COLUMN).jsonPrimitive.int
+        return getOffset(document, line, column) ?: leaf.textRange.startOffset
     }
 
     /** The result of the tool for [definitions]: the list, or the error of a position with no target. */
