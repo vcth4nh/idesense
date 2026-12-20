@@ -36,6 +36,16 @@ class DroppedUsagesNoteUnitTest : TestCase() {
         DroppedUsagesNote.build(mapOf(UsageDrop.PHP_SELF_REFERENCE to 3), cut = true)
     )
 
+    fun testOneCustomUsageWithNoPosition() = assertEquals(
+        listOf("1 usage that a plugin of the IDE adds with no position in a file is not in the list."),
+        DroppedUsagesNote.build(mapOf(UsageDrop.CUSTOM_NO_POSITION to 1), cut = false)
+    )
+
+    fun testCustomUsagesWithNoPositionOfACutSearch() = assertEquals(
+        listOf("2 or more usages that plugins of the IDE add with no position in a file are not in the list."),
+        DroppedUsagesNote.build(mapOf(UsageDrop.CUSTOM_NO_POSITION to 2), cut = true)
+    )
+
     fun testOneNoteForEachKindInTheOrderOfTheMap() = assertEquals(
         listOf(
             "2 references to this class through \$this, self or static inside the class are not in the list.",

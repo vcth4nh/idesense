@@ -1,9 +1,11 @@
 package com.github.vcth4nh.idesense.handlers
 
+import com.github.vcth4nh.idesense.constants.UsageDrop
 import com.github.vcth4nh.idesense.constants.UsageMatch
 import com.github.vcth4nh.idesense.handlers.go.GoFindUsages
 import com.github.vcth4nh.idesense.handlers.javascript.JavaScriptFindUsages
 import com.github.vcth4nh.idesense.handlers.markdown.MarkdownFindUsages
+import com.intellij.find.findUsages.CustomUsageSearcher
 import com.intellij.find.findUsages.FindUsagesHandler
 import com.intellij.find.findUsages.FindUsagesHandlerFactory
 import com.intellij.find.findUsages.FindUsagesHandlerFactory.OperationMode
@@ -15,17 +17,25 @@ import com.intellij.openapi.project.Project
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiPolyVariantReference
 import com.intellij.psi.PsiReference
+import com.intellij.psi.search.EverythingGlobalScope
+import com.intellij.psi.search.ProjectAndLibrariesScope
+import com.intellij.psi.search.ProjectScopeImpl
 import com.intellij.psi.search.SearchScope
 import com.intellij.psi.search.searches.ReferencesSearch
 import com.intellij.usageView.UsageInfo
+import com.intellij.usages.Usage
+import com.intellij.usages.UsageInfo2UsageAdapter
+import com.intellij.usages.rules.PsiElementUsage
 import com.intellij.util.Processor
 import java.util.concurrent.ConcurrentHashMap
 
 /**
  * One usage: the PSI element that holds it, the file offset where the usage text starts, and its
  * mark ([UsageMatch.BASE], [UsageMatch.OVERRIDE] or [UsageMatch.DYNAMIC]). A sure usage has no mark (null).
+ * [anyFile] is true for a usage that the usage view of the IDE lists also when its file is outside
+ * the scope of the search: the collector then lists it with no check of its file.
  */
-internal class UsageHit(val element: PsiElement, val offset: Int, val match: String? = null)
+internal class UsageHit(val element: PsiElement, val offset: Int, val match: String? = null, val anyFile: Boolean = false)
 
 /**
  * The rules of [provider], the provider of the language of [anchor], for each usage: the drop
@@ -45,6 +55,11 @@ internal class UsageRules(
 
     /** True for the first reference of [usageElement] in the search, false for each later reference of the same element. */
     fun isFirstUsageOf(usageElement: PsiElement): Boolean = usageElements.add(usageElement)
+
+    /** Counts a usage of [kind] that has no position in a file: each such usage adds 1 to [dropped]. */
+    fun dropWithoutPosition(kind: String) {
+        if (dropped != null) synchronized(dropped) { dropped.merge(kind, 1, Int::plus) }
+    }
 
     private companion object {
         val LOG = logger<UsageRules>()
@@ -200,6 +215,14 @@ internal object FindUsagesHandlerSearch {
      * When no factory claims a target, or when no mode gives a handler, the search of that
      * target is a plain [ReferencesSearch].
      *
+     * After the search of each element of a handler (each expanded target; [element] or a base
+     * declaration itself on the path of [SuperMethodsProvider.findDirectReferences]), the search
+     * gives the usages of the custom usage searchers for that element ([processCustomUsages]), as
+     * the Find Usages action of the IDE does. This holds for [element] and for each base
+     * declaration, not for an overriding declaration and not for the other overriding
+     * declarations of a base declaration: the IDE runs these searchers only for the primary and
+     * secondary elements of its handler. A target with no handler gets no custom usages.
+     *
      * When the factory or a handler stage throws and is swallowed (see the catches below),
      * a human-readable message is added to [warnings] so callers can surface the
      * partial coverage instead of returning a silently smaller result (#81).
@@ -223,7 +246,7 @@ internal object FindUsagesHandlerSearch {
 
         val directReferences = directReferencesOf(element, scope)
         val directPass: () -> Boolean = if (directReferences != null) {
-            { processDirectReferences(element, directReferences, null, rules, processor) }
+            { processDirectReferences(project, element, directReferences, scope, null, true, rules, processor, warnings) }
         } else {
             val directModes =
                 if (bases.isEmpty()) listOf(OperationMode.USAGES_WITH_DEFAULT_OPTIONS) else listOf(OperationMode.HIGHLIGHT_USAGES)
@@ -237,7 +260,7 @@ internal object FindUsagesHandlerSearch {
                     return
                 }
             }
-            { searchTarget(element, direct, scope, null, rules, processor, warnings) }
+            { searchTarget(element, direct, scope, null, true, rules, processor, warnings) }
         }
 
         val overrides = declarationsOf(provider, element, "findOverridingDeclarations") { it.findOverridingDeclarations(element) }
@@ -250,10 +273,10 @@ internal object FindUsagesHandlerSearch {
             }
         }
         for (target in baseTargets) {
-            if (!searchDeclaration(project, target, scope, UsageMatch.BASE, rules, processor, warnings)) return
+            if (!searchDeclaration(project, target, scope, UsageMatch.BASE, target in bases, rules, processor, warnings)) return
         }
         for (override in overrides) {
-            if (!searchDeclaration(project, override, scope, UsageMatch.OVERRIDE, rules, processor, warnings)) return
+            if (!searchDeclaration(project, override, scope, UsageMatch.OVERRIDE, false, rules, processor, warnings)) return
         }
     }
 
@@ -291,24 +314,28 @@ internal object FindUsagesHandlerSearch {
     /**
      * Searches [target], a base declaration or an overriding declaration of the symbol, with the
      * mark [passMark]: the direct references of the provider of its language first, else its
-     * handler. False when the processor stopped the search.
+     * handler. The custom usage searchers run only when [customUsages] is true. False when the
+     * processor stopped the search.
      */
     private fun searchDeclaration(
         project: Project,
         target: PsiElement,
         scope: SearchScope,
         passMark: String,
+        customUsages: Boolean,
         rules: UsageRules,
         processor: Processor<UsageHit>,
         warnings: MutableCollection<String>?,
     ): Boolean {
         ProgressManager.checkCanceled()
         val references = directReferencesOf(target, scope)
-        if (references != null) return processDirectReferences(target, references, passMark, rules, processor)
+        if (references != null) {
+            return processDirectReferences(project, target, references, scope, passMark, customUsages, rules, processor, warnings)
+        }
         val choice = createHandler(
             project, target, listOf(OperationMode.USAGES_WITH_DEFAULT_OPTIONS, OperationMode.HIGHLIGHT_USAGES)
         )
-        return searchTarget(target, choice, scope, passMark, rules, processor, warnings)
+        return searchTarget(target, choice, scope, passMark, customUsages, rules, processor, warnings)
     }
 
     /**
@@ -389,21 +416,47 @@ internal object FindUsagesHandlerSearch {
 
     /**
      * Gives each reference of [references], the direct references of [target], to [processor] with
-     * the mark [UsageMatch.DYNAMIC] or the mark of [rules] for [passMark]. False when the processor
-     * stopped the search.
+     * the mark [UsageMatch.DYNAMIC] or the mark of [rules] for [passMark]. Then, when
+     * [customUsages] is true, the usages of the custom usage searchers for [target]. Their options
+     * come from the handler of [target] in the mode [OperationMode.HIGHLIGHT_USAGES], which asks no
+     * question. For a method, the Java and PHP factories give in this mode the handler that the
+     * Find Usages action gets for a method with no base method: `new JavaFindUsagesHandler(element,
+     * factory)` in each mode, `new PhpFindUsagesHandler(element, factory)` (build 263.7307). No
+     * handler gives no custom usages; when the factory throws, [warnings] names it. False when the
+     * processor stopped the search.
      */
     private fun processDirectReferences(
+        project: Project,
         target: PsiElement,
         references: Collection<PsiReference>,
+        scope: SearchScope,
         passMark: String?,
+        customUsages: Boolean,
         rules: UsageRules,
         processor: Processor<UsageHit>,
+        warnings: MutableCollection<String>?,
     ): Boolean {
         val targets = listOf(target)
         for (ref in references) {
             if (!processReference(ref, targets, passMark, rules, processor)) return false
         }
-        return true
+        if (!customUsages) return true
+        val choice = createHandler(project, target, listOf(OperationMode.HIGHLIGHT_USAGES))
+        val handler = choice.handler
+        if (handler == null) {
+            val failure = choice.failure
+            if (failure != null && choice.factory != null) {
+                LOG.warn("FindUsagesHandlerFactory ${choice.factory.javaClass.name} threw while creating handler", failure)
+                if (warnings != null) {
+                    val message = "Find-usages handler factory ${warningClassName(choice.factory.javaClass)} threw while creating the handler; " +
+                        "skipped the custom usage searchers — usages may be incomplete."
+                    if (message !in warnings) warnings.add(message)
+                }
+            }
+            return true
+        }
+        val options = customSearchOptions(handler, scope, warnings) ?: return true
+        return processCustomUsages(target, options, passMark, rules, processor, warnings)
     }
 
     /**
@@ -445,13 +498,16 @@ internal object FindUsagesHandlerSearch {
     /**
      * Searches [target] with the handler of [choice] (the path of the languages other than Go)
      * and gives each hit the mark [UsageMatch.DYNAMIC] or the mark of [rules] for [passMark].
-     * False when the processor stopped the search.
+     * When [customUsages] is true and a handler is available, the usages of the custom usage
+     * searchers for each expanded target follow the references of that target. False when the
+     * processor stopped the search.
      */
     private fun searchTarget(
         target: PsiElement,
         choice: HandlerChoice,
         scope: SearchScope,
         passMark: String?,
+        customUsages: Boolean,
         rules: UsageRules,
         processor: Processor<UsageHit>,
         warnings: MutableCollection<String>?,
@@ -474,6 +530,7 @@ internal object FindUsagesHandlerSearch {
         }
 
         val targets = expandedTargets(handler, target, warnings)
+        val customOptions = if (customUsages) customSearchOptions(handler, scope, warnings) else null
         for (expandedTarget in targets) {
             ProgressManager.checkCanceled()
             if (!expandedTarget.isValid) continue
@@ -486,10 +543,13 @@ internal object FindUsagesHandlerSearch {
             } catch (e: Throwable) {
                 LOG.warn("FindUsagesHandler ${handler.javaClass.name} threw on findReferencesToHighlight", e)
                 addStageWarning(warnings, handler, "findReferencesToHighlight", "skipped a search target")
-                continue
+                emptyList()
             }
             for (ref in refs) {
                 if (!processReference(ref, targets, passMark, rules, processor)) return false
+            }
+            if (customOptions != null && !processCustomUsages(expandedTarget, customOptions, passMark, rules, processor, warnings)) {
+                return false
             }
         }
         return true
@@ -614,11 +674,121 @@ internal object FindUsagesHandlerSearch {
                     callerFailure?.let { throw it }
                     LOG.warn("FindUsagesHandler ${handler.javaClass.name} threw on processElementUsages", e)
                     addStageWarning(warnings, handler, "processElementUsages", "skipped a search target")
-                    continue
+                    true
                 }
                 if (!completed) return
+                if (!processCustomUsages(target, passOptions, passMark, rules, processor, warnings)) return
             }
         }
+    }
+
+    /**
+     * The options of the custom usage searchers for the elements of [handler]: a clone of the
+     * options of the handler with [scope] and with no text occurrences, as on the Go path. Null
+     * when the handler throws; [warnings] then names it.
+     */
+    private fun customSearchOptions(
+        handler: FindUsagesHandler,
+        scope: SearchScope,
+        warnings: MutableCollection<String>?,
+    ): FindUsagesOptions? =
+        try {
+            // Never mutate the options object of the handler: a factory can share it with its dialog.
+            handler.findUsagesOptions.clone().also {
+                it.searchScope = scope
+                it.isSearchForTextOccurrences = false
+            }
+        } catch (e: ProcessCanceledException) {
+            throw e
+        } catch (e: LinkageError) {
+            throw e
+        } catch (e: Throwable) {
+            LOG.warn("FindUsagesHandler ${handler.javaClass.name} threw on findUsagesOptions", e)
+            addStageWarning(warnings, handler, "findUsagesOptions", "skipped the custom usage searchers")
+            null
+        }
+
+    /**
+     * Gives the usages of each [CustomUsageSearcher] for [target] to [processor]. The Find Usages
+     * action runs each searcher for each primary and secondary element of the handler, after the
+     * search of the handler for that element, with the options of the search, and gives each
+     * usage to the usage view; it removes no usage that the handler also gave
+     * (`FindUsagesManager.createUsageSearcher`, `lib/intellij.platform.lang.impl.jar`, build
+     * 263.7307). The caller keeps the first hit at a location, so a usage at the location of an
+     * earlier hit gives no new row.
+     *
+     * The location of a usage is the element of a [PsiElementUsage] and [Usage.getNavigationOffset];
+     * a [UsageInfo2UsageAdapter] takes it from its [UsageInfo]. A usage with no valid element in a
+     * file, or with no offset in that file, adds 1 to [UsageDrop.CUSTOM_NO_POSITION] in [rules]. A
+     * usage of which the [UsageInfo] is a dynamic usage has the mark [UsageMatch.DYNAMIC], each
+     * other usage [passMark]. The drop of [rules] applies as on the Go path. For a scope of the
+     * classes that `UsageViewManagerImpl.isInScope` accepts with no check of the file (lines 371-393,
+     * build 263.7307), each hit has [UsageHit.anyFile]: the usage view lists a [PsiElementUsage]
+     * with an element whatever its file is.
+     *
+     * A searcher that throws adds a warning, and the next searcher runs, as in the IDE; a
+     * cancellation leaves the search, and an exception of [processor] goes to the caller. False
+     * when the processor stopped the search: later usages of the searcher then go to no processor.
+     */
+    private fun processCustomUsages(
+        target: PsiElement,
+        options: FindUsagesOptions,
+        passMark: String?,
+        rules: UsageRules,
+        processor: Processor<UsageHit>,
+        warnings: MutableCollection<String>?,
+    ): Boolean {
+        val anyFile = options.searchScope.let { it is ProjectScopeImpl || it is ProjectAndLibrariesScope || it is EverythingGlobalScope }
+        for (searcher in CustomUsageSearcher.EP_NAME.extensionList) {
+            ProgressManager.checkCanceled()
+            var stopped = false
+            var callerFailure: Throwable? = null
+            try {
+                searcher.processElementUsages(target, Processor<Usage> { usage ->
+                    if (stopped) return@Processor false
+                    val hit = customUsageHit(usage, passMark, anyFile, rules) ?: return@Processor true
+                    val more = try {
+                        processor.process(hit)
+                    } catch (e: Throwable) {
+                        callerFailure = e
+                        throw e
+                    }
+                    if (!more) stopped = true
+                    more
+                }, options)
+            } catch (e: ProcessCanceledException) {
+                throw e
+            } catch (e: LinkageError) {
+                throw e
+            } catch (e: Throwable) {
+                callerFailure?.let { throw it }
+                LOG.warn("CustomUsageSearcher ${searcher.javaClass.name} threw", e)
+                if (warnings != null) {
+                    val message = "Custom usage searcher ${warningClassName(searcher.javaClass)} threw " +
+                        "${warningClassName(e.javaClass)}; its remaining usages were skipped — usages may be incomplete."
+                    if (message !in warnings) warnings.add(message)
+                }
+            }
+            if (stopped) return false
+        }
+        return true
+    }
+
+    /**
+     * The hit of [usage], a usage of a custom usage searcher (see [processCustomUsages]). Null
+     * when [rules] drops the usage, and when the usage has no position: then [rules] counts it.
+     */
+    private fun customUsageHit(usage: Usage, passMark: String?, anyFile: Boolean, rules: UsageRules): UsageHit? {
+        val element = (usage as? PsiElementUsage)?.element?.takeIf { it.isValid }
+        val offset = usage.navigationOffset
+        val file = element?.containingFile
+        if (element == null || file == null || file.virtualFile == null || offset !in 0..file.textLength) {
+            rules.dropWithoutPosition(UsageDrop.CUSTOM_NO_POSITION)
+            return null
+        }
+        if (rules.drops(element, offset)) return null
+        val dynamic = (usage as? UsageInfo2UsageAdapter)?.usageInfo?.isDynamicUsage == true
+        return UsageHit(element, offset, if (dynamic) UsageMatch.DYNAMIC else passMark, anyFile)
     }
 
     /**

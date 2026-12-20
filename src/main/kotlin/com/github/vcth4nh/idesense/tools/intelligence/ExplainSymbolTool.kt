@@ -378,7 +378,7 @@ class ExplainSymbolTool : AbstractMcpTool() {
                     val refDocument = refElement.containingFile?.let {
                         PsiDocumentManager.getInstance(project).getDocument(it)
                     }
-                    if (refFile != null && refDocument != null && searchScope.contains(refFile)) {
+                    if (refFile != null && refDocument != null && (hit.anyFile || searchScope.contains(refFile))) {
                         val refLine = refDocument.getLineNumber(hit.offset) + 1
                         val refColumn = hit.offset - refDocument.getLineStartOffset(refLine - 1) + 1
                         val path = getRelativePath(project, refFile)

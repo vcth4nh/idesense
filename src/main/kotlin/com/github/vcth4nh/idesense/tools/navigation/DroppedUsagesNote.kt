@@ -23,6 +23,9 @@ internal object DroppedUsagesNote {
             UsageDrop.PHP_SELF_REFERENCE ->
                 "reference to this class through \$this, self or static inside the class is" to
                     "references to this class through \$this, self or static inside the class are"
+            UsageDrop.CUSTOM_NO_POSITION ->
+                "usage that a plugin of the IDE adds with no position in a file is" to
+                    "usages that plugins of the IDE add with no position in a file are"
             else -> "usage of the kind $kind is" to "usages of the kind $kind are"
         }
         val number = if (cut) "$count or more" else "$count"

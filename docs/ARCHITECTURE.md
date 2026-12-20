@@ -12,7 +12,7 @@ The "verified against" column cites the exact call site so a future reader can r
 
 | Tool | Backing mechanism | verified against |
 |---|---|---|
-| `ide_find_usages` | `SuperMethodsProvider.findDirectReferences` first (Java, Kotlin, PHP), else EP `FindUsagesHandlerFactory.EP_NAME` (Alt+F7 equivalence class), else `ReferencesSearch`; symbol anchor: `SymbolAnchorResolver` | `FindUsagesHandlerSearch.kt` / `FindUsagesTool.kt` / `SuperMethodsProvider.kt` |
+| `ide_find_usages` | `SuperMethodsProvider.findDirectReferences` first (Java, Kotlin, PHP), else EP `FindUsagesHandlerFactory.EP_NAME` (Alt+F7 equivalence class), else `ReferencesSearch`; then EP `CustomUsageSearcher.EP_NAME` for each element of the handler; symbol anchor: `SymbolAnchorResolver` | `FindUsagesHandlerSearch.kt` / `FindUsagesTool.kt` / `SuperMethodsProvider.kt` |
 | `ide_find_definition` | each target of Go to Declaration (Ctrl+B), in the order of the IDE: `PsiUtils.resolveTargetElements` — all targets of the first `GotoDeclarationHandler` with a result, else the target of the reference; when the reference resolves to no single element, the step of the IDE's `fromTargetEvaluator` on an `ImaginaryEditor`: the element of `TargetElementUtil.findTargetElement` with the flags of Go to Declaration, else `TargetElementUtil.getTargetCandidates` of the reference at the position — then `PsiElement.navigationElement` for each target | `FindDefinitionTool.kt` / `PsiUtils.kt` |
 | `ide_find_class` | headless Go-to-Class popup: `PopupFaithfulClassSearch` → `GotoClassModel2` (Ctrl+N) | `FindClassTool.kt` / `PopupFaithfulClassSearch.kt` |
 | `ide_find_file` | EP iteration: `ChooseByNameContributor.FILE_EP_NAME` (Go-to-File, Ctrl+Shift+N) | `FindFileTool.kt` |
@@ -854,6 +854,37 @@ Its KDoc has the detail and the bytecode citations. The summary:
   only that path of GoLand gives the usages through interface methods and in comments. Each other
   handler runs `findReferencesToHighlight`, because `processElementUsages` can assert the EDT there.
   The option clones search no text occurrences.
+- **Custom usage searchers** (#489). The Find Usages action also lists the usages of each extension
+  of `com.intellij.customUsageSearcher`. `FindUsagesManager.createUsageSearcher` runs each searcher
+  for each primary and secondary element of the handler, after the search of the handler for that
+  element, with the options of the search (`lib/intellij.platform.lang.impl.jar`, build 263.7307).
+  The tool runs them at the same point of each path: after the references of each expanded target,
+  after `processElementUsages` of each Go target, and after the direct references of a target. On
+  the path of the direct references, the handler for the options comes in `HIGHLIGHT_USAGES`, which
+  asks no question; when its factory throws, a `warnings` entry names the factory, and the searchers
+  do not run for that target. The options are a clone of the options of the handler with the scope
+  of the call and no text occurrences. The searchers run for the symbol and for each base
+  declaration, with the mark of the pass. They do not run for the targets that the handler of the
+  IDE searches inside its own search: the overriding declarations of the override pass and the other
+  overriding declarations of a base declaration. The IDE removes no usage of a searcher that the
+  handler also gave; the usage view merges the usages of one line by default (`GroupNode.tryMerge`).
+  The collectors keep the first hit at a position. The usage view lists a `PsiElementUsage` with an
+  element also when its file is outside the scope, if the scope is an `EverythingGlobalScope`, a
+  `ProjectScopeImpl` or a `ProjectAndLibrariesScope` (`UsageViewManagerImpl.isInScope`, lines
+  371-393 of `UsageViewManagerImpl.java`, tag `idea/263.7307.200`). The collectors do the same for a
+  usage of a searcher (`UsageHit.anyFile`). `project_files` is `GlobalSearchScope.projectScope`,
+  which `ProjectScopeBuilderImpl.buildProjectScope` makes a `ProjectScopeImpl`;
+  `project_and_libraries` is `GlobalSearchScope.allScope`, which
+  `ProjectScopeBuilderImpl.buildAllScope` makes a subclass of `ProjectAndLibrariesScope`, or an
+  `EverythingGlobalScope` for the default project or a LightEdit project
+  (`lib/intellij.platform.lang.impl.jar`, build 263.7307; in PyCharm, `PyProjectScopeBuilder` gives
+  subclasses of the same two classes). For these two scopes a usage of a searcher in a file outside
+  the scope is a row. `project_production_files` and `project_test_files` are a
+  `DelegatingGlobalSearchScope` of `BuiltInSearchScopeResolver`, so the file check stays for them. A
+  searcher that throws gives a `warnings` entry, and the next searcher runs, as in the IDE. A
+  cancellation and a `LinkageError` leave the search. A usage with no element in a file or with no
+  offset is a left-out usage (`CUSTOM_NO_POSITION`). A target with no handler (the plain
+  `ReferencesSearch`) gets no custom usages: the IDE runs no search for it.
 - **Marks** (`UsageMatch`). `DYNAMIC` comes first, from the rule of the IDE group "Dynamic usages".
   The platform sets the flag in `UsageInfo(PsiReference)` when `multiResolve(false)` is empty or
   `resolve()` is null (`com.intellij.usageView.UsageInfo`, `lib/intellij.platform.core.jar`, build
@@ -873,7 +904,7 @@ Its KDoc has the detail and the bytecode citations. The summary:
   [PRINCIPLES.md](PRINCIPLES.md). The language provider gives the kind of a usage to leave out
   (`SuperMethodsProvider.droppedUsageKind`, a `UsageDrop` value). `FindUsagesHandlerSearch` does
   not give that row to the caller, and it counts each position one time. `ide_explain_symbol`
-  counts the left-out usages in the same way. Two kinds exist:
+  counts the left-out usages in the same way. Three kinds exist:
   - `GO_FIELD_KEY`: a key of a Go composite literal that names a struct field with the same name
     as the type of the query (`certmagic.ACMEIssuer{CA: iss.CA}` for the type `CA`). Find Usages
     of GoLand lists the key as a usage of the type, but the key refers to the field. This is an
@@ -881,6 +912,9 @@ Its KDoc has the detail and the bytecode citations. The summary:
   - `PHP_SELF_REFERENCE`: a reference to a PHP class through `$this`, `self` or `static` inside
     that class (#179). Find Usages of PhpStorm hides these rows by default
     (`PhpThisOrSelfFilteringRule`, `plugins/php-impl/lib/php.jar`), so the drop mirrors the IDE.
+  - `CUSTOM_NO_POSITION`: a usage of a custom usage searcher with no element in a file or with no
+    offset in that file. The search counts each such usage, because it has no position. The
+    search gives this kind, not the provider.
 - **Notes and warnings.** The first page of `ide_find_usages` has `notes` from
   `BaseDeclarationsNote`, `OverridingDeclarationsNote` (both name at most 3 declarations and count
   the marked usages), `SkippedBasesNote`, `DroppedUsagesNote` ("or more" when the search stopped

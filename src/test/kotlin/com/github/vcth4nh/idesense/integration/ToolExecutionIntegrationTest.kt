@@ -380,11 +380,11 @@ class ToolExecutionIntegrationTest : BasePlatformTestCase() {
         val anchorReferences = listOf(referenceAt(baseCall))
         val baseReferences = listOf(referenceAt(derivedCall))
 
-        var handlersCreated = 0
+        val handlerModes = mutableListOf<Boolean>()
         registerFactory(object : FindUsagesHandlerFactory() {
             override fun canFindUsages(element: PsiElement) = element is PsiMethod
             override fun createFindUsagesHandler(element: PsiElement, forHighlightUsages: Boolean): FindUsagesHandler {
-                handlersCreated++
+                handlerModes.add(forHighlightUsages)
                 return object : FindUsagesHandler(element) {
                     override fun getPrimaryElements(): Array<PsiElement> =
                         throw IllegalStateException("test-induced primaryElements failure")
@@ -414,7 +414,11 @@ class ToolExecutionIntegrationTest : BasePlatformTestCase() {
         }
 
         assertTrue("No warning expected: $warnings", warnings.isEmpty())
-        assertEquals("No handler expected", 0, handlersCreated)
+        assertEquals(
+            "Only a handler for highlight usages, for the options of the custom usage searchers of the symbol and its base",
+            listOf(true, true),
+            handlerModes
+        )
         assertEquals(
             "The hits should be the fixed references, the anchor first",
             listOf(baseCall to null, derivedCall to UsageMatch.BASE),

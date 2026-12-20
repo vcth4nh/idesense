@@ -212,7 +212,7 @@ class FindUsagesTool : AbstractMcpTool() {
                     val document = refElement.containingFile?.let {
                         PsiDocumentManager.getInstance(project).getDocument(it)
                     }
-                    if (refFile != null && document != null && searchScope.contains(refFile)) {
+                    if (refFile != null && document != null && (hit.anyFile || searchScope.contains(refFile))) {
                         val lineNumber = document.getLineNumber(hit.offset) + 1
                         val columnNumber = hit.offset -
                             document.getLineStartOffset(lineNumber - 1) + 1
@@ -384,7 +384,7 @@ class FindUsagesTool : AbstractMcpTool() {
                 val document = refElement.containingFile?.let {
                     PsiDocumentManager.getInstance(project).getDocument(it)
                 }
-                if (refFile != null && document != null && searchScope.contains(refFile)) {
+                if (refFile != null && document != null && (hit.anyFile || searchScope.contains(refFile))) {
                     val lineNumber = document.getLineNumber(hit.offset) + 1
                     val columnNumber = hit.offset -
                         document.getLineStartOffset(lineNumber - 1) + 1
