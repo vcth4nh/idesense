@@ -8,18 +8,23 @@ import com.github.vcth4nh.idesense.testutil.JAVA_PROJECT_DESCRIPTOR
 import com.github.vcth4nh.idesense.tools.intelligence.ExplainSymbolTool
 import com.github.vcth4nh.idesense.tools.models.ExplainSymbolResult
 import com.github.vcth4nh.idesense.tools.models.FindUsagesResult
+import com.github.vcth4nh.idesense.util.ProjectUtils
 import com.intellij.find.findUsages.CustomUsageSearcher
+import com.intellij.find.findUsages.FindUsagesHandler
+import com.intellij.find.findUsages.FindUsagesHandlerFactory
 import com.intellij.find.findUsages.FindUsagesOptions
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.extensions.LoadingOrder
 import com.intellij.openapi.fileEditor.FileEditorLocation
 import com.intellij.openapi.progress.ProcessCanceledException
+import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiLiteralExpression
 import com.intellij.psi.PsiManager
 import com.intellij.psi.PsiMember
+import com.intellij.psi.PsiMethod
 import com.intellij.psi.search.searches.ReferencesSearch
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.testFramework.LightProjectDescriptor
@@ -31,6 +36,7 @@ import com.intellij.usages.Usage
 import com.intellij.usages.UsageInfo2UsageAdapter
 import com.intellij.usages.UsagePresentation
 import com.intellij.util.Processor
+import java.nio.file.Files
 import java.nio.file.Path
 import java.util.EnumSet
 import java.util.concurrent.Callable
@@ -138,8 +144,9 @@ class FindUsagesCustomSearcherTest : BasePlatformTestCase() {
     }
 
     // The searcher gets the options of the handler with the scope of the call. A usage in a file
-    // outside that scope is not in the list: the usage view of the IDE lists a usage of a custom
-    // scope only when its file is in the scope (`UsageViewManagerImpl.isInScope`).
+    // outside the production scope is not in the list: for a scope other than the project scope,
+    // the project and libraries scope or the everything scope, the usage view of the IDE lists a
+    // usage only when its file is in the scope (`UsageViewManagerImpl.isInScope`).
     fun testTheSearcherGetsTheScopeOfTheCallAndAUsageOutsideTheScopeIsNotListed() {
         val searcher = LiteralSearcher(file = STORE_TEST)
         register(searcher)
@@ -154,6 +161,36 @@ class FindUsagesCustomSearcherTest : BasePlatformTestCase() {
         assertFalse(options.isSearchForTextOccurrences)
         assertTrue(options.searchScope.contains(file(CLIENT)))
         assertFalse(options.searchScope.contains(file(STORE_TEST)))
+    }
+
+    // For the project scope and the project and libraries scope, the usage view of the IDE lists a
+    // usage with an element also when its file is outside the scope (`UsageViewManagerImpl.isInScope`).
+    fun testAUsageInAFileOutsideTheProjectIsListedForTheProjectScopes() {
+        val outside = outsideFile()
+        register(LiteralSearcher(file = outside.path))
+        val row = "${ProjectUtils.getRelativePath(project, outside)}:4:16"
+
+        assertEquals(listOf(CLIENT_CALL, row), rows(findUsages(OPEN)))
+        assertEquals(listOf(CLIENT_CALL, row), rows(findUsages(withScope(OPEN, "project_and_libraries"))))
+    }
+
+    fun testAUsageInAFileOutsideTheProjectIsNotListedForANarrowerScope() {
+        register(LiteralSearcher(file = outsideFile().path))
+
+        assertEquals(listOf(CLIENT_CALL), rows(findUsages(withScope(OPEN, "project_production_files"))))
+        assertEquals(emptyList<String>(), rows(findUsages(withScope(OPEN, "project_test_files"))))
+    }
+
+    // On the path of the direct references, the options of the searchers come from a handler.
+    // When the factory throws, the searchers do not run, and the result says so.
+    fun testAFactoryThatThrowsOnThePathOfTheDirectReferencesGivesAWarning() {
+        register(LiteralSearcher())
+        FindUsagesHandlerFactory.EP_NAME.getPoint(project).registerExtension(ThrowingFactory(), LoadingOrder.FIRST, testRootDisposable)
+
+        val result = findUsages(OPEN)
+
+        assertEquals(listOf(CLIENT_CALL), rows(result))
+        assertEquals(listOf(FAILED_FACTORY_WARNING), result.warnings)
     }
 
     fun testThePagesCountTheRowsOfACustomSearcher() {
@@ -241,6 +278,13 @@ class FindUsagesCustomSearcherTest : BasePlatformTestCase() {
         }
     }
 
+    /** Claims the method `open` and throws when it creates a handler. */
+    private class ThrowingFactory : FindUsagesHandlerFactory() {
+        override fun canFindUsages(element: PsiElement) = element is PsiMethod && element.name == "open"
+        override fun createFindUsagesHandler(element: PsiElement, forHighlightUsages: Boolean): FindUsagesHandler =
+            throw IllegalStateException("of the test")
+    }
+
     /** A usage with no element and no file. */
     private class NoPositionUsage : Usage {
         override fun getPresentation(): UsagePresentation = throw UnsupportedOperationException()
@@ -252,6 +296,14 @@ class FindUsagesCustomSearcherTest : BasePlatformTestCase() {
         override fun navigate(requestFocus: Boolean) = Unit
         override fun canNavigate() = false
         override fun canNavigateToSource() = false
+    }
+
+    /** A Java file in a temporary folder outside the project base path and outside each root of the project. */
+    private fun outsideFile(): VirtualFile {
+        val dir = FileUtil.createTempDirectory("custom-searcher-outside", null, true).toPath()
+        val path = dir.resolve("Outside.java")
+        Files.writeString(path, OUTSIDE_SOURCE)
+        return LocalFileSystem.getInstance().refreshAndFindFileByNioFile(path)!!
     }
 
     private fun register(searcher: CustomUsageSearcher, order: LoadingOrder = LoadingOrder.FIRST) {
@@ -373,6 +425,17 @@ class FindUsagesCustomSearcherTest : BasePlatformTestCase() {
         val FAILED_SEARCHER_WARNING = "Custom usage searcher FailingSearcher threw IllegalStateException; " +
             "its remaining usages were skipped — usages may be incomplete."
 
+        val FAILED_FACTORY_WARNING = "Find-usages handler factory ThrowingFactory threw while creating the handler; " +
+            "skipped the custom usage searchers — usages may be incomplete."
+
+        val OUTSIDE_SOURCE = """
+            package outside;
+
+            class Outside {
+                String a = "open";
+            }
+        """.trimIndent()
+
         fun withScope(arguments: JsonObject, scope: String) = buildJsonObject {
             arguments.forEach { (key, value) -> put(key, value) }
             put("scope", scope)
@@ -383,7 +446,7 @@ class FindUsagesCustomSearcherTest : BasePlatformTestCase() {
             put("pageSize", pageSize)
         }
 
-        /** The string literal of [path] with the text [value], or null. */
+        /** The string literal of [path] (below the project base path, or absolute) with the text [value], or null. */
         fun literal(context: PsiElement, path: String, value: String): PsiElement? {
             val project = context.project
             val virtualFile = LocalFileSystem.getInstance().findFileByNioFile(Path.of(project.basePath!!).resolve(path)) ?: return null

@@ -241,7 +241,11 @@ Usages, as the Find Usages window lists them. An example is the Laravel plugin o
 method of a policy class, it adds each string literal that names the method in a gate call, such
 as `Gate::allows('canAccess', $album)`. Such a usage has a `usageType` and an `enclosingScope` as
 each other usage. The plugins add usages for the symbol and for each base declaration; a usage
-for a base declaration has `match: BASE`.
+for a base declaration has `match: BASE`. With the scope `project_files` or
+`project_and_libraries`, a usage that a plugin adds is in the list also when its file is outside
+the scope, for example a file of a library, as in the Find Usages window. With
+`project_production_files` or `project_test_files`, it is in the list only when its file is in
+the scope.
 
 **Match:** a usage that is not a sure usage of the symbol has the field `match`:
 - No `match` key - the usage refers to the symbol itself.
@@ -298,7 +302,10 @@ handler factory <Name> threw while creating the handler; searched the references
 element only — usages may be incomplete.` If the usage searcher of a plugin throws, the usages of
 the other searchers stay, and `warnings` has the entry `Custom usage searcher <Name> threw
 <Exception>; its remaining usages were skipped — usages may be incomplete.` If the handler throws
-when it gives its options (`findUsagesOptions`), the plugins add no usages for its elements.
+when it gives its options (`findUsagesOptions`), the plugins add no usages for its elements. If
+the handler factory throws while it creates the handler that gives these options, the plugins add
+no usages for that element, and `warnings` has the entry `Find-usages handler factory <Name> threw
+while creating the handler; skipped the custom usage searchers — usages may be incomplete.`
 `warnings` is `null` when the search ran complete; it is reported on the first page of a fresh
 search.
 

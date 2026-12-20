@@ -17,6 +17,9 @@ import com.intellij.openapi.project.Project
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiPolyVariantReference
 import com.intellij.psi.PsiReference
+import com.intellij.psi.search.EverythingGlobalScope
+import com.intellij.psi.search.ProjectAndLibrariesScope
+import com.intellij.psi.search.ProjectScopeImpl
 import com.intellij.psi.search.SearchScope
 import com.intellij.psi.search.searches.ReferencesSearch
 import com.intellij.usageView.UsageInfo
@@ -29,8 +32,10 @@ import java.util.concurrent.ConcurrentHashMap
 /**
  * One usage: the PSI element that holds it, the file offset where the usage text starts, and its
  * mark ([UsageMatch.BASE], [UsageMatch.OVERRIDE] or [UsageMatch.DYNAMIC]). A sure usage has no mark (null).
+ * [anyFile] is true for a usage that the usage view of the IDE lists also when its file is outside
+ * the scope of the search: the collector then lists it with no check of its file.
  */
-internal class UsageHit(val element: PsiElement, val offset: Int, val match: String? = null)
+internal class UsageHit(val element: PsiElement, val offset: Int, val match: String? = null, val anyFile: Boolean = false)
 
 /**
  * The rules of [provider], the provider of the language of [anchor], for each usage: the drop
@@ -417,7 +422,8 @@ internal object FindUsagesHandlerSearch {
      * question. For a method, the Java and PHP factories give in this mode the handler that the
      * Find Usages action gets for a method with no base method: `new JavaFindUsagesHandler(element,
      * factory)` in each mode, `new PhpFindUsagesHandler(element, factory)` (build 263.7307). No
-     * handler gives no custom usages. False when the processor stopped the search.
+     * handler gives no custom usages; when the factory throws, [warnings] names it. False when the
+     * processor stopped the search.
      */
     private fun processDirectReferences(
         project: Project,
@@ -435,7 +441,20 @@ internal object FindUsagesHandlerSearch {
             if (!processReference(ref, targets, passMark, rules, processor)) return false
         }
         if (!customUsages) return true
-        val handler = createHandler(project, target, listOf(OperationMode.HIGHLIGHT_USAGES)).handler ?: return true
+        val choice = createHandler(project, target, listOf(OperationMode.HIGHLIGHT_USAGES))
+        val handler = choice.handler
+        if (handler == null) {
+            val failure = choice.failure
+            if (failure != null && choice.factory != null) {
+                LOG.warn("FindUsagesHandlerFactory ${choice.factory.javaClass.name} threw while creating handler", failure)
+                if (warnings != null) {
+                    val message = "Find-usages handler factory ${warningClassName(choice.factory.javaClass)} threw while creating the handler; " +
+                        "skipped the custom usage searchers — usages may be incomplete."
+                    if (message !in warnings) warnings.add(message)
+                }
+            }
+            return true
+        }
         val options = customSearchOptions(handler, scope, warnings) ?: return true
         return processCustomUsages(target, options, passMark, rules, processor, warnings)
     }
@@ -702,7 +721,10 @@ internal object FindUsagesHandlerSearch {
      * a [UsageInfo2UsageAdapter] takes it from its [UsageInfo]. A usage with no valid element in a
      * file, or with no offset in that file, adds 1 to [UsageDrop.CUSTOM_NO_POSITION] in [rules]. A
      * usage of which the [UsageInfo] is a dynamic usage has the mark [UsageMatch.DYNAMIC], each
-     * other usage [passMark]. The drop of [rules] applies as on the Go path.
+     * other usage [passMark]. The drop of [rules] applies as on the Go path. For a scope of the
+     * classes that `UsageViewManagerImpl.isInScope` accepts with no check of the file (lines 371-393,
+     * build 263.7307), each hit has [UsageHit.anyFile]: the usage view lists a [PsiElementUsage]
+     * with an element whatever its file is.
      *
      * A searcher that throws adds a warning, and the next searcher runs, as in the IDE; a
      * cancellation leaves the search, and an exception of [processor] goes to the caller. False
@@ -716,6 +738,7 @@ internal object FindUsagesHandlerSearch {
         processor: Processor<UsageHit>,
         warnings: MutableCollection<String>?,
     ): Boolean {
+        val anyFile = options.searchScope.let { it is ProjectScopeImpl || it is ProjectAndLibrariesScope || it is EverythingGlobalScope }
         for (searcher in CustomUsageSearcher.EP_NAME.extensionList) {
             ProgressManager.checkCanceled()
             var stopped = false
@@ -723,7 +746,7 @@ internal object FindUsagesHandlerSearch {
             try {
                 searcher.processElementUsages(target, Processor<Usage> { usage ->
                     if (stopped) return@Processor false
-                    val hit = customUsageHit(usage, passMark, rules) ?: return@Processor true
+                    val hit = customUsageHit(usage, passMark, anyFile, rules) ?: return@Processor true
                     val more = try {
                         processor.process(hit)
                     } catch (e: Throwable) {
@@ -755,7 +778,7 @@ internal object FindUsagesHandlerSearch {
      * The hit of [usage], a usage of a custom usage searcher (see [processCustomUsages]). Null
      * when [rules] drops the usage, and when the usage has no position: then [rules] counts it.
      */
-    private fun customUsageHit(usage: Usage, passMark: String?, rules: UsageRules): UsageHit? {
+    private fun customUsageHit(usage: Usage, passMark: String?, anyFile: Boolean, rules: UsageRules): UsageHit? {
         val element = (usage as? PsiElementUsage)?.element?.takeIf { it.isValid }
         val offset = usage.navigationOffset
         val file = element?.containingFile
@@ -765,7 +788,7 @@ internal object FindUsagesHandlerSearch {
         }
         if (rules.drops(element, offset)) return null
         val dynamic = (usage as? UsageInfo2UsageAdapter)?.usageInfo?.isDynamicUsage == true
-        return UsageHit(element, offset, if (dynamic) UsageMatch.DYNAMIC else passMark)
+        return UsageHit(element, offset, if (dynamic) UsageMatch.DYNAMIC else passMark, anyFile)
     }
 
     /**

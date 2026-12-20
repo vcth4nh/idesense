@@ -842,24 +842,37 @@ Its KDoc has the detail and the bytecode citations. The summary:
   only that path of GoLand gives the usages through interface methods and in comments. Each other
   handler runs `findReferencesToHighlight`, because `processElementUsages` can assert the EDT there.
   The option clones search no text occurrences.
-- **Custom usage searchers** (#489). The Find Usages action also lists the usages of each
-  extension of `com.intellij.customUsageSearcher`. `FindUsagesManager.createUsageSearcher` runs
-  each searcher for each primary and secondary element of the handler, after the search of the
-  handler for that element, with the options of the search (`lib/intellij.platform.lang.impl.jar`,
-  build 263.7307). The tool runs them at the same point of each path: after the references of each
-  expanded target, after `processElementUsages` of each Go target, and after the direct references
-  of a target. On the path of the direct references, the handler for the options comes in
-  `HIGHLIGHT_USAGES`, which asks no question. The options are a clone of the options of the
-  handler with the scope of the call and no text occurrences. The searchers run for the symbol and
-  for each base declaration, with the mark of the pass. They do not run for the targets that the
-  handler of the IDE searches inside its own search: the overriding declarations of the override
-  pass and the other overriding declarations of a base declaration. The IDE removes no usage of a
-  searcher that the handler also gave; the usage view merges the usages of one line by default
-  (`GroupNode.tryMerge`). The collectors keep the first hit at a position. A searcher that throws
-  gives a `warnings` entry, and the next searcher runs, as in the IDE. A cancellation and a
-  `LinkageError` leave the search. A usage with no element in a file or with no offset is a
-  left-out usage (`CUSTOM_NO_POSITION`). A target with no handler (the plain `ReferencesSearch`)
-  gets no custom usages: the IDE runs no search for it.
+- **Custom usage searchers** (#489). The Find Usages action also lists the usages of each extension
+  of `com.intellij.customUsageSearcher`. `FindUsagesManager.createUsageSearcher` runs each searcher
+  for each primary and secondary element of the handler, after the search of the handler for that
+  element, with the options of the search (`lib/intellij.platform.lang.impl.jar`, build 263.7307).
+  The tool runs them at the same point of each path: after the references of each expanded target,
+  after `processElementUsages` of each Go target, and after the direct references of a target. On
+  the path of the direct references, the handler for the options comes in `HIGHLIGHT_USAGES`, which
+  asks no question; when its factory throws, a `warnings` entry names the factory, and the searchers
+  do not run for that target. The options are a clone of the options of the handler with the scope
+  of the call and no text occurrences. The searchers run for the symbol and for each base
+  declaration, with the mark of the pass. They do not run for the targets that the handler of the
+  IDE searches inside its own search: the overriding declarations of the override pass and the other
+  overriding declarations of a base declaration. The IDE removes no usage of a searcher that the
+  handler also gave; the usage view merges the usages of one line by default (`GroupNode.tryMerge`).
+  The collectors keep the first hit at a position. The usage view lists a `PsiElementUsage` with an
+  element also when its file is outside the scope, if the scope is an `EverythingGlobalScope`, a
+  `ProjectScopeImpl` or a `ProjectAndLibrariesScope` (`UsageViewManagerImpl.isInScope`, lines
+  371-393 of `UsageViewManagerImpl.java`, tag `idea/263.7307.200`). The collectors do the same for a
+  usage of a searcher (`UsageHit.anyFile`). `project_files` is `GlobalSearchScope.projectScope`,
+  which `ProjectScopeBuilderImpl.buildProjectScope` makes a `ProjectScopeImpl`;
+  `project_and_libraries` is `GlobalSearchScope.allScope`, which
+  `ProjectScopeBuilderImpl.buildAllScope` makes a subclass of `ProjectAndLibrariesScope`, or an
+  `EverythingGlobalScope` for the default project or a LightEdit project
+  (`lib/intellij.platform.lang.impl.jar`, build 263.7307; in PyCharm, `PyProjectScopeBuilder` gives
+  subclasses of the same two classes). For these two scopes a usage of a searcher in a file outside
+  the scope is a row. `project_production_files` and `project_test_files` are a
+  `DelegatingGlobalSearchScope` of `BuiltInSearchScopeResolver`, so the file check stays for them. A
+  searcher that throws gives a `warnings` entry, and the next searcher runs, as in the IDE. A
+  cancellation and a `LinkageError` leave the search. A usage with no element in a file or with no
+  offset is a left-out usage (`CUSTOM_NO_POSITION`). A target with no handler (the plain
+  `ReferencesSearch`) gets no custom usages: the IDE runs no search for it.
 - **Marks** (`UsageMatch`). `DYNAMIC` comes first, from the rule of the IDE group "Dynamic usages".
   The platform sets the flag in `UsageInfo(PsiReference)` when `multiResolve(false)` is empty or
   `resolve()` is null (`com.intellij.usageView.UsageInfo`, `lib/intellij.platform.core.jar`, build
