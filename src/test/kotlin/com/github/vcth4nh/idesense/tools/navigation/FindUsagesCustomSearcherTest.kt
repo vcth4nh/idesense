@@ -94,7 +94,7 @@ class FindUsagesCustomSearcherTest : BasePlatformTestCase() {
         assertNull("A usage of a custom searcher is a sure usage", custom.match)
         assertEquals("String a = \"open\";", custom.preview)
         assertNull(result.warnings)
-        assertNull(result.notes)
+        assertEquals(emptyList<String>(), otherNotes(result))
     }
 
     // A Java class takes the path of the handler: the searcher runs for each element of the handler.
@@ -228,8 +228,13 @@ class FindUsagesCustomSearcherTest : BasePlatformTestCase() {
         val result = findUsages(OPEN)
 
         assertEquals(listOf(CLIENT_CALL), rows(result))
-        assertEquals(listOf("1 usage that a plugin of the IDE adds with no position in a file is not in the list."), result.notes)
+        assertEquals(listOf("1 usage that a plugin of the IDE adds with no position in a file is not in the list."), otherNotes(result))
     }
+
+    // The sources hold the name of the method as a string literal, so the result can also have the
+    // note about such literals (NameInStringNote). These tests look at the other notes.
+    private fun otherNotes(result: FindUsagesResult): List<String> =
+        result.notes.orEmpty().filterNot { "string literal" in it }
 
     // ide_explain_symbol runs the same search for its usages.
     fun testExplainSymbolCountsAndShowsTheUsageOfACustomSearcher() {
