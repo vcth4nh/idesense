@@ -62,6 +62,10 @@ internal object NameInStringNote {
      */
     private const val DELIMITERS = "\"'`"
 
+    /** The ids of the JavaScript and the HTML language. The plugin has no dependency on their plugins. */
+    private const val JAVASCRIPT = "JavaScript"
+    private const val HTML = "HTML"
+
     /**
      * The note for [target], or null when [target] is no method or function (a Java or a Kotlin
      * constructor is none), or when the search finds no string literal that holds exactly its name. A
@@ -72,9 +76,10 @@ internal object NameInStringNote {
      *
      * The candidates are the files in [scope] whose word index has the name in a string literal
      * ([PsiSearchHelper.processCandidateFilesForText] with [UsageSearchContext.IN_STRINGS]: the files
-     * of `PsiSearchHelper.processElementsWithWord`, from the index only), and whose language is a
-     * dialect of the root language of [target] (see [isOfLanguage]). They go in a fixed order: the
-     * files of the project before the other files, each part by the path that the note prints. The
+     * of `PsiSearchHelper.processElementsWithWord`, from the index only), and whose language can hold
+     * a literal of the root language of [target] (see [isCandidateLanguage]). They go in a fixed
+     * order: the files of the project before the other files, each part by the path that the note
+     * prints. The
      * search takes them one after the other. It reads the text of a file with no parse (the document
      * when the IDE has one, else the text of the file: [VfsUtilCore.loadText]), and it parses the
      * file only when the text has the name between two [DELIMITERS] ([hasDelimitedName]). It stops
@@ -83,7 +88,8 @@ internal object NameInStringNote {
      * literal
      * ([TextOccurrencesUtilBase.isStringLiteralElement], as for Rename with "Search in comments and
      * strings": `TextOccurrencesUtilBase.processUsagesInStringsAndComments`, IU-263.7307.200), or the
-     * nearest parent of that token with an `ElementManipulator`. Its value is the value text of the
+     * nearest parent of that token with an `ElementManipulator`, when the language of the token is a
+     * kind of the root language of [target]. Its value is the value text of the
      * manipulator ([ElementManipulators.getValueText]). The note lists the literals that are the value
      * of a named declaration first, then the others, each part in the fixed order, as
      * `path:line:column`; a literal of another file gets `file name (library)`, with no path,
@@ -100,7 +106,7 @@ internal object NameInStringNote {
         try {
             val candidates = mutableListOf<Candidate>()
             PsiSearchHelper.getInstance(project).processCandidateFilesForText(scope, UsageSearchContext.IN_STRINGS, true, name) { file ->
-                if (isOfLanguage(file, language)) {
+                if (isCandidate(file, language)) {
                     val path = ProjectUtils.getRelativePath(project, file)
                     val inProject = ProjectUtils.isProjectFile(project, file)
                     candidates += Candidate(file, path, inProject, if (inProject) path else file.name)
@@ -117,7 +123,7 @@ internal object NameInStringNote {
                 parsed++
                 val psiFile = PsiManager.getInstance(project).findFile(candidate.file) ?: continue
                 val document = PsiDocumentManager.getInstance(project).getDocument(psiFile) ?: continue
-                for (literal in literalsIn(psiFile, name)) {
+                for (literal in literalsIn(psiFile, name, language)) {
                     val start = literal.textRange.startOffset
                     val valueStart = start + ElementManipulators.getValueTextRange(literal).startOffset
                     if ("${candidate.path}:${document.getLineNumber(valueStart) + 1}" in usageLines) continue
@@ -171,13 +177,25 @@ internal object NameInStringNote {
     private fun rootOf(language: Language): Language =
         generateSequence(language) { it.baseLanguage }.last()
 
+    /** True when [file] can hold a literal of [root]: see [isCandidateLanguage]. */
+    private fun isCandidate(file: VirtualFile, root: Language): Boolean {
+        val language = (file.fileType as? LanguageFileType)?.language ?: return false
+        return isCandidateLanguage(languageIds(language), root.id)
+    }
+
+    /** The id of [language], then the ids of its base languages (`Language.getBaseLanguage`). */
+    internal fun languageIds(language: Language): List<String> = generateSequence(language) { it.baseLanguage }.map { it.id }.toList()
+
     /**
-     * True when the language of the file type of [file] is a kind of [root] (`Language.isKindOf`):
-     * [root] itself or one of its dialects. Thus a dialect and its base language count as one language,
-     * and two dialects of one base too (TypeScript and ECMAScript 6 are dialects of JavaScript).
+     * True when a file whose language has the ids [fileLanguageIds] ([languageIds]) can hold a literal
+     * of the root language [rootId]: its language is a kind of the root (`Language.isKindOf`), so a
+     * dialect and its base language count as one language, and two dialects of one base too
+     * (TypeScript and ECMAScript 6 are dialects of JavaScript). For a JavaScript root, a file whose
+     * language is a kind of HTML counts too (HTML, Vue): its script code is JavaScript in the tree of
+     * the file. For each other root, no HTML file is a candidate.
      */
-    private fun isOfLanguage(file: VirtualFile, root: Language): Boolean =
-        (file.fileType as? LanguageFileType)?.language?.isKindOf(root) == true
+    internal fun isCandidateLanguage(fileLanguageIds: List<String>, rootId: String): Boolean =
+        rootId in fileLanguageIds || rootId == JAVASCRIPT && HTML in fileLanguageIds
 
     /** The text of [file] with no parse: its document when the IDE has one, else the text of the file; null when it cannot be read. */
     private fun textOf(file: VirtualFile): String? =
@@ -197,17 +215,20 @@ internal object NameInStringNote {
             .filter { it > 0 && it + name.length < text.length && text[it - 1] in DELIMITERS && text[it + name.length] in DELIMITERS }
 
     /**
-     * The string literals in [psiFile] whose value is exactly [name], in the order of the file: for each
-     * occurrence of [name] that passes the text check, the first token from the leaf up that is a
-     * string literal, and its literal ([literalOf]).
+     * The string literals of the language [root] in [psiFile] whose value is exactly [name], in the
+     * order of the file: for each occurrence of [name] that passes the text check, the first token from
+     * the leaf up that is a string literal, and its literal ([literalOf]). The language of the token is
+     * the language that [TextOccurrencesUtilBase.isStringLiteralElement] takes (`PsiElement.getLanguage`);
+     * it must be a kind of [root]. Thus the script code of an HTML or a Vue file counts for a
+     * JavaScript method, and no other literal of such a file.
      */
-    private fun literalsIn(psiFile: PsiFile, name: String): List<PsiElement> {
+    private fun literalsIn(psiFile: PsiFile, name: String, root: Language): List<PsiElement> {
         val literals = LinkedHashMap<Int, PsiElement>()
         for (offset in delimitedOffsets(psiFile.viewProvider.contents.toString(), name)) {
             val token = generateSequence(psiFile.findElementAt(offset)) { it.parent }
                 .takeWhile { it !is PsiFile }
                 .firstOrNull { TextOccurrencesUtilBase.isStringLiteralElement(it) }
-            if (token != null) {
+            if (token != null && token.language.isKindOf(root)) {
                 val literal = literalOf(token)
                 if (ElementManipulators.getValueText(literal) == name) literals.putIfAbsent(literal.textRange.startOffset, literal)
             }

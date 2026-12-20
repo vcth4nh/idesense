@@ -175,4 +175,31 @@ class NameInStringNoteUnitTest : TestCase() {
 
         assertNull(NameInStringNote.holderOf(literal))
     }
+
+    // The ids of a language and of its base languages, as NameInStringNote.languageIds gives them
+    // (IU-263.7307.200, WS-263.7307.202: TypeScript has the base JavaScript, Vue the base HTML, HTML
+    // the base XML).
+    private val javaScript = listOf("JavaScript")
+    private val typeScript = listOf("TypeScript", "JavaScript")
+    private val html = listOf("HTML", "XML")
+    private val vue = listOf("Vue", "HTML", "XML")
+
+    // For a JavaScript symbol, an HTML or a Vue file is a candidate: its script code is JavaScript.
+    fun testAnHtmlOrAVueFileIsACandidateForAJavaScriptSymbol() {
+        assertTrue(NameInStringNote.isCandidateLanguage(html, "JavaScript"))
+        assertTrue(NameInStringNote.isCandidateLanguage(vue, "JavaScript"))
+    }
+
+    // A file of the language of the symbol, or of a dialect of it, is a candidate; a file of another
+    // language is none. An HTML or a Vue file is a candidate only for a JavaScript symbol.
+    fun testTheCandidatesOfALanguage() {
+        assertTrue(NameInStringNote.isCandidateLanguage(javaScript, "JavaScript"))
+        assertTrue(NameInStringNote.isCandidateLanguage(typeScript, "JavaScript"))
+        assertTrue(NameInStringNote.isCandidateLanguage(listOf("JAVA"), "JAVA"))
+        assertFalse(NameInStringNote.isCandidateLanguage(listOf("JSON"), "JavaScript"))
+        assertFalse(NameInStringNote.isCandidateLanguage(listOf("kotlin"), "JAVA"))
+        assertFalse(NameInStringNote.isCandidateLanguage(html, "JAVA"))
+        assertFalse(NameInStringNote.isCandidateLanguage(vue, "PHP"))
+        assertFalse(NameInStringNote.isCandidateLanguage(html, "Python"))
+    }
 }

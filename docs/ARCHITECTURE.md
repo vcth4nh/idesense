@@ -54,8 +54,8 @@ repository, and an entry here.
   super method is in `object`. A note names each skipped method
   (`PythonSuperMethodsProvider.skippedBaseDeclarations`, `SkippedBasesNote`).
 - **Find usages: a note about the string literals with the name of a method.** For a method or a
-  function, a note names the string literals in files of its language in the search scope whose
-  whole value is the name, and the declaration (a constant, a field, a variable) whose value such
+  function, a note names the string literals of its language in the search scope whose whole
+  value is the name, and the declaration (a constant, a field, a variable) whose value such
   a literal is. The IDE has no sign for a call by name through a string. In PhpStorm 2026.3
   (PS-263.7307.215), Find Usages of the Laravel policy method `AlbumPolicy::canAccess` of Lychee
   listed no line of the constant `CAN_ACCESS = 'canAccess'`, with the default options and with
@@ -904,7 +904,19 @@ Its KDoc has the detail and the bytecode citations. The summary:
   JavaScript: the constructor
   `JSLanguageDialect(String, DialectOptionHolder, String...)` passes `JavascriptLanguage.INSTANCE`
   as the base (`plugins/javascript-plugin/lib/intellij.javascript.parser.jar`, IU-263.7307.200).
-  Kotlin and Java are two languages, and a JSON file counts for no target. The candidates go in a
+  Kotlin and Java are two languages, and a JSON file counts for no target. For a JavaScript root,
+  a file whose language is a kind of HTML is a candidate too (`isCandidateLanguage`): the
+  constructor `WebFrameworkHtmlDialect(String)` passes `HTMLLanguage.INSTANCE` as the base, and
+  `VueLanguage` (id `Vue`) is such a dialect (WS-263.7307.202). The script code of such a file is
+  in the tree of the file, not an injection: the content of a script tag is a token of a
+  `JSEmbeddedContentElementType`, an `ILazyParseableElementTypeBase`
+  (`JSScriptContentProvider.getScriptElementType` for HTML, `LangMode.getScriptEmbedmentInfo` for
+  Vue). The rule takes the languages by their ids (`JavaScript`, `HTML`), with no dependency on
+  their plugins. In a file, a literal counts only when the language of its token
+  (`PsiElement.getLanguage`, the language that `TextOccurrencesUtilBase.isStringLiteralElement`
+  takes) is a kind of the root. Thus an HTML or a Vue file gives only the literals of its script
+  code; an HTML attribute value is no string literal (`HTMLParserDefinition` has no string literal
+  elements). The candidates go in a
   fixed order, the files of the project by the path that the note prints, then the other files by
   name. The search takes them one after the other. It reads the text of a file with no parse (the
   document when the IDE has one, else `VfsUtilCore.loadText`), and it parses the file only when
