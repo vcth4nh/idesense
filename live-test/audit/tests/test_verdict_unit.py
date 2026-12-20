@@ -608,12 +608,12 @@ class TrackedFilesTest(unittest.TestCase):
         self.assertEqual({"base-row-on-decoy-line", "closure-node", "embedded-field-key", "interface-calls-option-off",
                           "other-build-configuration", "other-build-configuration-use",
                           "python-base-through-package-attribute", "python-call-not-resolved",
-                          "python-definition-by-name", "python-property-callers",
+                          "python-property-callers",
                           "python-usages-lack-resolved-call"}, set(causes))
         self.assertEqual({"base-row-on-decoy-line": None, "closure-node": 223, "embedded-field-key": 321,
                           "interface-calls-option-off": 218, "other-build-configuration": 221,
                           "other-build-configuration-use": None, "python-base-through-package-attribute": None,
-                          "python-call-not-resolved": 220, "python-definition-by-name": 322,
+                          "python-call-not-resolved": 220,
                           "python-property-callers": 224, "python-usages-lack-resolved-call": 220},
                          {n: c["issue"] for n, c in causes.items()})
         for name, cause in causes.items():

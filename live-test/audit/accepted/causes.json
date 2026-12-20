@@ -39,11 +39,6 @@
     "issue": 220,
     "permitted": null
   },
-  "python-definition-by-name": {
-    "text": "A defect of the tool: ide_find_definition gives the error \"Could not resolve symbol definition\" at a Python call where Go to Declaration of PyCharm jumps to the method. The receiver of the call has no type in the source, and the name of the method has one declaration in the project.",
-    "issue": 322,
-    "permitted": null
-  },
   "python-property-callers": {
     "text": "ide_call_hierarchy in PyCharm on a property (the decorator `property` or `cached_property`): the tree is empty, while ide_find_usages returns the reads of the property. The Hierarchy window of PyCharm shows the same (the note on the callers of a property in live-test/real-products/_snapshots/beets/GROUND-TRUTH.md).",
     "issue": 224,

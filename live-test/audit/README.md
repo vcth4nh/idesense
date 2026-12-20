@@ -205,12 +205,12 @@ hold). For some causes, the evidence also comes from an observation of the runni
 site (the rule "Mimic the IDE" in the root [AGENTS.md](../../AGENTS.md); the procedure is
 "Throwaway IDE with a display" in [live-test/README.md](../README.md#throwaway-ide-with-a-display)).
 Record each observation in `live-test/real-products/_snapshots/<product>/GROUND-TRUTH.md`. The
-reason: at a Python call, the stored answer of the tool cannot separate `python-call-not-resolved`
-from `python-definition-by-name`. The tool gives the same error at both, and only Go to
-Declaration of the IDE differs. The mechanism of a site is the reason why the answer of the tool
-differs from the key at that site, that is, the evidence list below that the site meets. A line
-whose sites have different mechanisms keeps the cause null, also when a cause explains some of
-its sites. A line with no such evidence keeps the cause null too.
+reason: at a Python call, a stored answer of `ide_find_usages` or `ide_call_hierarchy` cannot
+separate `python-call-not-resolved` from `python-usages-lack-resolved-call`. The answer lacks the
+line at both, and Go to Declaration of the IDE differs. The mechanism of a site is the reason why
+the answer of the tool differs from the key at that site, that is, the evidence list below that
+the site meets. A line whose sites have different mechanisms keeps the cause null, also when a
+cause explains some of its sites. A line with no such evidence keeps the cause null too.
 
 The evidence of each cause of `causes.json`:
 
@@ -280,10 +280,6 @@ The evidence of each cause of `causes.json`:
   Declaration of PyCharm jumps to the method (an observation), and the Find Usages window for the
   method does not list the line (an observation; the window and the tool give the same list). The
   answer has no note and no warning, as for `python-call-not-resolved`.
-- `python-definition-by-name`: a line of `ide_find_definition` on a Python method, with no `fp`
-  line. Each missed line has its error text in `errors`, which ends with `Could not resolve symbol
-  definition`, and Go to Declaration of PyCharm at the site jumps to the method (an observation).
-  This cause is a defect of the tool with an issue (#322), not a result that the IDE also shows.
 - `python-base-through-package-attribute`: a `symbols` line of `ide_find_implementations` on a
   Python class, with no `fp` line and no error. Each missed line is a `class` statement whose base
   is an attribute chain on a package (`beets.plugins.BeetsPlugin`). The file imports the package
