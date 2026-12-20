@@ -268,6 +268,37 @@ the overriding methods are not in the result; `ide_find_implementations` lists t
    - PHP, for a class: `<n> references to this class through $this, self or static inside the
      class are not in the list.` The Find Usages window of PhpStorm also hides these references
      by default.
+5. For a method or a function: the string literals in the search scope whose whole text is the
+   name of the symbol, for example `'canAccess'` for the PHP method `canAccess`. Code can call
+   the method through such a string, by reflection or through a framework (Laravel calls a
+   policy method through the name of an ability), and the result does not hold these calls. Only
+   a literal of the language of the symbol counts; a dialect counts as its base language (a
+   TypeScript literal counts for a JavaScript function). For a JavaScript or TypeScript symbol,
+   the script code of an HTML or Vue file counts too. A Kotlin literal does not count for a Java
+   method, and a JSON literal or an HTML attribute counts for none. The entry gives the count of
+   the literals, the
+   place of 3 of them (the start of the literal, or `<file name> (library)` for a file outside
+   the project), and for each one the declaration whose value it is, when the literal is the
+   value of a constant, a field, an enum case or a variable; a keyword argument, a named argument,
+   an annotation attribute or a property of a JavaScript object literal is no declaration. The literals that are the value of
+   a declaration come first. The usages of that declaration show where the string goes. A
+   literal on a line that the result holds as a usage does not count, and neither does a literal
+   that only contains the name, or a comment. The search takes the files whose word index has
+   the name in a string, in a fixed order: the files of the project by path, then the other
+   files by name. It parses a file only when its text has the name with a quote, an apostrophe
+   or a backtick directly on each side. Thus a PHP heredoc or nowdoc and a Java text block do
+   not count. It stops after 100 parsed files or at 20 literals; then the count is a lower bound
+   (`At least 20`, or for example `At least 2` after 100 parsed files), and with no literal in
+   the files that it parsed there is no entry. Thus two equal calls give the same entry. A string
+   literal is a token that the language calls a string literal, as for the option "Search in
+   comments and strings" of Rename. The Find Usages window of the IDE shows no such entry (see
+   "Where a tool differs from the IDE on purpose" in
+   [ARCHITECTURE.md](ARCHITECTURE.md#where-a-tool-differs-from-the-ide-on-purpose)). The form of
+   the entry, for a constant that holds the name of a policy method:
+
+   ```text
+   1 string literal in the search scope holds exactly the name 'canAccess': app/Policies/AlbumPolicy.php:35:28 (the value of \App\Policies\AlbumPolicy::CAN_ACCESS). Code can call 'canAccess' through this string (for example by reflection or through a framework), and such calls are not in the result. ide_find_usages on \App\Policies\AlbumPolicy::CAN_ACCESS shows where its string goes.
+   ```
 
 An example for the JavaScript method `area` that overrides `Shape.area`:
 
@@ -629,7 +660,7 @@ ambiguous name returns a `candidates` list instead of guessing.
 - Usage counting and implementation search run over project files; library usages are not counted.
 - If a searcher of the implementation search throws, `implementations` holds the rows of the other searchers, and `warnings` has the entry that `ide_find_implementations` gives for it, with the same limits (see "Degraded searches" of `ide_find_implementations`). If a searcher finds that the index is not ready, `implementations` is `null`, and `warnings` has `Implementations facet failed: ` with the text of the error `index_not_ready`.
 - `usageCount` and `topUsages` come from the same search as `ide_find_usages`. For a Go, Java, JavaScript, Kotlin, PHP, Python, Rust or TypeScript member with base declarations, `usageCount` counts the same union as `ide_find_usages`. For a PHP method, `usageCount` also counts the usages of the methods that override or implement it. `usageCount` includes the `COMMENT` usages. `topUsages` lists the code usages with no `match` first, then the `BASE` usages, then the `OVERRIDE` usages, then the `DYNAMIC` usages, then the `COMMENT` usages. A `topUsages` row can have `match` (`BASE`, `OVERRIDE` or `DYNAMIC`), as in `ide_find_usages`.
-- `usageCount` and `topUsages` do not hold a usage that `ide_find_usages` leaves out. `notes` (absent when it has no entry) has the same entries as the notes of `ide_find_usages` for the base methods that the search does not search and for each kind of usage that it leaves out.
+- `usageCount` and `topUsages` do not hold a usage that `ide_find_usages` leaves out. `notes` (absent when it has no entry) has the same entries as the notes of `ide_find_usages` for the base methods that the search does not search and for each kind of usage that it leaves out. It has no entry for the string literals that hold the name of the symbol.
 - On an ambiguous `symbol`, only `candidates` and `message` are populated — re-call with a qualified name or position from the list.
 - `problems` is only populated with `includeDiagnostics: true` and covers problems overlapping the declaration's line range.
 

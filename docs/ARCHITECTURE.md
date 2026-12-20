@@ -53,6 +53,18 @@ repository, and an entry here.
   these usages give almost no information. The PyCharm factory asks no question when the nearest
   super method is in `object`. A note names each skipped method
   (`PythonSuperMethodsProvider.skippedBaseDeclarations`, `SkippedBasesNote`).
+- **Find usages: a note about the string literals with the name of a method.** For a method or a
+  function, a note names the string literals of its language in the search scope whose whole
+  value is the name, and the declaration (a constant, a field, a variable) whose value such
+  a literal is. The IDE has no sign for a call by name through a string. In PhpStorm 2026.3
+  (PS-263.7307.215), Find Usages of the Laravel policy method `AlbumPolicy::canAccess` of Lychee
+  listed no line of the constant `CAN_ACCESS = 'canAccess'`, with the default options and with
+  the option "Text occurrences", which takes no string of a PHP file. Rename with "Search in
+  comments and strings" listed that line, among comments and other strings. The application
+  calls the method only through the constant (`Gate::check(AlbumPolicy::CAN_ACCESS, ...)`), so
+  the caller of the tool can report that the method has no other callers (#425). The note
+  changes no row. The owner of the repository approved this deviation. See the item "String
+  literals with the name" of [Find Usages](#find-usages) (`NameInStringNote`).
 - **Usage types.** `usageType` is a vocabulary of the plugin (`UsageTypes`), not the usage types of
   the IDE. A usage inside a comment is always `COMMENT`, in each language: this is the rule of the
   platform group "Usage in comments" (`UsageTypeGroupingRule`). The other types come from
@@ -871,12 +883,99 @@ Its KDoc has the detail and the bytecode citations. The summary:
     (`PhpThisOrSelfFilteringRule`, `plugins/php-impl/lib/php.jar`), so the drop mirrors the IDE.
 - **Notes and warnings.** The first page of `ide_find_usages` has `notes` from
   `BaseDeclarationsNote`, `OverridingDeclarationsNote` (both name at most 3 declarations and count
-  the marked usages), `SkippedBasesNote` and `DroppedUsagesNote` ("or more" when the search stopped
-  at its limit). When the factory or a handler stage throws, the search continues with less (the
-  anchor only, no secondary targets, or one target less), and `warnings` says so. A cursor page has
+  the marked usages), `SkippedBasesNote`, `DroppedUsagesNote` ("or more" when the search stopped
+  at its limit) and `NameInStringNote`. When the factory or a handler stage throws, the search
+  continues with less (the anchor only, no secondary targets, or one target less), and `warnings`
+  says so. A cursor page has
   no `notes` and no `warnings`. `ide_explain_symbol` has only the skipped-base and dropped notes,
   counts up to 200 usages, and lists sure code usages first in `topUsages`, then `BASE`, `OVERRIDE`,
   other marks and `COMMENT` (`ExplainSymbolTool.preferSureUsages`).
+- **String literals with the name** (`NameInStringNote`, #425). For a method or a function
+  (`ClassLikePsi.isMethodLike`, not a Java or a Kotlin constructor), `ide_find_usages` searches
+  the string literals in the search scope of the call whose value is exactly the name. The
+  candidates come from the index only: `PsiSearchHelper.processCandidateFilesForText` with
+  `UsageSearchContext.IN_STRINGS`, case-sensitive, gives the files whose word index has the name
+  in a string literal. `processElementsWithWord` takes its files from the same method
+  (`PsiSearchHelperImpl.getFilesWithText`). The method is public API in IC-251
+  (`lib/app-client.jar`) and in IU-263.7307.200 (`lib/intellij.platform.indexing.jar`). A
+  candidate counts only when the language of its file type is a kind (`Language.isKindOf`) of the
+  root of the base languages of the target: a dialect counts as its base language, and two
+  dialects of one base count as one language. TypeScript and ECMAScript 6 are dialects of
+  JavaScript: the constructor
+  `JSLanguageDialect(String, DialectOptionHolder, String...)` passes `JavascriptLanguage.INSTANCE`
+  as the base (`plugins/javascript-plugin/lib/intellij.javascript.parser.jar`, IU-263.7307.200).
+  Kotlin and Java are two languages, and a JSON file counts for no target. For a JavaScript root,
+  a file whose language is a kind of HTML is a candidate too (`isCandidateLanguage`): the
+  constructor `WebFrameworkHtmlDialect(String)` passes `HTMLLanguage.INSTANCE` as the base, and
+  `VueLanguage` (id `Vue`) is such a dialect (WS-263.7307.202). The script code of such a file is
+  in the tree of the file, not an injection: the content of a script tag is a token of a
+  `JSEmbeddedContentElementType`, an `ILazyParseableElementTypeBase`
+  (`JSScriptContentProvider.getScriptElementType` for HTML, `LangMode.getScriptEmbedmentInfo` for
+  Vue). The rule takes the languages by their ids (`JavaScript`, `HTML`), with no dependency on
+  their plugins. In a file, a literal counts only when the language of its token
+  (`PsiElement.getLanguage`, the language that `TextOccurrencesUtilBase.isStringLiteralElement`
+  takes) is a kind of the root. Thus an HTML or a Vue file gives only the literals of its script
+  code; an HTML attribute value is no string literal (`HTMLParserDefinition` has no string literal
+  elements). The candidates go in a
+  fixed order, the files of the project by the path that the note prints, then the other files by
+  name. The search takes them one after the other. It reads the text of a file with no parse (the
+  document when the IDE has one, else `VfsUtilCore.loadText`), and it parses the file only when
+  the text has the name with a string delimiter directly on each side: a quote, an apostrophe or
+  a backtick (`NameInStringNote.DELIMITERS`). It stops after `FILE_LIMIT` (100) parsed files, or
+  at `COUNT_LIMIT` (20) literals; a file that fails the text check does not count. The literal
+  forms of the languages of the plugin have one of these characters next to the value; their token
+  types (IU-263.7307.200, PS-263.7307.215, GO-263.7307.211, PY-263.7307.329, RR-263.7307.313):
+  `JSTokenTypes.STRING_LITERAL`, `SINGLE_QUOTE_STRING_LITERAL` and `BACKQUOTE` with
+  `STRING_TEMPLATE_PART`; `GoTypes.STRING` and `RAW_STRING` (a backtick); `PyTokenTypes`
+  `SINGLE_QUOTED_STRING`, `TRIPLE_QUOTED_STRING` and the `FSTRING_` tokens; `RsElementTypes`
+  `STRING_LITERAL`, `RAW_STRING_LITERAL` (`r#"name"#`), `BYTE_STRING_LITERAL` and
+  `CSTRING_LITERAL`; the `OPEN_QUOTE` and `CLOSING_QUOTE` of `KtTokens`; the Java
+  `STRING_LITERAL`; the PHP `STRING_LITERAL` and `STRING_LITERAL_SINGLE_QUOTE`. **A stated
+  limit:** the value of a PHP heredoc or nowdoc (`HEREDOC_CONTENTS`) and of a Java text block
+  (`JavaTokenType.TEXT_BLOCK_LITERAL`) starts after a line break, so such a literal does not
+  count. In a file, an occurrence of the name counts at a token that
+  `TextOccurrencesUtilBase.isStringLiteralElement` accepts (the
+  `ParserDefinition.getStringLiteralElements` of the language), as in the string part of Rename
+  with "Search in comments and strings" (`TextOccurrencesUtilBase.processUsagesInStringsAndComments`
+  in `lib/intellij.platform.analysis.impl.jar`, called by `RenameUtil.processUsages` in
+  `lib/intellij.platform.refactoring.jar`; IU-263.7307.200, source at tag idea/263.7307.200). The
+  literal is that token or its nearest parent with an `ElementManipulator`, and its value is
+  `ElementManipulators.getValueText`. A literal on a line that the result holds as a usage does
+  not count: the line where its value starts is the `path:line` of a usage of the result. The
+  declaration of a literal is its parent, when that parent is a `PsiNameIdentifierOwner` with a
+  name identifier (no file) whose name is not the literal. A named element with no name
+  identifier, for example a Python keyword argument (`PyKeywordArgument`, PY-263.7307.329), is no
+  declaration: `QualifiedNameUtil.getQualifiedName` walks up the parents of such an element and
+  would print the name of an enclosing function. An owner with a name identifier goes to the
+  providers of the qualified name alone, with no walk. A property of a JavaScript object literal
+  (`{align: "start"}`, a child of a `JSObjectLiteralExpression`) is no declaration either: in
+  WebStorm 2026.3, `ide_find_usages` on the name of such a property gave no usage, because the
+  code reads the property through the object. Of the literals that the search
+  found, the note lists `MAX_LISTED` (3): the values of a declaration first, then the others,
+  each part in the fixed order. So the next step can name a declaration whenever the search found
+  one. A literal of another file gets
+  `<file name> (library)`, with no path as in `BaseDeclarationsNote`, so that no path of the machine is in the
+  text. The count is exact only when the search took each candidate and found fewer than
+  `COUNT_LIMIT` literals; else the note starts with `At least`. With no literal in the files that
+  it parsed, there is no note. Thus two equal calls give the same note. The bound comes from a
+  measurement in a platform test with 1599 JDK sources of `java.base/java` (17 KB on average) and
+  1000 generated Java files of 337 lines. A parse of a file whose syntax tree is not loaded costs
+  5 to 14 ms, so with no text check a name in the strings of 1000 files took 1.4 s for 100 files.
+  With the text check, few files get to the parse: the longest call took 195 ms with no loaded
+  syntax tree (a name in the strings of 1005 files, none of them parsed). The files of this test
+  are in memory, so the time to read a file from the disk is not in these numbers. The word
+  index gives a word in a
+  string the context `IN_STRINGS` through the words scanner of the language (`ScanningIdIndexer`
+  maps `WordOccurrence.Kind.LITERALS` to it). For PHP, `PhpWordsScanner` gives `LITERALS` for the
+  tokens of `PhpTokenTypes.tsSTRINGS`, the set that `PhpParserDefinition.getStringLiteralElements`
+  returns, and the manipulator of a PHP string gives the text between the quotes
+  (`StringLiteralExpressionImpl.getValueRange`). PS-263.7307.215: `PhpWordsScanner` in
+  `plugins/php-impl/lib/modules/intellij.php.backend.jar`, `PhpParserDefinition` and
+  `StringLiteralExpressionImpl` in `plugins/php-impl/lib/intellij.php.frontback.impl.jar`,
+  `PhpTokenTypes` in `plugins/php-impl/lib/php-openapi.jar`; no plugin of PhpStorm registers an
+  `idIndexer` for PHP, so the index takes the words scanner (`IdTableBuilding.getFileTypeIndexer`).
+  Platform tests cover Java and Kotlin (`FindUsagesNameInStringNoteTest`). `ide_explain_symbol`
+  has no such note.
 - **The anchor of a position.** `ide_find_usages` takes the reference target with the flags of the
   Find Usages action (`PsiUtils.resolveReferenceTarget`). It does not use `resolveTargetElement`,
   whose `GotoDeclarationHandler` step moves a `new Foo()` caret to the constructor and loses usages.
