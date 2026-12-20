@@ -209,7 +209,7 @@ class FindUsagesNameInStringNoteTest : BasePlatformTestCase() {
             assertEquals(
                 listOf(
                     "2 string literals in the search scope hold exactly the name 'canAccess': " +
-                        "canaccess/AlbumPolicy.java:4:38 (the value of canaccess.AlbumPolicy#CAN_ACCESS), Router.java, library. " +
+                        "canaccess/AlbumPolicy.java:4:38 (the value of canaccess.AlbumPolicy#CAN_ACCESS), Router.java (library). " +
                         "Code can call 'canAccess' through such a string $callSentence " +
                         "ide_find_usages on canaccess.AlbumPolicy#CAN_ACCESS shows where its string goes."
                 ),
