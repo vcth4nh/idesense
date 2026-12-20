@@ -113,6 +113,12 @@ fails when this file is stale.
 | 33:32 | def-label-nullsafe | find_definition | `return $this->helper?->label() ?? 'none';` |
 | 39:10 | usage-fccTarget-first-class-callable | find_usages | `function fccTarget(string $s): int` |
 
+## src/Policies.php
+
+| line:col | probe id | tool | source |
+|---|---|---|---|
+| 12:21 | usage-AlbumPolicy.canAccess-via-constant | find_usages | `public function canAccess(?string $user): bool` |
+
 ## src/Probes.php
 
 | line:col | probe id | tool | source |
