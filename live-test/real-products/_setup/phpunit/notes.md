@@ -60,14 +60,18 @@ when they are absent. The product ignores `.idea` and `vendor` in its own `.giti
   alone after it passed.
   A fifth open with the fault came on 2026-12-20 (start of PhpStorm at 07:57:48), in a run of
   all products: the product stopped after 308 s, and the run of phpunit alone after it passed.
-  On 2026-12-11, 2026-12-19 and 2026-12-20, 7 runs of all products ran with the canary gate.
-  In 5 of them phpunit stopped with `MISCONFIGURED`: 4 times with this fault, and 1 time with
+  Two more came on the same day (starts of PhpStorm at 10:09:43 and 12:19:24), each in a run of
+  all products. A run of all products between them (start of PhpStorm at 11:15:48) had no fault
+  at phpunit.
+  On 2026-12-11, 2026-12-19 and 2026-12-20, 10 runs of all products ran with the canary gate.
+  In 7 of them phpunit stopped with `MISCONFIGURED`: 6 times with this fault, and 1 time with
   the absent line of the root `vendor` folder (see above). No run of phpunit alone on these
   days had one of the two. In a run of all products, phpunit is the first PHP product after
   the Python products. The harness restarts PyCharm, to close the last Python product, and
-  then starts PhpStorm with phpunit: in each of these 5 opens, PyCharm started 31 or 32 s
-  before PhpStorm. A run of phpunit alone restarts only PhpStorm. If the start of PyCharm
-  directly before the start of PhpStorm is a reason for the two faults is not established.
+  then starts PhpStorm with phpunit: in these 7 opens, PyCharm started 31 to 37 s before
+  PhpStorm. A run of phpunit alone restarts only PhpStorm. But in the run of 2026-12-20 with no
+  fault, PyCharm also started 31 s before PhpStorm. So the start of PyCharm directly before
+  the start of PhpStorm is not enough for the faults, and their cause is not established.
 - The same fault can also start later in a session (seen on 2026-12-11 with direct calls of the
   canary row `canary-def-Timestamps-into-vendored`). PhpStorm writes the line of
   `ProjectIndexableFilesFilterHealthCheck` 5 minutes after its start. In one session the row
