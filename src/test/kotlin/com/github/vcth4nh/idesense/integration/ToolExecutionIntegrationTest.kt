@@ -18,7 +18,7 @@ import com.github.vcth4nh.idesense.tools.navigation.FindDefinitionTool
 import com.github.vcth4nh.idesense.tools.navigation.FindSymbolTool
 import com.github.vcth4nh.idesense.tools.navigation.TypeHierarchyTool
 import com.github.vcth4nh.idesense.tools.navigation.ReadFileTool
-import com.github.vcth4nh.idesense.tools.models.DefinitionResult
+import com.github.vcth4nh.idesense.tools.models.DefinitionsResult
 import com.github.vcth4nh.idesense.tools.models.ExplainSymbolResult
 import com.github.vcth4nh.idesense.tools.models.FindFileResult
 import com.github.vcth4nh.idesense.tools.models.FindSymbolResult
@@ -705,7 +705,7 @@ class ToolExecutionIntegrationTest : BasePlatformTestCase() {
         }
 
         val content = result.content.first() as ContentBlock.Text
-        val definition = json.decodeFromString<DefinitionResult>(content.text)
+        val definition = json.decodeFromString<DefinitionsResult>(content.text).definitions.single()
 
         if (!definition.file.endsWith("Service.java")) {
             // Cross-file PSI resolution unavailable in this test environment; skip rather than fail.
@@ -934,7 +934,7 @@ class ToolExecutionIntegrationTest : BasePlatformTestCase() {
 
         assertFalse("Library source definition lookup should succeed", result.isError)
         val content = result.content.first() as ContentBlock.Text
-        val definition = json.decodeFromString<DefinitionResult>(content.text)
+        val definition = json.decodeFromString<DefinitionsResult>(content.text).definitions.single()
         assertEquals(libraryFile.toString().replace('\\', '/'), definition.file)
         assertEquals(className, definition.name)
     }

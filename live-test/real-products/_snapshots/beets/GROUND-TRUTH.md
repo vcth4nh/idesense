@@ -139,9 +139,12 @@ These results look wrong, but the IDE returns the same. Do not change the probe 
   IDE (see "The qualified name of a Python variable" in
   [ARCHITECTURE.md](../../../../docs/ARCHITECTURE.md), "Where a tool differs from the IDE on
   purpose").
-- **beets: parked rows.** `def-_.map-first-of-many` (`_.map` in
-  `beetsplug/web/static/beets.js`) is parked with #178: the tool gives the first of the
-  declarations that "Choose Declaration" lists.
+- **beets: `def-_.map-first-of-many` gives 18 targets.** At `_.map` in
+  `beetsplug/web/static/beets.js` (151:28), the tool gives the 18 declarations that the popup
+  "Choose Declaration" lists, in the order of the popup (a throwaway PyCharm 2026.3.0.1, the
+  popup and the tool in the same instance; #178). 15 of them are library files of the
+  JavaScript support, which the snapshot keeps by base name with no position.
+- **beets: parked rows.**
   `file-structure-backbone.js` is parked with #177 (see the next note). No row has `jquery.js`
   for `ide_file_structure` (#177): the tool gives no answer for
   `beetsplug/web/static/jquery.js` and leaves the walk at work in the IDE.

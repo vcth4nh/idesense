@@ -45,7 +45,13 @@ data class FindUsagesResult(
     val notes: List<String>? = null
 )
 
-// find_definition output
+// find_definition output: each target of Go to Declaration at the position, in the order of the IDE (#478)
+@Serializable
+data class DefinitionsResult(
+    val definitions: List<DefinitionResult>,
+)
+
+// One target of find_definition
 @Serializable
 data class DefinitionResult(
     val file: String,

@@ -5,5 +5,6 @@
 {"id":"def-label-nullsafe","tool":"ide_find_definition","params":{"column":32,"file":"src/Php8.php","line":33}}
 {"id":"def-makeDefaultShapes","tool":"ide_find_definition","params":{"column":10,"file":"src/Normal.php","line":82}}
 {"id":"def-match-coerce","tool":"ide_find_definition","params":{"column":32,"file":"src/Quirks.php","line":83}}
+{"id":"def-polyPad-call","tool":"ide_find_definition","params":{"column":12,"file":"src/Polyfill.php","line":22}}
 {"id":"def-promoted-property","tool":"ide_find_definition","params":{"column":20,"file":"src/Quirks.php","line":98}}
 {"id":"def-self-class","tool":"ide_find_definition","params":{"column":22,"file":"src/Quirks.php","line":45}}

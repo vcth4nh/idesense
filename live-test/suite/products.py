@@ -112,7 +112,7 @@ COMPARE_MODES = ("exact", "ordered", "shape")
 # Keys whose list value is a result list.
 COUNTED_LISTS = {
     "usages", "references", "implementations", "subtypes", "supertypes", "classes", "symbols", "files",
-    "matches", "hierarchy", "calls", "children", "supers", "topUsages", "candidates", "problems",
+    "matches", "hierarchy", "calls", "children", "supers", "topUsages", "candidates", "problems", "definitions",
 }
 
 _SHAPE_FIELDS = ("hasMore", "totalCollected", "offset", "pageSize", "truncated", "usageCount", "error")

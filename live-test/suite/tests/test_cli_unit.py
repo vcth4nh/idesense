@@ -9,6 +9,7 @@ must not silently replace a previously non-error expected row.
 import contextlib
 import http.client
 import io
+import itertools
 import json
 import os
 import shutil
@@ -346,6 +347,27 @@ class DataFlowRowSnapshotTest(unittest.TestCase):
     def test_product_error_result_keeps_its_message(self):
         raw = {"error": "no_value", "message": "m"}
         self.assertEqual(raw, row_snapshot({"id": "d", "tool": DF}, raw, "/p", product=True))
+
+
+D = "ide_find_definition"
+
+
+class DefinitionRowSnapshotTest(unittest.TestCase):
+    # In PHP the IDE gives the declarations of a function in no fixed order.
+    RAW = [{"file": "src/Polyfill.php", "line": 14, "column": 14, "name": "polyPad", "preview": "function polyPad()"},
+           {"file": "/lib/a/standard.php", "line": 9, "column": 10, "name": "polyPad", "qualifiedName": "\\polyPad"},
+           {"file": "/lib/b/standard.php", "line": 3, "column": 10, "name": "polyPad", "qualifiedName": "\\b\\polyPad"},
+           {"file": "src/Polyfill.php", "line": 7, "column": 14, "name": "polyPad", "preview": "function polyPad()"}]
+    SORTED = [{"file": "src/Polyfill.php", "line": 7, "column": 14, "name": "polyPad"},
+              {"file": "src/Polyfill.php", "line": 14, "column": 14, "name": "polyPad"},
+              {"file": "standard.php", "name": "polyPad", "qualifiedName": "\\b\\polyPad"},
+              {"file": "standard.php", "name": "polyPad", "qualifiedName": "\\polyPad"}]
+
+    def test_fixture_and_product_snapshots_sort_the_targets_in_one_order(self):
+        for entries in itertools.permutations(self.RAW):
+            raw = {"definitions": list(entries)}
+            self.assertEqual({"definitions": self.SORTED}, row_snapshot({"id": "d", "tool": D}, raw, "/p", product=False))
+            self.assertEqual({"definitions": self.SORTED}, row_snapshot({"id": "d", "tool": D}, raw, "/p", product=True))
 
 
 class NormalizeCompiledClassTest(unittest.TestCase):
