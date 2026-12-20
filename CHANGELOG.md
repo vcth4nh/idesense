@@ -23,6 +23,17 @@ The changelog of the older project, from before the rebrand to IdeSense, is in
   `ide_restart`; these tools have no annotation (#449).
 
 ### Changed
+- **The result of `ide_find_definition` is a list.** Each call gives `{ definitions: [...] }`, with
+  one entry for each declaration that Go to Declaration of the IDE offers at the position, in the
+  order of the IDE. Each entry has the fields of the old result: `file`, `line`, `column`, `name`,
+  `kind`, `preview`, `qualifiedName` and `enclosingScope`. A position with one declaration gives a
+  list with one entry. Before, the result was one object
+  `{ file, line, column, name, kind, preview, qualifiedName, enclosingScope }`: where the IDE
+  offers several declarations, the tool gave only one of them, or the error
+  `Could not resolve symbol definition`, for example at a call of a PHP function with a
+  declaration in a stub and one in a polyfill. A position with no declaration gives the same
+  error as before. **Breaking** for clients that read the fields at the top level of the result
+  (#478, #178).
 - The walk of `ide_data_flow` stops after 45 seconds, not after 60 seconds, and returns the rows
   that it has. Claude Code ends a request to an HTTP MCP server after 60 seconds by default, so a
   walk that stopped at 60 seconds returned its rows after the client had left (#450).

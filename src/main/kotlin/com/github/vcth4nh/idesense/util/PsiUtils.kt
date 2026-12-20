@@ -1,7 +1,9 @@
 package com.github.vcth4nh.idesense.util
 
+import com.intellij.codeInsight.TargetElementUtil
 import com.intellij.codeInsight.navigation.actions.GotoDeclarationHandler
 import com.intellij.openapi.diagnostic.logger
+import com.intellij.openapi.editor.impl.ImaginaryEditor
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.roots.OrderEnumerator
 import com.intellij.openapi.util.SystemInfo
@@ -46,7 +48,8 @@ object PsiUtils {
      *    Java, or `int(x)` → `int.__new__` in Python). Use the first non-empty result.
      * 2. Fall back to [resolveReferenceTarget] — pure reference-system resolution.
      *
-     * Use this for `find_definition` (Ctrl+Click semantics). For `find_usages` use
+     * Use this for one target with Ctrl+Click semantics; `find_definition` takes each target with
+     * [resolveTargetElements]. For `find_usages` use
      * [resolveReferenceTarget] instead, so the search anchor is the user-intuitive entity
      * rather than the navigation target (which can differ per language).
      *
@@ -55,7 +58,7 @@ object PsiUtils {
      */
     fun resolveTargetElement(element: PsiElement): PsiElement? {
         // 1. Ask each registered GotoDeclarationHandler — same EP the IDE's Ctrl+Click iterates.
-        val gotoTarget = resolveViaGotoDeclarationHandler(element)
+        val gotoTarget = gotoDeclarationHandlerTargets(element).firstOrNull()
         if (gotoTarget != null) {
             val refined = PythonDefinitionResolver.refineResolvedTarget(element, gotoTarget)
             if (refined != null) return refined
@@ -63,6 +66,50 @@ object PsiUtils {
 
         // 2. Reference-system fallback (the chain `find_usages` uses directly).
         return resolveReferenceTarget(element)
+    }
+
+    /**
+     * Each target of Go to Declaration at a position, in the order of the IDE, for `find_definition`
+     * (#478, #178). The steps of [resolveTargetElement], with all targets of a step:
+     * 1. All targets of the first [GotoDeclarationHandler] with a result, in the order of the handler.
+     *    The IDE takes the same list (`fromGTDProviders`, `codeInsight/navigation/impl/gtdProviders.kt`).
+     * 2. The one target of the reference at the position, as in steps 1 to 3 of [resolveReferenceTarget].
+     * 3. When the reference resolves to no single element, the targets of [targetEvaluatorTargets] at
+     *    [offset]: one target element, as for a JavaScript reference with several results
+     *    (`JSTargetElementEvaluator.getElementByReference` picks one), or else each candidate of the
+     *    reference, as for a PHP function with two declarations.
+     * 4. With no target, the declaration whose name is at the position, as in step 4 of
+     *    [resolveReferenceTarget].
+     *
+     * [element] is the leaf at [offset] in its file. The other tools keep the one target of
+     * [resolveTargetElement].
+     */
+    fun resolveTargetElements(element: PsiElement, offset: Int): List<PsiElement> {
+        val gotoTargets = gotoDeclarationHandlerTargets(element)
+            .mapNotNull { PythonDefinitionResolver.refineResolvedTarget(element, it) }
+        if (gotoTargets.isNotEmpty()) return gotoTargets
+
+        resolveReference(element)?.let { return listOf(it) }
+        return targetEvaluatorTargets(element.containingFile, offset).ifEmpty { listOfNotNull(declarationAtName(element)) }
+    }
+
+    /**
+     * The targets that Go to Declaration takes at [offset] when no handler gives a target and no
+     * `PsiSymbolReference` is there (`fromTargetEvaluator`, `model/psi/impl/targets.kt`): the element
+     * of [TargetElementUtil.findTargetElement] with the flags of the IDE, else each candidate of the
+     * reference at [offset] ([TargetElementUtil.getTargetCandidates]). As in the IDE, both run on an
+     * [ImaginaryEditor] of [file] (`mockEditor`, `model/psi/impl/util.kt`).
+     */
+    private fun targetEvaluatorTargets(file: PsiFile, offset: Int): List<PsiElement> {
+        val document = PsiDocumentManager.getInstance(file.project).getDocument(file) ?: return emptyList()
+        val editor = object : ImaginaryEditor(file.project, document) {
+            override fun getVirtualFile(): VirtualFile? = file.virtualFile
+        }
+        val util = TargetElementUtil.getInstance()
+        val flags = util.allAccepted and TargetElementUtil.ELEMENT_NAME_ACCEPTED.inv() and TargetElementUtil.LOOKUP_ITEM_ACCEPTED.inv()
+        util.findTargetElement(editor, flags, offset)?.let { return listOf(it) }
+        val reference = TargetElementUtil.findReference(editor, offset) ?: return emptyList()
+        return util.getTargetCandidates(reference).toList()
     }
 
     /**
@@ -87,7 +134,11 @@ object PsiUtils {
      *
      * Each attempt's result goes through [PythonDefinitionResolver.refineResolvedTarget].
      */
-    fun resolveReferenceTarget(element: PsiElement): PsiElement? {
+    fun resolveReferenceTarget(element: PsiElement): PsiElement? =
+        resolveReference(element) ?: declarationAtName(element)
+
+    /** Steps 1 to 3 of [resolveReferenceTarget]. */
+    private fun resolveReference(element: PsiElement): PsiElement? {
         // 1. Direct reference on the leaf.
         val reference = element.reference
         if (reference != null) {
@@ -104,8 +155,11 @@ object PsiUtils {
             if (refined != null) return refined
         }
 
-        PythonDefinitionResolver.refineResolvedTarget(element, null)?.let { return it }
+        return PythonDefinitionResolver.refineResolvedTarget(element, null)
+    }
 
+    /** Step 4 of [resolveReferenceTarget]. */
+    private fun declarationAtName(element: PsiElement): PsiElement? {
         // 3. Cursor-on-declaration-identifier fallback only — bug B.1 fix.
         if (!isOnDeclarationIdentifier(element)) return null
         return findNamedElement(element)
@@ -152,13 +206,13 @@ object PsiUtils {
 
     /**
      * Iterates `GotoDeclarationHandler.EP_NAME.extensionList` and returns the first non-empty
-     * target list's first element. Returns null if no handler claims the element. Handler
-     * exceptions are logged at debug and treated as "no result" so a single misbehaving plugin
-     * doesn't block the whole resolution chain.
+     * target list, in the order of the handler. Returns an empty list if no handler claims the
+     * element. Handler exceptions are logged at debug and treated as "no result" so a single
+     * misbehaving plugin doesn't block the whole resolution chain.
      *
      * Editor is passed as null — most handlers tolerate this for headless usage.
      */
-    private fun resolveViaGotoDeclarationHandler(element: PsiElement): PsiElement? {
+    private fun gotoDeclarationHandlerTargets(element: PsiElement): List<PsiElement> {
         val offset = element.textOffset
         for (handler in GotoDeclarationHandler.EP_NAME.extensionList) {
             val targets = try {
@@ -168,10 +222,10 @@ object PsiUtils {
                 continue
             }
             if (!targets.isNullOrEmpty()) {
-                return targets.first()
+                return targets.toList()
             }
         }
-        return null
+        return emptyList()
     }
 
     /**

@@ -34,7 +34,7 @@ SORTABLE_ARRAYS = {
     "usages", "references", "implementations", "subtypes", "supertypes",
     "classes", "symbols", "files", "matches",
     "problems", "intentions", "buildErrors", "testResults", "hierarchy", "calls",
-    "children",
+    "children", "definitions",
 }
 
 def _is_library(file_path: str, project_root: str) -> bool:

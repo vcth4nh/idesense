@@ -36,7 +36,9 @@ For C++ virtual methods in CLion Nova, calls through a base method or an overrid
 Go to where a symbol is defined. In CLion Nova, a C/C++ reference with several definition
 targets, such as a member of a template parameter type, returns `{ candidates, message }`. Each candidate identifies a source location.
 
-**Returns**: `{ file, line, column, name, kind, preview, qualifiedName?, enclosingScope? }`
+**Returns**: `{ definitions: [{file, line, column, name, kind, preview, qualifiedName?, enclosingScope?}] }`
+
+One entry for each declaration that Go to Declaration offers at the position, in the order of the IDE; one declaration gives a list with one entry. Several entries come, for example, for a PHP function with a declaration in a stub and one in a polyfill, or for a call that matches several overloads. No declaration gives the error `Could not resolve symbol definition`.
 
 Handles packages, compiled classes, and library sources (`jar://` URLs).
 

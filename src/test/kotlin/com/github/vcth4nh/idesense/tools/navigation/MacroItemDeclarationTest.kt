@@ -4,6 +4,7 @@ import com.github.vcth4nh.idesense.server.models.ContentBlock
 import com.github.vcth4nh.idesense.server.models.ToolCallResult
 import com.github.vcth4nh.idesense.tools.intelligence.ExplainSymbolTool
 import com.github.vcth4nh.idesense.tools.models.DefinitionResult
+import com.github.vcth4nh.idesense.tools.models.DefinitionsResult
 import com.github.vcth4nh.idesense.tools.models.ExplainSymbolResult
 import com.intellij.lang.java.JavaLanguage
 import com.intellij.openapi.vfs.LocalFileSystem
@@ -88,7 +89,8 @@ class MacroItemDeclarationTest : BasePlatformTestCase() {
     }
 
     private fun definitionAt(line: Int): DefinitionResult =
-        json.decodeFromString<DefinitionResult>(text(runBlocking { FindDefinitionTool().execute(project, positionAt(line)) }))
+        json.decodeFromString<DefinitionsResult>(text(runBlocking { FindDefinitionTool().execute(project, positionAt(line)) }))
+            .definitions.single()
 
     /** The position of the call in [line] of [SOURCE]: the first character after the indent. */
     private fun positionAt(line: Int): JsonObject = buildJsonObject {
