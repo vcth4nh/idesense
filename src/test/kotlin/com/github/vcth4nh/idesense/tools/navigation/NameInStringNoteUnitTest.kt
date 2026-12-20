@@ -2,6 +2,10 @@ package com.github.vcth4nh.idesense.tools.navigation
 
 import com.github.vcth4nh.idesense.tools.navigation.NameInStringNote.COUNT_LIMIT
 import com.github.vcth4nh.idesense.tools.navigation.NameInStringNote.MAX_LISTED
+import com.intellij.openapi.util.TextRange
+import com.intellij.psi.PsiElement
+import com.intellij.psi.PsiNameIdentifierOwner
+import com.intellij.psi.impl.FakePsiElement
 import junit.framework.TestCase
 
 // #425: the note of ide_find_usages for a method whose name is the whole text of a string literal.
@@ -132,5 +136,43 @@ class NameInStringNoteUnitTest : TestCase() {
         )) {
             assertFalse(text, NameInStringNote.hasDelimitedName(text, "canAccess"))
         }
+    }
+
+    /** A PSI element with a parent, a name and a text range, and no file. */
+    private open class Fake(private val parent: PsiElement?, private val name: String?, private val range: TextRange) : FakePsiElement() {
+        override fun getParent(): PsiElement? = parent
+        override fun getName(): String? = name
+        override fun getTextRange(): TextRange = range
+        override fun getTextOffset(): Int = range.startOffset
+    }
+
+    /** A declaration: a named element with a name identifier of its own. */
+    private class FakeDeclaration(name: String, range: TextRange, private val identifier: PsiElement?) :
+        Fake(null, name, range), PsiNameIdentifierOwner {
+        override fun getNameIdentifier(): PsiElement? = identifier
+    }
+
+    // A named element with no name identifier, as a Python keyword argument `name="delete"`
+    // (PyKeywordArgument, a PsiNamedElement and no PsiNameIdentifierOwner), is no declaration: the
+    // literal gets no holder. Its printed name would be the name of an enclosing declaration.
+    fun testANamedElementWithNoNameIdentifierIsNoHolder() {
+        val keywordArgument = Fake(null, "name", TextRange(0, 13))
+        val literal = Fake(keywordArgument, null, TextRange(5, 13))
+
+        assertNull(NameInStringNote.holderOf(literal))
+    }
+
+    fun testADeclarationWithANameIdentifierIsTheHolder() {
+        val declaration = FakeDeclaration("CAN_ACCESS", TextRange(0, 30), Fake(null, "CAN_ACCESS", TextRange(0, 10)))
+        val literal = Fake(declaration, null, TextRange(13, 24))
+
+        assertSame(declaration, NameInStringNote.holderOf(literal))
+    }
+
+    fun testADeclarationWithNoNameIdentifierIsNoHolder() {
+        val declaration = FakeDeclaration("label", TextRange(0, 30), null)
+        val literal = Fake(declaration, null, TextRange(13, 24))
+
+        assertNull(NameInStringNote.holderOf(literal))
     }
 }

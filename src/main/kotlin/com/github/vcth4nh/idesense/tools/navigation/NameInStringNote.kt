@@ -20,6 +20,7 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiFileSystemItem
 import com.intellij.psi.PsiManager
+import com.intellij.psi.PsiNameIdentifierOwner
 import com.intellij.psi.PsiNamedElement
 import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.psi.search.PsiSearchHelper
@@ -224,12 +225,18 @@ internal object NameInStringNote {
             ?: token
 
     /**
-     * The named declaration whose value is [literal]: its parent, when that parent has a name and its
-     * name is not [literal] (a constant, a field, an enum case, a variable). Else null.
+     * The named declaration whose value is [literal]: its parent, when that parent is a declaration
+     * with a name identifier of its own (a constant, a field, an enum case, a variable, a property) and
+     * its name is not [literal]. Else null. A named element with no name identifier is no declaration,
+     * for example a Python keyword argument (`name="delete"`, `PyKeywordArgument`):
+     * [FindUsagesTool.declarationName] would give it the name of an enclosing declaration, because
+     * `QualifiedNameUtil.getQualifiedName` walks up the parents of such an element.
      */
-    private fun holderOf(literal: PsiElement): PsiElement? {
-        val parent = literal.parent as? PsiNamedElement ?: return null
-        if (parent is PsiFileSystemItem || parent.name.isNullOrEmpty() || parent.textOffset in literal.textRange) return null
+    internal fun holderOf(literal: PsiElement): PsiElement? {
+        val parent = literal.parent as? PsiNameIdentifierOwner ?: return null
+        if (parent.nameIdentifier == null || parent is PsiFileSystemItem || parent.name.isNullOrEmpty() ||
+            parent.textOffset in literal.textRange
+        ) return null
         return parent
     }
 }

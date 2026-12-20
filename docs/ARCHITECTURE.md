@@ -930,7 +930,13 @@ Its KDoc has the detail and the bytecode citations. The summary:
   literal is that token or its nearest parent with an `ElementManipulator`, and its value is
   `ElementManipulators.getValueText`. A literal whose value starts at the position of a usage of
   the result does not count. The declaration of a literal is its parent, when that parent is a
-  `PsiNamedElement` (no file) whose name is not the literal. Of the literals that the search
+  `PsiNameIdentifierOwner` with a name identifier (no file) whose name is not the literal. A named
+  element with no name identifier, for example a Python keyword argument (`PyKeywordArgument`,
+  PY-263.7307.329), is no declaration: `QualifiedNameUtil.getQualifiedName` walks up the parents of
+  such an element and would print the name of an enclosing function. For an owner, the providers
+  of the qualified name name the element itself: `adjustElementToCopy` moves no named declaration
+  to another element (the providers of Java, Kotlin and JavaScript in IU-263.7307.200, Python in
+  PY-263.7307.329, PHP in PS-263.7307.215, Rust in RR-263.7307.313). Of the literals that the search
   found, the note lists `MAX_LISTED` (3): the values of a declaration first, then the others,
   each part in the fixed order. So the next step can name a declaration whenever the search found
   one. A literal of another file gets

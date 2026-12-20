@@ -277,7 +277,8 @@ the overriding methods are not in the result; `ide_find_implementations` lists t
    Java method, and a JSON file counts for none. The entry gives the count of the literals, the
    place of 3 of them (the start of the literal, or `<file name>, library` for a file outside
    the project), and for each one the declaration whose value it is, when the literal is the
-   value of a constant, a field, an enum case or a variable. The literals that are the value of
+   value of a constant, a field, an enum case or a variable; a keyword argument, a named argument
+   or an annotation attribute is no declaration. The literals that are the value of
    a declaration come first. The usages of that declaration show where the string goes. A
    literal that the result already holds as a usage does not count, and neither does a literal
    that only contains the name, or a comment. The search takes the files whose word index has

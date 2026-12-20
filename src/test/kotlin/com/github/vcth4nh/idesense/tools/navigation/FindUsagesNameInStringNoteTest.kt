@@ -388,4 +388,48 @@ class FindUsagesNameInStringNoteTest : BasePlatformTestCase() {
             findUsagesOf("skips.Target#skip").notes
         )
     }
+
+    // A literal that is the value of a Java annotation attribute (PsiNameValuePair) or of a Kotlin
+    // named argument (KtValueArgument) has no declaration: the note gives only its place.
+    fun testAnAnnotationAttributeAndANamedArgumentAreNoDeclaration() {
+        myFixture.addFileToProject("named/Ability.java", """
+            package named;
+
+            @interface Ability { String name(); }
+
+            @Ability(name = "probe")
+            class Ability2 {
+                void probe() {}
+            }
+        """.trimIndent())
+        myFixture.addFileToProject("named/KAbility.kt", """
+            package named
+
+            fun ability(name: String): String = name
+
+            class KAbility {
+                fun probe() {}
+            }
+
+            val gate = ability(name = "probe")
+        """.trimIndent())
+        IndexingTestUtil.waitUntilIndexesAreReady(project)
+
+        assertEquals(
+            listOf(
+                "1 string literal in the search scope holds exactly the name 'probe': named/Ability.java:5:17. " +
+                    "Code can call 'probe' through this string $callSentence " +
+                    "The code at this position shows where the string goes."
+            ),
+            findUsagesOf("named.Ability2#probe").notes
+        )
+        assertEquals(
+            listOf(
+                "1 string literal in the search scope holds exactly the name 'probe': named/KAbility.kt:9:27. " +
+                    "Code can call 'probe' through this string $callSentence " +
+                    "The code at this position shows where the string goes."
+            ),
+            findUsagesOf("named.KAbility#probe").notes
+        )
+    }
 }
