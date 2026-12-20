@@ -137,7 +137,7 @@ class FindUsagesNameInStringNoteTest : BasePlatformTestCase() {
             listOf(
                 "At least $COUNT_LIMIT string literals in the search scope hold exactly the name 'open', among them $listed. " +
                     "Code can call 'open' through such a string $callSentence " +
-                    "The code at each position shows where the string goes."
+                    "The code at each place shows where the string goes."
             ),
             findUsagesOf("door.Door#open").notes
         )
@@ -332,7 +332,7 @@ class FindUsagesNameInStringNoteTest : BasePlatformTestCase() {
         val expected = listOf(
             "At least $COUNT_LIMIT string literals in the search scope hold exactly the name 'tick', among them $listed. " +
                 "Code can call 'tick' through such a string $callSentence " +
-                "The code at each position shows where the string goes."
+                "The code at each place shows where the string goes."
         )
         assertEquals(expected, findUsagesOf("same.Clock#tick").notes)
         assertEquals(expected, findUsagesOf("same.Clock#tick").notes)
@@ -360,7 +360,7 @@ class FindUsagesNameInStringNoteTest : BasePlatformTestCase() {
             listOf(
                 "At least 1 string literal in the search scope holds exactly the name 'alpha': limit/f0000/F.java:4:25. " +
                     "Code can call 'alpha' through this string $callSentence " +
-                    "The code at this position shows where the string goes."
+                    "The code at this place shows where the string goes."
             ),
             findUsagesOf("limits.Target#alpha").notes
         )
@@ -383,7 +383,7 @@ class FindUsagesNameInStringNoteTest : BasePlatformTestCase() {
             listOf(
                 "1 string literal in the search scope holds exactly the name 'skip': skip/f%04d/F.java:4:25. ".format(FILE_LIMIT + 5) +
                     "Code can call 'skip' through this string $callSentence " +
-                    "The code at this position shows where the string goes."
+                    "The code at this place shows where the string goes."
             ),
             findUsagesOf("skips.Target#skip").notes
         )
@@ -419,7 +419,7 @@ class FindUsagesNameInStringNoteTest : BasePlatformTestCase() {
             listOf(
                 "1 string literal in the search scope holds exactly the name 'probe': named/Ability.java:5:17. " +
                     "Code can call 'probe' through this string $callSentence " +
-                    "The code at this position shows where the string goes."
+                    "The code at this place shows where the string goes."
             ),
             findUsagesOf("named.Ability2#probe").notes
         )
@@ -427,7 +427,7 @@ class FindUsagesNameInStringNoteTest : BasePlatformTestCase() {
             listOf(
                 "1 string literal in the search scope holds exactly the name 'probe': named/KAbility.kt:9:27. " +
                     "Code can call 'probe' through this string $callSentence " +
-                    "The code at this position shows where the string goes."
+                    "The code at this place shows where the string goes."
             ),
             findUsagesOf("named.KAbility#probe").notes
         )

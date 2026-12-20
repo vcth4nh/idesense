@@ -155,8 +155,8 @@ internal object NameInStringNote {
         when {
             holders.size == 1 -> text.append("${ToolNames.FIND_USAGES} on ${holders[0]} shows where its string goes.")
             holders.isNotEmpty() -> text.append("${ToolNames.FIND_USAGES} on each of ${holders.joinToString(", ")} shows where its string goes.")
-            count == 1 -> text.append("The code at this position shows where the string goes.")
-            else -> text.append("The code at each position shows where the string goes.")
+            count == 1 -> text.append("The code at this place shows where the string goes.")
+            else -> text.append("The code at each place shows where the string goes.")
         }
         return text.toString()
     }
