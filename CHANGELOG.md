@@ -103,6 +103,14 @@ The changelog of the older project, from before the rebrand to IdeSense, is in
   files below a source root that is not a test source root. So in a project with no source root,
   the result loses each row that comes from such a search. Before, the document said that the
   parameter has an effect only when the project has test source roots (#482).
+- `ide_find_usages` and the usages of `ide_explain_symbol` also hold the usages that a plugin of
+  the IDE adds to Find Usages through a custom usage searcher, as the Find Usages window lists
+  them. An example is the Laravel plugin of PhpStorm: for a method of a policy class, it adds the
+  string literals that name the method in gate calls such as `Gate::allows('canAccess', $album)`.
+  Before, the result had only the usages of the find-usages code of the language, with no sign
+  that rows were absent. A usage searcher that throws is named in `warnings`, and the usages of
+  the other searchers stay. A usage that a plugin gives with no position in a file is counted in
+  `notes` (#489).
 
 ## [2.3.0] - 2026-12-09
 

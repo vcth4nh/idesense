@@ -236,6 +236,13 @@ method: a call on a value whose type is an implementing class refers to the meth
 The search collects these usages after the usages of the base declarations. The declarations of
 the overriding methods are not in the result; `ide_find_implementations` lists them.
 
+**Usages from plugins:** the result also holds the usages that a plugin of the IDE adds to Find
+Usages, as the Find Usages window lists them. An example is the Laravel plugin of PhpStorm: for a
+method of a policy class, it adds each string literal that names the method in a gate call, such
+as `Gate::allows('canAccess', $album)`. Such a usage has a `usageType` and an `enclosingScope` as
+each other usage. The plugins add usages for the symbol and for each base declaration; a usage
+for a base declaration has `match: BASE`.
+
 **Match:** a usage that is not a sure usage of the symbol has the field `match`:
 - No `match` key - the usage refers to the symbol itself.
 - `BASE` - the usage refers to a base declaration, or to another declaration that overrides or
@@ -268,6 +275,8 @@ the overriding methods are not in the result; `ide_find_implementations` lists t
    - PHP, for a class: `<n> references to this class through $this, self or static inside the
      class are not in the list.` The Find Usages window of PhpStorm also hides these references
      by default.
+   - Each language: `<n> usages that plugins of the IDE add with no position in a file are not in
+     the list.` A plugin gave such a usage with no file, line and column.
 
 An example for the JavaScript method `area` that overrides `Shape.area`:
 
@@ -286,8 +295,12 @@ each failed stage (`primaryElements` / `secondaryElements` / `findReferencesToHi
 result. If the handler factory of the language throws while it creates the handler, the tool
 searches only the references to the anchor element, and `warnings` has the entry `Find-usages
 handler factory <Name> threw while creating the handler; searched the references to the anchor
-element only — usages may be incomplete.` `warnings` is `null` when the search ran complete; it
-is reported on the first page of a fresh search.
+element only — usages may be incomplete.` If the usage searcher of a plugin throws, the usages of
+the other searchers stay, and `warnings` has the entry `Custom usage searcher <Name> threw
+<Exception>; its remaining usages were skipped — usages may be incomplete.` If the handler throws
+when it gives its options (`findUsagesOptions`), the plugins add no usages for its elements.
+`warnings` is `null` when the search ran complete; it is reported on the first page of a fresh
+search.
 
 ---
 
@@ -628,7 +641,7 @@ ambiguous name returns a `candidates` list instead of guessing.
 - A `null` facet means not applicable, not requested, or failed (a failed facet is named in `warnings`); an empty list means searched-and-empty — the same convention as `ide_diagnostics`. A partial `implementations` facet is not `null` (see below).
 - Usage counting and implementation search run over project files; library usages are not counted.
 - If a searcher of the implementation search throws, `implementations` holds the rows of the other searchers, and `warnings` has the entry that `ide_find_implementations` gives for it, with the same limits (see "Degraded searches" of `ide_find_implementations`). If a searcher finds that the index is not ready, `implementations` is `null`, and `warnings` has `Implementations facet failed: ` with the text of the error `index_not_ready`.
-- `usageCount` and `topUsages` come from the same search as `ide_find_usages`. For a Go, Java, JavaScript, Kotlin, PHP, Python, Rust or TypeScript member with base declarations, `usageCount` counts the same union as `ide_find_usages`. For a PHP method, `usageCount` also counts the usages of the methods that override or implement it. `usageCount` includes the `COMMENT` usages. `topUsages` lists the code usages with no `match` first, then the `BASE` usages, then the `OVERRIDE` usages, then the `DYNAMIC` usages, then the `COMMENT` usages. A `topUsages` row can have `match` (`BASE`, `OVERRIDE` or `DYNAMIC`), as in `ide_find_usages`.
+- `usageCount` and `topUsages` come from the same search as `ide_find_usages`, so they also hold the usages that plugins of the IDE add (see "Usages from plugins" of `ide_find_usages`), and `warnings` names a usage searcher of a plugin that throws. For a Go, Java, JavaScript, Kotlin, PHP, Python, Rust or TypeScript member with base declarations, `usageCount` counts the same union as `ide_find_usages`. For a PHP method, `usageCount` also counts the usages of the methods that override or implement it. `usageCount` includes the `COMMENT` usages. `topUsages` lists the code usages with no `match` first, then the `BASE` usages, then the `OVERRIDE` usages, then the `DYNAMIC` usages, then the `COMMENT` usages. A `topUsages` row can have `match` (`BASE`, `OVERRIDE` or `DYNAMIC`), as in `ide_find_usages`.
 - `usageCount` and `topUsages` do not hold a usage that `ide_find_usages` leaves out. `notes` (absent when it has no entry) has the same entries as the notes of `ide_find_usages` for the base methods that the search does not search and for each kind of usage that it leaves out.
 - On an ambiguous `symbol`, only `candidates` and `message` are populated — re-call with a qualified name or position from the list.
 - `problems` is only populated with `includeDiagnostics: true` and covers problems overlapping the declaration's line range.

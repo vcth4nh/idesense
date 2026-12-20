@@ -8,8 +8,11 @@ package com.github.vcth4nh.idesense.constants
  *   as the type of the query.
  * - [PHP_SELF_REFERENCE]: a reference to a PHP class through `$this`, `self` or `static` inside
  *   that class.
+ * - [CUSTOM_NO_POSITION]: a usage that a custom usage searcher of a plugin gives with no element
+ *   in a file or with no offset in that file, so the usage has no file, line and column.
  */
 object UsageDrop {
     const val GO_FIELD_KEY = "GO_FIELD_KEY"
     const val PHP_SELF_REFERENCE = "PHP_SELF_REFERENCE"
+    const val CUSTOM_NO_POSITION = "CUSTOM_NO_POSITION"
 }
