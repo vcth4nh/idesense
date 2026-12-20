@@ -54,17 +54,17 @@ repository, and an entry here.
   super method is in `object`. A note names each skipped method
   (`PythonSuperMethodsProvider.skippedBaseDeclarations`, `SkippedBasesNote`).
 - **Find usages: a note about the string literals with the name of a method.** For a method or a
-  function, a note names the string literals in the search scope whose whole value is the name,
-  and the declaration (a constant, a field, a variable) whose value such a literal is. The IDE
-  has no sign for a call by name through a string. In PhpStorm 2026.3 (PS-263.7307.215), Find
-  Usages of the Laravel policy method `AlbumPolicy::canAccess` of Lychee listed no line of the
-  constant `CAN_ACCESS = 'canAccess'`, with the default options and with the option "Text
-  occurrences", which takes no string of a PHP file. Rename with "Search in comments and
-  strings" listed that line, among comments and other strings. The application calls the method
-  only through the constant (`Gate::check(AlbumPolicy::CAN_ACCESS, ...)`), so the caller of
-  the tool can report that the method has no other callers (#425). The note changes no row.
-  The owner of the repository approved this deviation. See the item "String literals with
-  the name" of [Find Usages](#find-usages) (`NameInStringNote`).
+  function, a note names the string literals in files of its language in the search scope whose
+  whole value is the name, and the declaration (a constant, a field, a variable) whose value such
+  a literal is. The IDE has no sign for a call by name through a string. In PhpStorm 2026.3
+  (PS-263.7307.215), Find Usages of the Laravel policy method `AlbumPolicy::canAccess` of Lychee
+  listed no line of the constant `CAN_ACCESS = 'canAccess'`, with the default options and with
+  the option "Text occurrences", which takes no string of a PHP file. Rename with "Search in
+  comments and strings" listed that line, among comments and other strings. The application
+  calls the method only through the constant (`Gate::check(AlbumPolicy::CAN_ACCESS, ...)`), so
+  the caller of the tool can report that the method has no other callers (#425). The note
+  changes no row. The owner of the repository approved this deviation. See the item "String
+  literals with the name" of [Find Usages](#find-usages) (`NameInStringNote`).
 - **Usage types.** `usageType` is a vocabulary of the plugin (`UsageTypes`), not the usage types of
   the IDE. A usage inside a comment is always `COMMENT`, in each language: this is the rule of the
   platform group "Usage in comments" (`UsageTypeGroupingRule`). The other types come from
@@ -891,23 +891,40 @@ Its KDoc has the detail and the bytecode citations. The summary:
   counts up to 200 usages, and lists sure code usages first in `topUsages`, then `BASE`, `OVERRIDE`,
   other marks and `COMMENT` (`ExplainSymbolTool.preferSureUsages`).
 - **String literals with the name** (`NameInStringNote`, #425). For a method or a function
-  (`ClassLikePsi.isMethodLike`, not a constructor), `ide_find_usages` searches the string literals
-  in the search scope of the call whose value is exactly the name. The search is the string part
-  of Rename with "Search in comments and strings"
-  (`TextOccurrencesUtilBase.processUsagesInStringsAndComments` in
-  `lib/intellij.platform.analysis.impl.jar`, called by `RenameUtil.processUsages` in
-  `lib/intellij.platform.refactoring.jar`; IU-263.7307.200, source at tag idea/263.7307.200):
-  `PsiSearchHelper.processElementsWithWord` with `UsageSearchContext.IN_STRINGS`, case-sensitive
-  and with no injected PSI, keeps an occurrence at a token that
+  (`ClassLikePsi.isMethodLike`, not a Java or a Kotlin constructor), `ide_find_usages` searches
+  the string literals in the search scope of the call whose value is exactly the name. The
+  candidates come from the index only: `PsiSearchHelper.processCandidateFilesForText` with
+  `UsageSearchContext.IN_STRINGS`, case-sensitive, gives the files whose word index has the name
+  in a string literal. `processElementsWithWord` takes its files from the same method
+  (`PsiSearchHelperImpl.getFilesWithText`). The method is public API in IC-251
+  (`lib/app-client.jar`) and in IU-263.7307.200 (`lib/intellij.platform.indexing.jar`). A candidate counts only when the
+  language of its file type is a kind (`Language.isKindOf`) of the root of the base languages of
+  the target: a dialect counts as its base language, and two dialects of one base count as one
+  language. TypeScript and ECMAScript 6 are dialects of JavaScript: the constructor
+  `JSLanguageDialect(String, DialectOptionHolder, String...)` passes `JavascriptLanguage.INSTANCE`
+  as the base (`plugins/javascript-plugin/lib/intellij.javascript.parser.jar`, IU-263.7307.200).
+  Kotlin and Java are two languages, and a JSON file counts for no target. The candidates go in a
+  fixed order, the files of the project by the path that the note prints, then the other files by
+  name. The search reads them one after the other, at most `FILE_LIMIT` (100) files, and stops at
+  `COUNT_LIMIT` (20) literals. In a file, an occurrence of the name counts at a token that
   `TextOccurrencesUtilBase.isStringLiteralElement` accepts (the
-  `ParserDefinition.getStringLiteralElements` of the language). The literal is that token or its
-  nearest parent with an `ElementManipulator`, and its value is `ElementManipulators.getValueText`.
-  A literal whose value starts at the position of a usage of the result does not count. The
-  declaration of a literal is its parent, when that parent is a `PsiNamedElement` (no file) whose
-  name is not the literal. The search stops at `COUNT_LIMIT` (20) literals, and the note lists
-  `MAX_LISTED` (3) of them: the literals of a declaration first, then the literals of the
-  project; a literal of another file gets `<file name>, library`, as in `BaseDeclarationsNote`, so
-  that no path of the machine is in the text. The word index gives a word in a
+  `ParserDefinition.getStringLiteralElements` of the language), as in the string part of Rename
+  with "Search in comments and strings" (`TextOccurrencesUtilBase.processUsagesInStringsAndComments`
+  in `lib/intellij.platform.analysis.impl.jar`, called by `RenameUtil.processUsages` in
+  `lib/intellij.platform.refactoring.jar`; IU-263.7307.200, source at tag idea/263.7307.200). The
+  literal is that token or its nearest parent with an `ElementManipulator`, and its value is
+  `ElementManipulators.getValueText`. A literal whose value starts at the position of a usage of
+  the result does not count. The declaration of a literal is its parent, when that parent is a
+  `PsiNamedElement` (no file) whose name is not the literal. The note lists the first
+  `MAX_LISTED` (3) literals in the fixed order; a literal of another file gets
+  `<file name>, library`, as in `BaseDeclarationsNote`, so that no path of the machine is in the
+  text. The count is exact only when the search read each candidate and found fewer than
+  `COUNT_LIMIT` literals; else the note starts with `At least`. With no literal in the files that
+  it read, there is no note. Thus two equal calls give the same note. The bound comes from a
+  measurement in a platform test with 1599 JDK sources of `java.base/java` (17 KB on average) and
+  1000 generated Java files of 337 lines: a file whose syntax tree is not loaded costs 5 to 14 ms,
+  a loaded one under 1 ms, so the worst case was 1.4 s for 100 files, and under 0.1 s with the
+  trees loaded. The word index gives a word in a
   string the context `IN_STRINGS` through the words scanner of the language (`ScanningIdIndexer`
   maps `WordOccurrence.Kind.LITERALS` to it). For PHP, `PhpWordsScanner` gives `LITERALS` for the
   tokens of `PhpTokenTypes.tsSTRINGS`, the set that `PhpParserDefinition.getStringLiteralElements`

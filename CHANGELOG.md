@@ -9,13 +9,15 @@ The changelog of the older project, from before the rebrand to IdeSense, is in
 
 ### Added
 - `ide_find_usages` gives a note for a method or a function whose name is the whole text of a
-  string literal in the search scope, for example `CAN_ACCESS = 'canAccess'` next to the
-  Laravel policy method `canAccess`. Code can call such a method through the string, by
-  reflection or through a framework, and the reference search does not find these calls. The
-  note gives the count of the literals (the search stops at 20), the place of at most 3 of them
-  and the declaration whose value each one is, and it says that `ide_find_usages` on that
-  declaration shows where the string goes. The rows of the result do not change. The IDE shows
-  no such note: this is a deviation on purpose (#425).
+  string literal in a file of its language in the search scope, for example
+  `CAN_ACCESS = 'canAccess'` next to the Laravel policy method `canAccess`. Code can call such a
+  method through the string, by reflection or through a framework, and the reference search
+  does not find these calls. The note gives the count of the literals, the place of the first 3
+  of them and the declaration whose value each one is, and it says that `ide_find_usages` on
+  that declaration shows where the string goes. The search reads the files in the order of
+  their paths and stops after 100 files or at 20 literals, so two equal calls give the same
+  note. The rows of the result do not change. The IDE shows no such note: this is a deviation
+  on purpose (#425).
 - The `tools/list` response gives each read-only tool the MCP annotation `readOnlyHint: true`. A
   client such as Claude Code can then run several calls of these tools at the same time, and it
   can repeat a call that had no answer when the connection closed. All tools are read-only except

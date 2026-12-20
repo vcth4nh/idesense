@@ -4,17 +4,22 @@ import com.github.vcth4nh.idesense.server.models.ContentBlock
 import com.github.vcth4nh.idesense.testutil.JAVA_PROJECT_DESCRIPTOR
 import com.github.vcth4nh.idesense.tools.models.FindUsagesResult
 import com.github.vcth4nh.idesense.tools.navigation.NameInStringNote.COUNT_LIMIT
+import com.github.vcth4nh.idesense.tools.navigation.NameInStringNote.FILE_LIMIT
 import com.github.vcth4nh.idesense.tools.navigation.NameInStringNote.MAX_LISTED
+import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.testFramework.IndexingTestUtil
 import com.intellij.testFramework.LightProjectDescriptor
 import com.intellij.testFramework.PsiTestUtil
+import com.intellij.psi.search.GlobalSearchScope
+import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import org.jetbrains.kotlin.psi.KtConstructor
 import java.io.File
 
 /**
@@ -240,5 +245,122 @@ class FindUsagesNameInStringNoteTest : BasePlatformTestCase() {
             ),
             findUsagesOf("kaccess.KPolicy#canAccess").notes
         )
+    }
+
+    // A Kotlin constructor has the name of its class. Like a Java constructor, it gets no note.
+    fun testAKotlinConstructorGetsNoNote() {
+        val file = myFixture.addFileToProject("kdoor/KDoor.kt", """
+            package kdoor
+
+            const val DOOR = "KDoor"
+
+            class KDoor(val width: Int) {
+                constructor() : this(1)
+            }
+        """.trimIndent())
+        IndexingTestUtil.waitUntilIndexesAreReady(project)
+        val constructors = PsiTreeUtil.findChildrenOfType(file, KtConstructor::class.java)
+
+        assertEquals(listOf("KDoor", "KDoor"), constructors.map { it.name })
+        for (constructor in constructors) {
+            assertNull(ReadAction.compute<String?, Throwable> {
+                NameInStringNote.find(project, constructor, GlobalSearchScope.projectScope(project), emptySet())
+            })
+        }
+    }
+
+    // Only a literal in a file of the language of the symbol counts: a Kotlin or a JSON literal
+    // with the name of a Java method does not, and a Java literal with the name of a Kotlin
+    // function does not.
+    fun testALiteralInAFileOfAnotherLanguageDoesNotCount() {
+        myFixture.addFileToProject("lang/Door.java", "package lang;\n\nclass Door {\n    void knock() {}\n}\n")
+        myFixture.addFileToProject("lang/Names.kt", "package lang\n\nconst val KNOCK = \"knock\"\n")
+        myFixture.addFileToProject("lang/names.json", "{\"knock\": \"knock\"}\n")
+        myFixture.addFileToProject("lang/Bell.kt", "package lang\n\nclass Bell {\n    fun ring() {}\n}\n")
+        myFixture.addFileToProject("lang/BellNames.java", "package lang;\n\nclass BellNames {\n    static final String RING = \"ring\";\n}\n")
+        IndexingTestUtil.waitUntilIndexesAreReady(project)
+
+        assertNull(findUsagesOf("lang.Door#knock").notes)
+        assertNull(findUsagesOf("lang.Bell#ring").notes)
+
+        myFixture.addFileToProject("lang/DoorNames.java", "package lang;\n\nclass DoorNames {\n    static final String KNOCK = \"knock\";\n}\n")
+        IndexingTestUtil.waitUntilIndexesAreReady(project)
+
+        assertEquals(
+            listOf(
+                "1 string literal in the search scope holds exactly the name 'knock': " +
+                    "lang/DoorNames.java:4:33 (the value of lang.DoorNames#KNOCK). " +
+                    "Code can call 'knock' through this string $callSentence " +
+                    "ide_find_usages on lang.DoorNames#KNOCK shows where its string goes."
+            ),
+            findUsagesOf("lang.Door#knock").notes
+        )
+    }
+
+    // The note lists the first literals in the order of the paths, not the order in which the
+    // files were made, and not the literals of a declaration first.
+    fun testTheListedPlacesFollowThePathOrder() {
+        myFixture.addFileToProject("order/Probe.java", "package order;\n\nclass Probe {\n    void probe() {}\n}\n")
+        myFixture.addFileToProject("order/z/Z.java", "package order.z;\n\nclass Z {\n    static final String P = \"probe\";\n}\n")
+        myFixture.addFileToProject("order/m/M.java", "package order.m;\n\nclass M {\n    String p() { return \"probe\"; }\n}\n")
+        myFixture.addFileToProject("order/a/A.java", "package order.a;\n\nclass A {\n    String p() { return \"probe\"; }\n}\n")
+        IndexingTestUtil.waitUntilIndexesAreReady(project)
+
+        assertEquals(
+            listOf(
+                "3 string literals in the search scope hold exactly the name 'probe': " +
+                    "order/a/A.java:4:25, order/m/M.java:4:25, order/z/Z.java:4:29 (the value of order.z.Z#P). " +
+                    "Code can call 'probe' through such a string $callSentence " +
+                    "ide_find_usages on order.z.Z#P shows where its string goes."
+            ),
+            findUsagesOf("order.Probe#probe").notes
+        )
+    }
+
+    // Above COUNT_LIMIT, the note lists the first literals in the order of the paths, and two
+    // equal calls give the same note.
+    fun testTwoEqualCallsGiveTheSameNoteAboveTheCountLimit() {
+        myFixture.addFileToProject("same/Clock.java", "package same;\n\nclass Clock {\n    void tick() {}\n}\n")
+        val numbers = (0 until 3 * COUNT_LIMIT).shuffled(java.util.Random(7))
+        for (n in numbers) {
+            val dir = "t%02d".format(n)
+            myFixture.addFileToProject("same/$dir/T.java", "package same.$dir;\n\nclass T {\n    String t() { return \"tick\"; }\n}\n")
+        }
+        IndexingTestUtil.waitUntilIndexesAreReady(project)
+
+        val listed = List(MAX_LISTED) { "same/t%02d/T.java:4:25".format(it) }.joinToString(", ")
+        val expected = listOf(
+            "At least $COUNT_LIMIT string literals in the search scope hold exactly the name 'tick', among them $listed. " +
+                "Code can call 'tick' through such a string $callSentence " +
+                "The code at each position shows where the string goes."
+        )
+        assertEquals(expected, findUsagesOf("same.Clock#tick").notes)
+        assertEquals(expected, findUsagesOf("same.Clock#tick").notes)
+    }
+
+    // The search examines at most FILE_LIMIT files, in the order of the paths. A literal in a file
+    // after the limit does not count: the count is "at least", and with no literal there is no note.
+    fun testTheFileLimit() {
+        myFixture.addFileToProject("limits/Target.java", "package limits;\n\nclass Target {\n    void alpha() {}\n    void beta() {}\n}\n")
+        for (n in 0..FILE_LIMIT) {
+            val dir = "f%04d".format(n)
+            val alpha = if (n == 0 || n == FILE_LIMIT) "alpha" else "alpha x"
+            val beta = if (n == FILE_LIMIT) "beta" else "beta x"
+            myFixture.addFileToProject(
+                "limit/$dir/F.java",
+                "package limit.$dir;\n\nclass F {\n    String a() { return \"$alpha\"; }\n    String b() { return \"$beta\"; }\n}\n"
+            )
+        }
+        IndexingTestUtil.waitUntilIndexesAreReady(project)
+
+        assertEquals(
+            listOf(
+                "At least 1 string literal in the search scope holds exactly the name 'alpha': limit/f0000/F.java:4:25. " +
+                    "Code can call 'alpha' through this string $callSentence " +
+                    "The code at this position shows where the string goes."
+            ),
+            findUsagesOf("limits.Target#alpha").notes
+        )
+        assertNull(findUsagesOf("limits.Target#beta").notes)
     }
 }

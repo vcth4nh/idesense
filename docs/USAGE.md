@@ -271,16 +271,22 @@ the overriding methods are not in the result; `ide_find_implementations` lists t
 5. For a method or a function: the string literals in the search scope whose whole text is the
    name of the symbol, for example `'canAccess'` for the PHP method `canAccess`. Code can call
    the method through such a string, by reflection or through a framework (Laravel calls a
-   policy method through the name of an ability), and the result does not hold these calls. The
-   entry gives the count of the literals, the place of at most 3 of them (the start of the
-   literal, or `<file name>, library` for a file outside the project), and for each one the
-   declaration whose value it is, when the literal is the value of a constant, a field, an enum
-   case or a variable. The literals of a declaration come first, then the literals of the
-   project. The usages of that declaration show where the string goes. A literal that the
-   result already holds as a usage does not count, and neither does a literal that only contains
-   the name, or a comment. The search stops at 20 literals; then the count is `At least 20`. A
-   string literal is a token that the language calls a string literal, as for the option "Search
-   in comments and strings" of Rename. The Find Usages window of the IDE shows no such entry (see
+   policy method through the name of an ability), and the result does not hold these calls. Only
+   a file of the language of the symbol counts; a dialect counts as its base language (a
+   TypeScript file counts for a JavaScript function), but a Kotlin file does not count for a
+   Java method, and a JSON file counts for none. The entry gives the count of the literals, the
+   place of the first 3 of them (the start of the literal, or `<file name>, library` for a file
+   outside the project), and for each one the declaration whose value it is, when the literal is
+   the value of a constant, a field, an enum case or a variable. The usages of that declaration
+   show where the string goes. A literal that the result already holds as a usage does not
+   count, and neither does a literal that only contains the name, or a comment. The search reads
+   the files whose word index has the name in a string, in a fixed order: the files of the
+   project by path, then the other files by name. It stops after 100 files or at 20 literals;
+   then the count is a lower bound (`At least 20`, or for example `At least 2` after 100 files),
+   and with no literal in the files that it read there is no entry. Thus two equal calls give
+   the same entry. A string literal is a token that the language calls a string literal, as for
+   the option "Search in comments and strings" of Rename. The Find Usages window of the IDE
+   shows no such entry (see
    "Where a tool differs from the IDE on purpose" in
    [ARCHITECTURE.md](ARCHITECTURE.md#where-a-tool-differs-from-the-ide-on-purpose)). The form of
    the entry, for a constant that holds the name of a policy method:
