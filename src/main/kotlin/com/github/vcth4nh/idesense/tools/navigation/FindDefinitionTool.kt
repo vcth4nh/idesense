@@ -1,10 +1,12 @@
 package com.github.vcth4nh.idesense.tools.navigation
 
 import com.github.vcth4nh.idesense.constants.ErrorMessages
+import com.github.vcth4nh.idesense.constants.ParamNames
 import com.github.vcth4nh.idesense.constants.ToolNames
 import com.github.vcth4nh.idesense.server.models.ToolCallResult
 import com.github.vcth4nh.idesense.tools.AbstractMcpTool
 import com.github.vcth4nh.idesense.tools.models.DefinitionResult
+import com.github.vcth4nh.idesense.tools.models.DefinitionsResult
 import com.github.vcth4nh.idesense.tools.schema.SchemaBuilder
 import com.github.vcth4nh.idesense.handlers.LanguageServices
 import com.github.vcth4nh.idesense.handlers.SymbolDataConverter
@@ -18,6 +20,8 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiNamedElement
 import com.intellij.psi.search.GlobalSearchScope
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonPrimitive
 
 class FindDefinitionTool : AbstractMcpTool() {
 
@@ -89,8 +93,11 @@ class FindDefinitionTool : AbstractMcpTool() {
         Use when you have a reference and need to see the declaration; prefer this over a text search
         or ide_find_class when you already know where the usage is.
 
-        Returns: file path, 1-based line/column of the declaration, code preview, symbol name, kind,
-        and qualified name when available (otherwise an enclosing-scope path).
+        Returns: `definitions`, a list with one entry for each declaration that Go to Declaration
+        offers at the position, in the order of the IDE; for example, a PHP function with a
+        declaration in a stub and one in a polyfill gives two entries. Each entry: file path, 1-based
+        line/column of the declaration, code preview, symbol name, kind, and qualified name when
+        available (otherwise an enclosing-scope path).
 
         Gotchas: requires smart mode. Works for any language whose JetBrains plugin provides Go to Declaration/reference resolution (Java, Kotlin, Python, JS/TS, Go, PHP, Rust in live coverage), and library sources (jar://…).
     """.trimIndent()
@@ -110,84 +117,104 @@ class FindDefinitionTool : AbstractMcpTool() {
             }
 
             // Symbol-based resolution returns the declaration directly (PsiNamedElement).
-            // Position-based resolution returns a leaf token that needs reference resolution.
-            val resolvedElement = element as? PsiNamedElement
-                ?: (PsiUtils.resolveTargetElement(element)
-                    ?: return@suspendingReadAction createErrorResult(ErrorMessages.SYMBOL_NOT_RESOLVED))
+            // Position-based resolution returns a leaf token: each target of Go to Declaration there.
+            val targets = if (element is PsiNamedElement) listOf(element) else PsiUtils.resolveTargetElements(element, positionOffset(element, arguments))
 
-            val effectiveTarget = effectiveDeclarationTarget(resolvedElement)
-
-            // Handle package/directory references (e.g., cursor on package segment in import statement)
-            if (effectiveTarget is PsiDirectory) {
-                val dirPath = getRelativePath(project, effectiveTarget.virtualFile)
-                return@suspendingReadAction createJsonResult(DefinitionResult(
-                    file = dirPath,
-                    line = 1,
-                    column = 1,
-                    name = effectiveTarget.name ?: dirPath,
-                    kind = "PACKAGE",
-                    preview = "Package directory: $dirPath",
-                ))
-            }
-            // PsiPackage is Java-plugin-only; guard with Class.forName / isInstance to avoid NoClassDefFoundError in non-Java IDEs.
-            // getDirectories remains reflective (loading package directories is out of scope for the QualifiedNameProvider migration).
-            try {
-                val psiPackageClass = Class.forName("com.intellij.psi.PsiPackage")
-                if (psiPackageClass.isInstance(effectiveTarget)) {
-                    val qualifiedName = QualifiedNameUtil.getQualifiedName(effectiveTarget) ?: "unknown"
-                    val dirs = psiPackageClass
-                        .getMethod("getDirectories", GlobalSearchScope::class.java)
-                        .invoke(effectiveTarget, GlobalSearchScope.projectScope(project)) as Array<*>
-                    val dir = dirs.firstOrNull() as? PsiDirectory
-                    if (dir != null) {
-                        val dirPath = getRelativePath(project, dir.virtualFile)
-                        return@suspendingReadAction createJsonResult(DefinitionResult(
-                            file = dirPath,
-                            line = 1,
-                            column = 1,
-                            name = qualifiedName,
-                            kind = "PACKAGE",
-                            preview = "Package: $qualifiedName",
-                        ))
-                    }
+            definitionsResult(targets.map { resolvedElement ->
+                definitionOf(project, resolvedElement).getOrElse {
+                    return@suspendingReadAction createErrorResult(it.message ?: ErrorMessages.SYMBOL_NOT_RESOLVED)
                 }
-            } catch (_: ClassNotFoundException) {
-                // Java plugin not available — skip PsiPackage handling
-            }
+            })
+        }
+    }
 
-            val targetFile = effectiveTarget.containingFile?.virtualFile
-                ?: return@suspendingReadAction createErrorResult(ErrorMessages.DEFINITION_FILE_NOT_FOUND)
+    /** The offset of the position of [arguments] in the file of [leaf], the leaf at that position. */
+    private fun positionOffset(leaf: PsiElement, arguments: JsonObject): Int {
+        val document = PsiDocumentManager.getInstance(leaf.project).getDocument(leaf.containingFile) ?: return leaf.textRange.startOffset
+        val line = arguments.getValue(ParamNames.LINE).jsonPrimitive.int
+        val column = arguments.getValue(ParamNames.COLUMN).jsonPrimitive.int
+        return getOffset(document, line, column) ?: leaf.textRange.startOffset
+    }
 
-            val document = PsiDocumentManager.getInstance(project)
-                .getDocument(effectiveTarget.containingFile)
-                ?: return@suspendingReadAction createErrorResult(ErrorMessages.DEFINITION_DOCUMENT_NOT_FOUND)
+    /** The result of the tool for [definitions]: the list, or the error of a position with no target. */
+    private fun definitionsResult(definitions: List<DefinitionResult>): ToolCallResult =
+        if (definitions.isEmpty()) createErrorResult(ErrorMessages.SYMBOL_NOT_RESOLVED)
+        else createJsonResult(DefinitionsResult(definitions))
 
-            val targetLine = document.getLineNumber(effectiveTarget.textOffset) + 1
-            val targetColumn = effectiveTarget.textOffset -
-                document.getLineStartOffset(targetLine - 1) + 1
+    /** The entry of one target of Go to Declaration, or a failure with the error text of the tool. */
+    private fun definitionOf(project: Project, resolvedElement: PsiElement): Result<DefinitionResult> {
+        val effectiveTarget = effectiveDeclarationTarget(resolvedElement)
 
-            val preview = LinePreview.ofLine(document, targetLine - 1, targetColumn - 1)
-
-            val identity = declarationIdentity(resolvedElement, effectiveTarget)
-            val name = if (identity is PsiNamedElement) {
-                identity.name ?: "unknown"
-            } else {
-                identity.text.take(50)
-            }
-            val qualifiedName = QualifiedNameUtil.getQualifiedName(identity)
-            val kind = LanguageServices.getKind(identity)
-            val enclosingScope = if (qualifiedName == null) PsiUtils.getEnclosingScope(identity) else null
-
-            createJsonResult(DefinitionResult(
-                file = getRelativePath(project, targetFile),
-                line = targetLine,
-                column = targetColumn,
-                name = name,
-                kind = kind,
-                preview = preview,
-                qualifiedName = qualifiedName,
-                enclosingScope = enclosingScope
+        // Handle package/directory references (e.g., cursor on package segment in import statement)
+        if (effectiveTarget is PsiDirectory) {
+            val dirPath = getRelativePath(project, effectiveTarget.virtualFile)
+            return Result.success(DefinitionResult(
+                file = dirPath,
+                line = 1,
+                column = 1,
+                name = effectiveTarget.name ?: dirPath,
+                kind = "PACKAGE",
+                preview = "Package directory: $dirPath",
             ))
         }
+        // PsiPackage is Java-plugin-only; guard with Class.forName / isInstance to avoid NoClassDefFoundError in non-Java IDEs.
+        // getDirectories remains reflective (loading package directories is out of scope for the QualifiedNameProvider migration).
+        try {
+            val psiPackageClass = Class.forName("com.intellij.psi.PsiPackage")
+            if (psiPackageClass.isInstance(effectiveTarget)) {
+                val qualifiedName = QualifiedNameUtil.getQualifiedName(effectiveTarget) ?: "unknown"
+                val dirs = psiPackageClass
+                    .getMethod("getDirectories", GlobalSearchScope::class.java)
+                    .invoke(effectiveTarget, GlobalSearchScope.projectScope(project)) as Array<*>
+                val dir = dirs.firstOrNull() as? PsiDirectory
+                if (dir != null) {
+                    val dirPath = getRelativePath(project, dir.virtualFile)
+                    return Result.success(DefinitionResult(
+                        file = dirPath,
+                        line = 1,
+                        column = 1,
+                        name = qualifiedName,
+                        kind = "PACKAGE",
+                        preview = "Package: $qualifiedName",
+                    ))
+                }
+            }
+        } catch (_: ClassNotFoundException) {
+            // Java plugin not available — skip PsiPackage handling
+        }
+
+        val targetFile = effectiveTarget.containingFile?.virtualFile
+            ?: return Result.failure(IllegalStateException(ErrorMessages.DEFINITION_FILE_NOT_FOUND))
+
+        val document = PsiDocumentManager.getInstance(project)
+            .getDocument(effectiveTarget.containingFile)
+            ?: return Result.failure(IllegalStateException(ErrorMessages.DEFINITION_DOCUMENT_NOT_FOUND))
+
+        val targetLine = document.getLineNumber(effectiveTarget.textOffset) + 1
+        val targetColumn = effectiveTarget.textOffset -
+            document.getLineStartOffset(targetLine - 1) + 1
+
+        val preview = LinePreview.ofLine(document, targetLine - 1, targetColumn - 1)
+
+        val identity = declarationIdentity(resolvedElement, effectiveTarget)
+        val name = if (identity is PsiNamedElement) {
+            identity.name ?: "unknown"
+        } else {
+            identity.text.take(50)
+        }
+        val qualifiedName = QualifiedNameUtil.getQualifiedName(identity)
+        val kind = LanguageServices.getKind(identity)
+        val enclosingScope = if (qualifiedName == null) PsiUtils.getEnclosingScope(identity) else null
+
+        return Result.success(DefinitionResult(
+            file = getRelativePath(project, targetFile),
+            line = targetLine,
+            column = targetColumn,
+            name = name,
+            kind = kind,
+            preview = preview,
+            qualifiedName = qualifiedName,
+            enclosingScope = enclosingScope
+        ))
     }
 }

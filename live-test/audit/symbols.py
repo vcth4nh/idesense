@@ -326,13 +326,20 @@ def _family_decls(record: dict) -> set[tuple[str, int]]:
 
 def probe_definition(client: McpClient, record: dict, repeat: int,
                      outside: tuple[str, ...] = OUTSIDE) -> dict | None:
-    """`ide_find_definition` at up to 5 required sites, spread over the sorted sites. A site is correct
-    when the result line is a declaration line of the family. This probe uses the record, not the
-    usages view: a site of any `rel` except `embedded` must resolve to a declaration line of the family.
-    An `embedded` site names an embedded field, and the IDE resolves it to the field, so it is no probe
-    site. With no probe site the probe gives no result (None).
+    """`ide_find_definition` at up to 5 required sites, spread over the sorted sites. The result of a site
+    is the list `definitions`: each target of Go to Declaration at the site. The probe reads the distinct
+    (file, line) of its entries in the tree. A site is correct when one of these lines is a declaration
+    line of the family; `tp` counts the correct sites, and each other site is a miss. Each of these lines
+    that is no declaration line of the family is an `fp` line, also at a correct site, and `fp` counts
+    these lines for each site. An entry outside the tree is neither correct nor false: `extra["outside"]`
+    counts these entries. An empty list is a miss with no `fp` line. With one entry for each site, the
+    numbers are those of the result with one target. This probe uses the record, not the usages view: a
+    site of any `rel` except `embedded` must resolve to a declaration line of the family. An `embedded`
+    site names an embedded field, and the IDE resolves it to the field, so it is no probe site. With no
+    probe site the probe gives no result (None).
 
     A tool error at a site is the answer of the IDE for that site: a miss, listed in `extra["site_errors"]`.
+    So is a result with no list `definitions` or an entry with no file and line.
     A transport or JSON-RPC error, or an `index_not_ready` error, stops the probe.
     """
     sites = sorted((s for s in record["sites"] if s["class"] == "required" and rel_of(s) != "embedded"),
@@ -347,27 +354,26 @@ def probe_definition(client: McpClient, record: dict, repeat: int,
     for site in sites:
         here = (site["file"], site["line"])
         try:
-            lines, out = _tree_lines([client.call(DEFINITION, _anchor(site))], outside)
+            result = client.call(DEFINITION, _anchor(site))
+            if not isinstance(result.get("definitions"), list):
+                raise McpError("tool", f"a result has no list 'definitions': {json.dumps(result)[:200]}")
+            lines, out = _tree_lines(result["definitions"], outside)
         except McpError as e:
             if e.kind != "tool" or NOT_READY in str(e):
                 return _result(record, DEFINITION, repeat, error=str(e))
             site_errors.append([site["file"], site["line"], str(e)])
             miss_lines.add(here)
             continue
-        if out:
-            outside_count += 1
-            miss_lines.add(here)
-            continue
-        line = lines.pop()
-        answer.add(line)
-        if line in decls:
+        outside_count += out
+        answer.update(lines)
+        if lines & decls:
             tp += 1
         else:
-            fp += 1
-            fp_lines.add(line)
             miss_lines.add(here)
+        fp += len(lines - decls)
+        fp_lines.update(lines - decls)
     score = {"tp": tp, "fp": fp, "miss": len(sites) - tp, "ignored": 0, "precision": _ratio(tp, tp + fp),
-             "recall": _ratio(tp, len(sites)), "exact": tp == len(sites)}
+             "recall": _ratio(tp, len(sites)), "exact": tp == len(sites) and fp == 0}
     extra = {"sites": len(sites), "outside": outside_count, "fp": _listed(fp_lines), "miss": _listed(miss_lines)}
     if site_errors:
         extra["site_errors"] = site_errors

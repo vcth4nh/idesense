@@ -208,6 +208,11 @@ class SnapshotFormTest(unittest.TestCase):
         r = {"file": "a.json", "language": "JSON", "structure": "a.json\n\nservers (line 2)\n  srv0 (line 3)"}
         self.assertEqual({"counts": {"structure": 4}}, products.snapshot_form("shape", r))
 
+    def test_shape_counts_the_targets_of_a_definition(self):
+        r = {"definitions": [{"file": "Core.php", "name": "str_starts_with", "kind": "FUNCTION"},
+                             {"file": "vendor/p/bootstrap.php", "line": 32, "column": 14, "name": "str_starts_with"}]}
+        self.assertEqual({"counts": {"definitions": 2}}, products.snapshot_form("shape", r))
+
     def test_shape_of_a_tool_error_keeps_the_error_code(self):
         self.assertEqual({"counts": {}, "error": "scope_matches_no_files"},
                          products.snapshot_form("shape", {"error": "scope_matches_no_files", "message": "x"}))

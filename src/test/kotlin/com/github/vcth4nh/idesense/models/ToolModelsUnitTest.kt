@@ -105,6 +105,15 @@ class ToolModelsUnitTest : TestCase() {
 
     // DefinitionResult tests
 
+    fun testDefinitionsResultIsAListOfEntries() {
+        val entry = DefinitionResult(file = "a.php", line = 3, column = 10, name = "f", kind = "FUNCTION", preview = "function f() {}")
+
+        val serialized = json.encodeToString(DefinitionsResult(listOf(entry, entry.copy(file = "b.php"))))
+
+        assertTrue(serialized.startsWith("{\"definitions\":[{\"file\":\"a.php\""))
+        assertEquals(listOf("a.php", "b.php"), json.decodeFromString<DefinitionsResult>(serialized).definitions.map { it.file })
+    }
+
     fun testDefinitionResultSerialization() {
         val result = DefinitionResult(
             file = "src/model/User.kt",

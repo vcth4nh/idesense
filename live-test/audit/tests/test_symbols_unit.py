@@ -120,8 +120,17 @@ def usage(file, line, col=1, usage_type="METHOD_CALL", match=None):
     return row
 
 
-def definition(file, line, col=1):
+def target(file, line, col=1):
     return {"file": file, "line": line, "column": col, "name": "Run", "kind": "METHOD", "preview": ""}
+
+
+def definitions(*targets):
+    return {"definitions": list(targets)}
+
+
+def definition(file, line, col=1):
+    """A result of `ide_find_definition` with one target."""
+    return definitions(target(file, line, col))
 
 
 def page(items, cursor=None, field="usages", **more):
@@ -213,6 +222,65 @@ class ProbeTest(unittest.TestCase):
         self.assertEqual([10, 11, 12, 14, 15], [c["args"]["line"] for c in server.calls])
         self.assertEqual((5, 0, 0, True), tuple(res["score"][k] for k in ("tp", "fp", "miss", "exact")))
         self.assertIsNone(audit.probe_definition(client, record([site("a.go", 1, "dnc", "decl")]), 1))
+
+    def definition_probe(self, targets_by_line):
+        """The definition probe of a record with the declaration a.go:1 and one required site on each line of
+        `targets_by_line`; the result at a site holds the targets of its line."""
+        rec = record([site("a.go", 1, "dnc", "decl", 15)] + [site("b.go", line) for line in targets_by_line])
+        _, client = fake(self, lambda tool, args: definitions(*targets_by_line[args["line"]]))
+        return audit.probe_definition(client, rec, 1)
+
+    @staticmethod
+    def numbers(res):
+        s = res["score"]
+        return (s["tp"], s["fp"], s["miss"], s["precision"], s["recall"], s["exact"], res["extra"]["outside"],
+                res["extra"]["fp"], res["extra"]["miss"], res["answer"])
+
+    def test_definition_probe_with_one_target_for_each_site_scores_as_before(self):
+        res = self.definition_probe({3: [target("a.go", 1)], 4: [target("c.go", 2)], 5: [target("/lib/x.go", 9)],
+                                     6: [target("a.go", 1)]})
+        self.assertEqual((2, 1, 2, 2 / 3, 0.5, False, 1, [["c.go", 2]], [["b.go", 4], ["b.go", 5]],
+                          [["a.go", 1], ["c.go", 2]]), self.numbers(res))
+
+    def test_definition_probe_with_a_family_line_and_another_line(self):
+        # The site is correct, and the other line is a false line of the site.
+        res = self.definition_probe({3: [target("c.go", 2), target("a.go", 1)]})
+        self.assertEqual((1, 1, 0, 0.5, 1.0, False, 0, [["c.go", 2]], [], [["a.go", 1], ["c.go", 2]]),
+                         self.numbers(res))
+
+    def test_definition_probe_with_no_family_line(self):
+        # Two false lines at one site and the same false line at a second site: fp counts three.
+        res = self.definition_probe({3: [target("c.go", 2), target("d.go", 5)], 4: [target("c.go", 2)]})
+        self.assertEqual((0, 3, 2, 0.0, 0.0, False, 0, [["c.go", 2], ["d.go", 5]], [["b.go", 3], ["b.go", 4]],
+                          [["c.go", 2], ["d.go", 5]]), self.numbers(res))
+
+    def test_definition_probe_with_an_entry_outside_the_tree(self):
+        # An entry outside the tree is neither correct nor false; a site with only such entries is a miss.
+        res = self.definition_probe({3: [target("/lib/x.go", 9), target("a.go", 1)],
+                                     4: [target("vendor/m/y.go", 4), target("jar:///lib.jar!/Y.java", 2)],
+                                     5: [target("/lib/x.go", 9), target("c.go", 2)]})
+        self.assertEqual((1, 1, 2, 0.5, 1 / 3, False, 4, [["c.go", 2]], [["b.go", 4], ["b.go", 5]],
+                          [["a.go", 1], ["c.go", 2]]), self.numbers(res))
+
+    def test_definition_probe_with_two_entries_on_one_line(self):
+        # The entries of one site count once for each distinct (file, line).
+        res = self.definition_probe({3: [target("a.go", 1, 6), target("a.go", 1, 15)],
+                                     4: [target("c.go", 2, 1), target("c.go", 2, 8)]})
+        self.assertEqual((1, 1, 1, 0.5, 0.5, False, 0, [["c.go", 2]], [["b.go", 4]], [["a.go", 1], ["c.go", 2]]),
+                         self.numbers(res))
+
+    def test_definition_probe_with_an_empty_list_or_no_list(self):
+        res = self.definition_probe({3: [], 4: [target("a.go", 1)]})
+        self.assertEqual((1, 0, 1, 1.0, 0.5, False, 0, [], [["b.go", 3]], [["a.go", 1]]), self.numbers(res))
+        rec = record([site("a.go", 1, "dnc", "decl", 15), site("b.go", 3), site("b.go", 4)])
+        _, client = fake(self, lambda tool, args: target("a.go", 1) if args["line"] == 3
+                         else definitions({"name": "Run"}))
+        res = audit.probe_definition(client, rec, 1)
+        self.assertIsNone(res["error"])
+        self.assertEqual((0, 0, 2), tuple(res["score"][k] for k in ("tp", "fp", "miss")))
+        self.assertEqual([3, 4], [e[1] for e in res["extra"]["site_errors"]])
+        self.assertTrue(res["extra"]["site_errors"][0][2].startswith("a result has no list 'definitions'"))
+        self.assertTrue(res["extra"]["site_errors"][1][2].startswith("a result row has no file and line"))
 
     def test_implementers_probe_scores_positions(self):
         rec = record([], rid="go:m.Shape", kind="interface",

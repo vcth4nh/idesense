@@ -119,6 +119,12 @@ fails when this file is stale.
 |---|---|---|---|
 | 12:21 | usage-AlbumPolicy.canAccess-via-constant | find_usages | `public function canAccess(?string $user): bool` |
 
+## src/Polyfill.php
+
+| line:col | probe id | tool | source |
+|---|---|---|---|
+| 22:12 | def-polyPad-call | find_definition | `return polyPad('a');` |
+
 ## src/Probes.php
 
 | line:col | probe id | tool | source |

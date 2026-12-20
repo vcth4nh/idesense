@@ -22,6 +22,8 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
@@ -226,8 +228,9 @@ class FileStructureToolNewFileTest : BasePlatformTestCase() {
             val path = "InContentRoot.java"
             val result = inRequest { FindDefinitionTool().execute(project, positionArgs(path, line = 2, column = 5)) }
             assertFalse("Expected the definition: ${text(result)}", result.isError)
-            assertEquals(path, result.structuredContent?.get("file")?.jsonPrimitive?.content)
-            assertEquals(1, result.structuredContent?.get("line")?.jsonPrimitive?.int)
+            val definition = result.structuredContent?.get("definitions")?.jsonArray?.single()?.jsonObject
+            assertEquals(path, definition?.get("file")?.jsonPrimitive?.content)
+            assertEquals(1, definition?.get("line")?.jsonPrimitive?.int)
             // A relative path below no root: the plain text, as before.
             val missing = inRequest { FindDefinitionTool().execute(project, positionArgs("Missing.java", line = 1, column = 1)) }
             assertEquals("File not found: Missing.java", message(missing))
@@ -255,7 +258,8 @@ class FileStructureToolNewFileTest : BasePlatformTestCase() {
         withContentRootOutsideTheBasePath(mapOf(path to "class Same {}\n")) {
             val definition = inRequest { FindDefinitionTool().execute(project, positionArgs(path, line = 2, column = 5)) }
             assertFalse("Expected the definition: ${text(definition)}", definition.isError)
-            assertEquals(1, definition.structuredContent?.get("line")?.jsonPrimitive?.int)
+            assertEquals(1, definition.structuredContent?.get("definitions")?.jsonArray?.single()?.jsonObject
+                ?.get("line")?.jsonPrimitive?.int)
             val read = inRequest { ReadFileTool().execute(project, buildJsonObject { put("file", path) }) }
             assertEquals(source, read.structuredContent?.get("content")?.jsonPrimitive?.content)
         }
