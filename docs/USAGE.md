@@ -49,9 +49,9 @@ C/C++ Structure view, including nested members and declaration lines. CLion 2026
 file-specific model this tool needs, so there the tool returns an error for a C/C++ file.
 
 `ide_find_definition` follows Ctrl+B from a C/C++ reference, including a call to an overloaded
-function. When the project contains multiple definitions, it returns their source locations in
-`candidates`. A dependent name in a template, such as a member of a template parameter type, also
-returns `candidates`: the members that CLion's Select Target popup lists. `ide_find_usages`
+function. When the project contains multiple definitions, the list `definitions` has one entry for
+each of them. A dependent name in a template, such as a member of a template parameter type, also
+gives one entry for each member that CLion's Select Target popup lists. `ide_find_usages`
 accepts a source position or a symbol name such as `Square::area`.
 A C++ `using` declaration can import several overloads. When CLion offers a choice, each
 candidate includes its signature and a position you can pass back to search for that overload.

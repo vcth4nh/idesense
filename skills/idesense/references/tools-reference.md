@@ -34,7 +34,7 @@ For C++ virtual methods in CLion Nova, calls through a base method or an overrid
 
 ### ide_find_definition
 Go to where a symbol is defined. In CLion Nova, a C/C++ reference with several definition
-targets, such as a member of a template parameter type, returns `{ candidates, message }`. Each candidate identifies a source location.
+targets, such as a member of a template parameter type, gives one entry for each target.
 
 **Returns**: `{ definitions: [{file, line, column, name, kind, preview, qualifiedName?, enclosingScope?}] }`
 

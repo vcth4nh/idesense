@@ -12,8 +12,6 @@ import com.github.vcth4nh.idesense.tools.SemanticPosition
 import com.github.vcth4nh.idesense.tools.SymbolAnchor
 import com.github.vcth4nh.idesense.tools.models.DefinitionResult
 import com.github.vcth4nh.idesense.tools.models.DefinitionsResult
-import com.github.vcth4nh.idesense.tools.models.SymbolCandidatesResult
-import com.github.vcth4nh.idesense.tools.models.SymbolMatch
 import com.github.vcth4nh.idesense.tools.schema.SchemaBuilder
 import com.github.vcth4nh.idesense.util.LinePreview
 import com.github.vcth4nh.idesense.util.PsiUtils
@@ -104,7 +102,6 @@ class FindDefinitionTool : AbstractMcpTool() {
         declaration in a stub and one in a polyfill gives two entries. Each entry: file path, 1-based
         line/column of the declaration, code preview, symbol name, kind, and qualified name when
         available (otherwise an enclosing-scope path).
-        When CLion offers several C/C++ targets, returns candidates with their source positions.
 
         Gotchas: requires smart mode. Works for Java, Kotlin, Python, JS/TS, Go, PHP, Rust and
         C/C++ in CLion Nova, and for library sources (jar://…).
@@ -128,15 +125,7 @@ class FindDefinitionTool : AbstractMcpTool() {
             }
             if (native != null) {
                 val (provider, position) = native
-                val targets = provider.find(project, position.file, position.offset)
-                return when (targets.size) {
-                    0 -> createErrorResult(ErrorMessages.SYMBOL_NOT_RESOLVED)
-                    1 -> createJsonResult(targets.single())
-                    else -> createJsonResult(SymbolCandidatesResult(
-                        candidates = targets.map { SymbolMatch(it.name, it.qualifiedName, it.kind, it.file, it.line, it.column) },
-                        message = "Multiple declaration targets at this position.",
-                    ))
-                }
+                return definitionsResult(provider.find(project, position.file, position.offset))
             }
         }
 
