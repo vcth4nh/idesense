@@ -10,6 +10,6 @@
 {"id":"def-NormalModule-jsdoc-generic","tool":"ide_find_definition","params":{"column":17,"file":"lib/module/NormalModule.js","line":374},"parked":323}
 {"id":"def-Rule-json-schema-ref","tool":"ide_find_definition","params":{"column":40,"file":"schemas/plugins/BannerPlugin.json","line":61},"parked":193}
 {"id":"def-WeakTupleMap-import-type-path","tool":"ide_find_definition","params":{"column":30,"file":"lib/Compiler.js","line":142}}
-{"id":"def-compilation-hook-into-types.d.ts","tool":"ide_find_definition","params":{"column":18,"file":"test/configCases/loaders/pr-14384/PluginWithLoader.js","line":13},"parked":178}
-{"id":"def-getCompilationHooks-package-self-require","tool":"ide_find_definition","params":{"column":17,"file":"test/configCases/loaders/pr-14384/PluginWithLoader.js","line":14},"parked":178}
+{"id":"def-compilation-hook-into-types.d.ts","tool":"ide_find_definition","params":{"column":18,"file":"test/configCases/loaders/pr-14384/PluginWithLoader.js","line":13},"parked":490}
+{"id":"def-getCompilationHooks-package-self-require","tool":"ide_find_definition","params":{"column":17,"file":"test/configCases/loaders/pr-14384/PluginWithLoader.js","line":14},"parked":490}
 {"id":"def-tap-into-tapable","tool":"ide_find_definition","params":{"column":30,"file":"test/configCases/loaders/pr-14384/PluginWithLoader.js","line":13}}

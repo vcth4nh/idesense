@@ -47,9 +47,15 @@ The window observations are from PyCharm 2026.3.0.1 (PY-263.7307.329) on 2026-11
   `enclosingScope` of such a class, for example `["SchemaEditorTests",
   "test_effective_default_callable"]`. `ide_find_class` and `ide_find_implementations` give no
   `enclosingScope`.
-- **django: parked rows.** `def-DEBUG-via-lazy-settings`
-  (`settings.DEBUG`: the tool gives an error, "Choose Declaration" lists 4 results by name only)
-  and `def-jQuery-into-vendored-js` (the tool gives the first of 2 declarations of `jQuery`) are
-  parked with #178. `usage-get_valid_filename` is parked with #186: the usage in the doctest of
+- **django: two rows with several targets.** `def-jQuery-into-vendored-js` gives the 2
+  declarations of `jQuery` that the popup "Choose Declaration" lists (#178).
+  `def-DEBUG-via-lazy-settings` (`settings.DEBUG`, `django/conf/urls/static.py` 23:23) gives 4
+  targets: PyCharm has only results by name for this attribute, and the popup lists the same 4
+  in the same order: the constant `DEBUG` of two selenium modules in `.venv`, and
+  `re.RegexFlag.DEBUG` in the standard library and in the typeshed. None is the setting in
+  `django/conf/global_settings.py`. The owner of the repository decided that the tool lists the
+  targets by name as the popup does (#322). The popups are from a throwaway PyCharm 2026.3.0.1
+  with no Django plugin; the IDE of the product runs has that plugin and gives the same lists.
+- **django: parked rows.** `usage-get_valid_filename` is parked with #186: the usage in the doctest of
   `django/utils/text.py:271` comes with the path `/text.py` and line 1, and the snapshot form
   would keep only `text.py`.

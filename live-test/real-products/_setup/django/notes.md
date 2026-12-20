@@ -49,9 +49,13 @@ outside the checkout keeps only its base name in a snapshot, and loses its line.
 |---|---|
 | `.venv/lib/python3.12/site-packages/asgiref/sync.py` | `constraints.txt` (asgiref 3.12.1) and `--python 3.12` |
 | `.venv/lib/python3.12/site-packages/sqlparse/__init__.py` | `constraints.txt` (sqlparse 0.6.0) and `--python 3.12` |
-| `builtins.pyi` | the typeshed that the PyCharm build bundles |
+| `.venv/lib/python3.12/site-packages/selenium/webdriver/common/bidi/log.py` | `constraints.txt` (selenium 4.50.0) and `--python 3.12` |
+| `.venv/lib/python3.12/site-packages/selenium/webdriver/common/_bidi/log.py` | `constraints.txt` (selenium 4.50.0) and `--python 3.12` |
+| `builtins.pyi`, `re.pyi` | the typeshed that the PyCharm build bundles |
+| `__init__.py` (the module `re`) | the standard library of the interpreter (Python 3.12 of the machine); the snapshot keeps only the base name, which does not change with the interpreter |
 
-No row names a file of the standard library of the interpreter.
+One row names a file of the standard library of the interpreter: `def-DEBUG-via-lazy-settings`
+(`__init__.py` of `re`, by its base name).
 
 ## Measured
 
