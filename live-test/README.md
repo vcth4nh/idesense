@@ -638,6 +638,10 @@ rule "Mimic the IDE" in the root [AGENTS.md](../AGENTS.md)).
   window start can load other features than a `serverMode` start (seen on PyCharm 2026.2:
   `Disabled plugins: JetBrains Ultimate` in `idea.log` of the window start). For a case that
   the fixtures do not have, add probe files to the fixture copy: no fixture change, no bless.
+- **The same state.** In a JavaScript project, make the tool call after the file of the
+  position was open in the editor of the window, not before. A result can change with the
+  first open of a JavaScript file in an editor (seen on WebStorm 2026.3 at a position of
+  webpack, #490): a tool call before the open and the action after it answer from two states.
 - **A product.** For a look at a product, open a copy of its checkout, never the checkout. A
   key that goes into an editor changes a file of the copy (seen on IntelliJ IDEA 2026.3: key
   presses emptied one file and changed two others). After each session, compare the tracked

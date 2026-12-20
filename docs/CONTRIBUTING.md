@@ -323,9 +323,12 @@ the newer push tests both commits.
 
 The Gradle steps of the jobs Build, Test and Verify plugin, and the steps Build Plugin and Publish
 Plugin of `release.yml`, run through `.github/scripts/retry-on-429.sh`. When a repository answers
-a Gradle request with the status 429 (Too Many Requests), the script waits 60 seconds and runs the
-Gradle command again, at most three times in total. A failure without this status, for example a
-failed test, ends the step at once (#474).
+a Gradle request with the status 429 (Too Many Requests), or when the output has the text
+`Could not resolve all files for configuration`, the script waits 60 seconds and runs the
+Gradle command again, at most three times in total. The second text covers the Plugin Verifier:
+the IntelliJ Platform Gradle Plugin can print it with no cause when `verifier-cli` does not
+resolve. A failure without one of these texts, for example a failed test, ends the step at once
+(#474).
 
 No job has a step that frees disk space, although the Build workflow of the
 [IntelliJ Platform Plugin Template](https://github.com/JetBrains/intellij-platform-plugin-template)
